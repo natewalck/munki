@@ -96,7 +96,21 @@ class BaseItem {
             my[key] = newValue
         }
     }
-    
+
+    /// The item's status, or nil if it has none or it isn't one we know.
+    /// It is stored as a string because templates substitute it by key.
+    var status: ItemStatus? {
+        get {
+            return ItemStatus(rawValue: raw_status)
+        }
+        set {
+            my["status"] = newValue?.rawValue
+        }
+    }
+
+    var raw_status: String {
+        return my["status"] as? String ?? ""
+    }
 }
 
 class GenericItem: BaseItem {
@@ -339,36 +353,18 @@ class GenericItem: BaseItem {
         return label
     }
 
-    func custom_action_label(forStatus status: String) -> String? {
+    func custom_action_label() -> String? {
         // Return the admin-defined replacement for our built-in action button
-        // text at this status, or nil if there isn't one. Each sub-key is named
-        // for the string it replaces, which is not always the status name.
-        let label_key_for_status = [
-            "not-installed": "install",
-            "installing": "installing",
-            "installed": "remove",
-            "installed-not-removable": "installed",
-            "removing": "removing",
-            "update-available": "update",
-        ]
-        guard let label_key = label_key_for_status[status] else {
+        // text at this status, or nil if there isn't one.
+        guard let label_key = status?.customActionLabelKey else {
             return nil
         }
         return custom_label(forSubKey: label_key)
     }
 
-    func custom_status_label(forStatus status: String) -> String? {
-        // Same idea, but for the status line rather than the button. Only the
-        // statuses whose status line shows one of our sub-key strings appear
-        // here; "Not installed" and "Update available" are different strings
-        // that no sub-key names, so they are left alone.
-        let label_key_for_status = [
-            "installing": "installing",
-            "installed": "installed",
-            "installed-not-removable": "installed",
-            "removing": "removing",
-        ]
-        guard let label_key = label_key_for_status[status] else {
+    func custom_status_label() -> String? {
+        // Same idea, but for the status line rather than the button.
+        guard let label_key = status?.customStatusLabelKey else {
             return nil
         }
         return custom_label(forSubKey: label_key)
@@ -379,276 +375,39 @@ class GenericItem: BaseItem {
         if my["low_data_deferred"] as? Bool ?? false {
             return lowDataPausedNote()
         }
-        let status = my["status"] as? String ?? ""
-        if status == "unavailable" {
+        if status == .unavailable {
             return unavailable_reason_text()
         }
         let note = my["note"] as? String ?? ""
-        if (["installed", "installed-not-removable"].contains(status) && !note.isEmpty) {
+        if (status == .installed || status == .installedNotRemovable) && !note.isEmpty {
             return unavailable_reason_text(is_update: true)
         }
-        let text_for = [
-            "install-error":
-                MSCLocalizedString("Installation Error",
-                                  comment: "Install Error status text"),
-            "removal-error":
-                MSCLocalizedString("Removal Error",
-                                  comment: "Removal Error status text"),
-            "installed":
-                MSCLocalizedString("Installed",
-                                  comment: "Installed status text"),
-            "installing":
-                MSCLocalizedString("Installing",
-                                  comment: "Installing status text"),
-            "installed-not-removable":
-                MSCLocalizedString("Installed",
-                                  comment: "Installed status text"),
-            "not-installed":
-                MSCLocalizedString("Not installed",
-                                  comment: "Not Installed status text"),
-            "install-requested":
-                MSCLocalizedString("Install requested",
-                                  comment: "Install Requested status text"),
-            "downloading":
-                MSCLocalizedString("Downloading",
-                                  comment: "Downloading status text"),
-            "staged-os-installer":
-                MSCLocalizedString("Will be installed",
-                                  comment: "Will Be Installed status text"),
-            "will-be-installed":
-                MSCLocalizedString("Will be installed",
-                                  comment: "Will Be Installed status text"),
-            "must-be-installed":
-                MSCLocalizedString("Will be installed",
-                                  comment: "Will Be Installed status text"),
-            "removal-requested":
-                MSCLocalizedString("Removal requested",
-                                  comment: "Removal Requested status text"),
-            "preparing-removal":
-                MSCLocalizedString("Preparing removal",
-                                  comment: "Preparing Removal status text"),
-            "will-be-removed":
-                MSCLocalizedString("Will be removed",
-                                  comment: "Will Be Removed status text"),
-            "removing":
-                MSCLocalizedString("Removing",
-                                  comment: "Removing status text"),
-            "update-will-be-installed":
-                MSCLocalizedString("Update will be installed",
-                                  comment: "Update Will Be Installed status text"),
-            "update-must-be-installed":
-                MSCLocalizedString("Update will be installed",
-                                  comment: "Update Will Be Installed status text"),
-            "update-available":
-                MSCLocalizedString("Update available",
-                                  comment: "Update available text"),
-            "unavailable":
-                MSCLocalizedString("Unavailable",
-                                  comment: "Unavailable status text")
-        ]
-        if let label = custom_status_label(forStatus: status) {
-            return label
-        }
-        return text_for[status] ?? status
+        return custom_status_label() ?? status?.statusText ?? raw_status
     }
     
     func short_action_text() -> String {
         // Return localized 'short' action text for button
-        let text_for = [
-            "install-error":
-                MSCLocalizedString("Cancel",
-                                  comment: "Cancel button title/short action text"),
-            "removal-error":
-                MSCLocalizedString("Cancel",
-                                  comment: "Cancel button title/short action text"),
-            "installed":
-                MSCLocalizedString("Remove",
-                                  comment: "Remove action text"),
-            "installing":
-                MSCLocalizedString("Installing",
-                                  comment: "Installing status text"),
-            "installed-not-removable":
-                MSCLocalizedString("Installed",
-                                  comment: "Installed status text"),
-            "not-installed":
-                MSCLocalizedString("Install",
-                                  comment: "Install action text"),
-            "install-requested":
-                MSCLocalizedString("Cancel",
-                                  comment: "Cancel button title/short action text"),
-            "downloading":
-                MSCLocalizedString("Cancel",
-                                  comment: "Cancel button title/short action text"),
-            "staged-os-installer":
-                MSCLocalizedString("Cancel",
-                                  comment: "Cancel button title/short action text"),
-            "will-be-installed":
-                MSCLocalizedString("Cancel",
-                                  comment: "Cancel button title/short action text"),
-            "must-be-installed":
-                MSCLocalizedString("Required",
-                                  comment: "Install Required action text"),
-            "removal-requested":
-                MSCLocalizedString("Cancel",
-                                  comment: "Cancel button title/short action text"),
-            "preparing-removal":
-                MSCLocalizedString("Cancel",
-                                  comment: "Cancel button title/short action text"),
-            "will-be-removed":
-                MSCLocalizedString("Cancel",
-                                  comment: "Cancel button title/short action text"),
-            "removing":
-                MSCLocalizedString("Removing",
-                                  comment: "Removing status text"),
-            "update-will-be-installed":
-                MSCLocalizedString("Cancel",
-                                  comment: "Cancel button title/short action text"),
-            "update-must-be-installed":
-                MSCLocalizedString("Required",
-                                  comment: "Install Required action text"),
-            "update-available":
-                MSCLocalizedString("Update",
-                                  comment: "Update button title/action text"),
-            "unavailable":
-                MSCLocalizedString("Unavailable",
-                                  comment: "Unavailable status text")
-        ]
-        let status = my["status"] as? String ?? ""
-        return custom_action_label(forStatus: status) ?? text_for[status] ?? status
+        return custom_action_label() ?? status?.shortActionText ?? raw_status
     }
     
     func long_action_text() -> String {
         // Return localized 'long' action text for button
-        let text_for = [
-            "install-error":
-                MSCLocalizedString("Cancel install",
-                                  comment: "Cancel Install long action text"),
-            "removal-error":
-                MSCLocalizedString("Cancel removal",
-                                  comment: "Cancel Removal long action text"),
-            "installed":
-                MSCLocalizedString("Remove",
-                                  comment: "Remove action text"),
-            "installing":
-                MSCLocalizedString("Installing",
-                                  comment: "Installing status text"),
-            "installed-not-removable":
-                MSCLocalizedString("Installed",
-                                  comment: "Installed status text"),
-            "not-installed":
-                MSCLocalizedString("Install",
-                                  comment: "Install action text"),
-            "install-requested":
-                MSCLocalizedString("Cancel install",
-                                  comment: "Cancel Install long action text"),
-            "downloading":
-                MSCLocalizedString("Cancel install",
-                                  comment: "Cancel Install long action text"),
-            "staged-os-installer":
-                MSCLocalizedString("Cancel install",
-                                  comment: "Cancel Install long action text"),
-            "will-be-installed":
-                MSCLocalizedString("Cancel install",
-                                  comment: "Cancel Install long action text"),
-            "must-be-installed":
-                MSCLocalizedString("Install Required",
-                                  comment: "Install Required action text"),
-            "removal-requested":
-                MSCLocalizedString("Cancel removal",
-                                  comment: "Cancel Removal long action text"),
-            "preparing-removal":
-                MSCLocalizedString("Cancel removal",
-                                  comment: "Cancel Removal long action text"),
-            "will-be-removed":
-                MSCLocalizedString("Cancel removal",
-                                  comment: "Cancel Removal long action text"),
-            "removing":
-                MSCLocalizedString("Removing",
-                                  comment: "Removing status text"),
-            "update-will-be-installed":
-                MSCLocalizedString("Cancel update",
-                                  comment: "Cancel Update long action text"),
-            "update-must-be-installed":
-                MSCLocalizedString("Update Required",
-                                  comment: "Update Required long action text"),
-            "update-available":
-                MSCLocalizedString("Update",
-                                  comment: "Update button title/action text"),
-            "unavailable":
-                MSCLocalizedString("Currently Unavailable",
-                                  comment: "Unavailable long action text")
-        ]
-        let status = my["status"] as? String ?? ""
-        return custom_action_label(forStatus: status) ?? text_for[status] ?? status
+        return custom_action_label() ?? status?.longActionText ?? raw_status
     }
     
     func myitem_action_text() -> String {
-        let text_for = [
-            "install-error":
-                MSCLocalizedString("Cancel install",
-                                  comment: "Cancel Install long action text"),
-            "removal-error":
-                MSCLocalizedString("Cancel removal",
-                                  comment: "Cancel Removal long action text"),
-            "installed":
-                MSCLocalizedString("Remove",
-                                  comment: "Remove action text"),
-            "installing":
-                MSCLocalizedString("Installing",
-                                  comment: "Installing status text"),
-            "installed-not-removable":
-                MSCLocalizedString("Installed",
-                                  comment: "Installed status text"),
-            "removal-requested":
-                MSCLocalizedString("Cancel removal",
-                                  comment: "Cancel Removal long action text"),
-            "preparing-removal":
-                MSCLocalizedString("Cancel removal",
-                                  comment: "Cancel Removal long action text"),
-            "will-be-removed":
-                MSCLocalizedString("Cancel removal",
-                                  comment: "Cancel Removal long action text"),
-            "removing":
-                MSCLocalizedString("Removing",
-                                  comment: "Removing status text"),
-            "update-available":
-                MSCLocalizedString("Update",
-                                  comment: "Update button title/action text"),
-            "update-will-be-installed":
-                MSCLocalizedString("Remove",
-                                  comment: "Remove action text"),
-            "update-must-be-installed":
-                MSCLocalizedString("Update Required",
-                                  comment: "Update Required long action text"),
-            "install-requested":
-                MSCLocalizedString("Cancel install",
-                                  comment: "Cancel Install long action text"),
-            "downloading":
-                MSCLocalizedString("Cancel install",
-                                  comment: "Cancel Install long action text"),
-            "staged-os-installer":
-                MSCLocalizedString("Cancel install",
-                                  comment: "Cancel Install long action text"),
-            "will-be-installed":
-                MSCLocalizedString("Cancel install",
-                                  comment: "Cancel Install long action text"),
-            "must-be-installed":
-                MSCLocalizedString("Required",
-                                  comment: "Install Required action text"),
-        ]
-        let status = my["status"] as? String ?? ""
-        return custom_action_label(forStatus: status) ?? text_for[status] ?? status
+        // Return localized action text for button in My Items
+        return custom_action_label() ?? status?.myItemActionText ?? raw_status
     }
     
     func version_label() -> String {
         // Text for the version label
-        let status = my["status"] as? String ?? ""
         switch status {
-        case "will-be-removed":
+        case .willBeRemoved:
             let removal_text = MSCLocalizedString(
                 "Will be removed", comment: "Will Be Removed status text")
             return "<span class=\"warning\">\(removal_text)</span>"
-        case "removal-requested":
+        case .removalRequested:
             let removal_text = MSCLocalizedString(
                 "Removal requested", comment: "Removal Requested status text")
             return "<span class=\"warning\">\(removal_text)</span>"
@@ -659,8 +418,7 @@ class GenericItem: BaseItem {
     
     func display_version() -> String {
         // Version number for display
-        let status = my["status"] as? String ?? ""
-        if status == "will-be-removed" {
+        if status == .willBeRemoved {
             return "-"
         }
         return my["version_to_install"] as? String ?? ""
@@ -668,9 +426,8 @@ class GenericItem: BaseItem {
     
     func developer_sort() -> Int {
         // Returns sort priority based on developer and install/removal status
-        let status = my["status"] as? String ?? ""
         let developer = my["developer"] as? String ?? ""
-        if status != "will-be-removed" && developer == "Apple" {
+        if status != .willBeRemoved && developer == "Apple" {
             return 0
         }
         return 1
@@ -809,14 +566,13 @@ class OptionalItem: GenericItem {
         if note.isEmpty {
             my["note"] = _get_note_from_problem_items()
         }
-        let status = my["status"] as? String ?? ""
-        if status.isEmpty {
-            my["status"] = _get_status()
+        if raw_status.isEmpty {
+            my["status"] = _get_status()?.rawValue ?? ""
         }
         my["days_available"] = getDaysPending(name)
     }
     
-    func _get_status() -> String {
+    func _get_status() -> ItemStatus? {
         // Calculates initial status for an item and also sets a boolean
         // if a updatecheck is needed
         let managed_update_names = cachedInstallInfo()["managed_updates"] as? [String] ?? [String]()
@@ -828,21 +584,21 @@ class OptionalItem: GenericItem {
         let uninstall_only = my["uninstall_only"] as? Bool ?? false
         // uninstall_only items that are not installed should not appear at all
         if uninstall_only && !installed {
-            return ""
+            return nil
         }
         let dependent_items = my["dependent_items"] as? [String] ?? [String]()
-        var status = ""
+        let status: ItemStatus
         if installed {
             let removal_error = my["removal_error"] as? String ?? ""
             let will_be_removed = my["will_be_removed"] as? Bool ?? false
             if !removal_error.isEmpty {
-                status = "removal-error"
+                status = .removalError
             } else if will_be_removed {
-                status = "will-be-removed"
+                status = .willBeRemoved
             } else if !dependent_items.isEmpty {
-                status = "installed-not-removable"
+                status = .installedNotRemovable
             } else if self_service.uninstalls.contains(name) {
-                status = "removal-requested"
+                status = .removalRequested
                 my["updatecheck_needed"] = true
             } else {
                 // not in managed uninstalls
@@ -850,21 +606,21 @@ class OptionalItem: GenericItem {
                 let uninstallable = my["uninstallable"] as? Bool ?? false
                 if !needs_update {
                     if uninstallable {
-                        status = "installed"
+                        status = .installed
                     } else {
-                        status = "installed-not-removable"
+                        status = .installedNotRemovable
                     }
                 } else {
                     // needs_update is true
                     if managed_update_names.contains(name) {
-                        status = "update-must-be-installed"
+                        status = .updateMustBeInstalled
                     } else if !dependent_items.isEmpty {
-                        status = "update-must-be-installed"
+                        status = .updateMustBeInstalled
                     } else if self_service.installs.contains(name) {
-                        status = "update-will-be-installed"
+                        status = .updateWillBeInstalled
                     } else {
                         // not in self-service managed_installs
-                        status = "update-available"
+                        status = .updateAvailable
                     }
                 }
             }
@@ -875,7 +631,7 @@ class OptionalItem: GenericItem {
             let licensed_seats_available = my["licensed_seats_available"] as? Bool ?? true
             let will_be_installed = my["will_be_installed"] as? Bool ?? false
             if !install_error.isEmpty {
-                status = "install-error"
+                status = .installError
             } else if !note.isEmpty {
                 /* TO-DO: handle this case better
                    some reason we can't install
@@ -888,19 +644,19 @@ class OptionalItem: GenericItem {
                    and others in the future
  
                    for now we prevent install this way */
-                status = "unavailable"
+                status = .unavailable
             } else if !licensed_seats_available {
-                status = "unavailable"
+                status = .unavailable
             } else if !dependent_items.isEmpty {
-                status = "must-be-installed"
+                status = .mustBeInstalled
             } else if will_be_installed {
-                status = "will-be-installed"
+                status = .willBeInstalled
             } else if self_service.installs.contains(name) {
-                status = "install-requested"
+                status = .installRequested
                 my["updatecheck_needed"] = true
             } else {
                 // not in managed_installs
-                status = "not-installed"
+                status = .notInstalled
             }
         }
         return status
@@ -923,7 +679,6 @@ class OptionalItem: GenericItem {
     override func description() -> String {
         // return a full description for the item, inserting dynamic data
         // if needed
-        let status = my["status"] as? String ?? ""
         let install_error = my["install_error"] as? String ?? ""
         let removal_error = my["removal_error"] as? String ?? ""
         let note = my["note"] as? String ?? ""
@@ -946,7 +701,7 @@ class OptionalItem: GenericItem {
                 comment: "Removal Error message")
             start_text += "<span class=\"warning\">\(filtered_html(warning_text))</span><br/><br/>"
         } else if !note.isEmpty {
-            let is_update = ["installed", "installed-not-removable"].contains(status)
+            let is_update = (status == .installed || status == .installedNotRemovable)
             var warning_text = getLocalizedLongNoteForItem(is_update: is_update)
             if warning_text.isEmpty {
                 // some other note. Probably won't be localized, but we can try
@@ -972,74 +727,40 @@ class OptionalItem: GenericItem {
     func update_status() -> Bool {
         // user clicked an item action button - update the item's state
         // also sets a boolean indicating if we should run an updatecheck
-        my["updatecheck_needed"] = true
-        var self_service_change_success = true
-        let original_status = my["status"] as? String ?? ""
-        let managed_update_names = cachedInstallInfo()["managed_updates"] as? [String] ?? [String]()
-        let status = my["status"] as? String ?? ""
-        let name = my["name"] as? String ?? ""
-        let needs_update = my["needs_update"] as? Bool ?? false
-        switch status {
-        case "update-available":
-            // mark the update for install
-            my["status"] = "install-requested"
-            self_service_change_success = subscribe(self)
-        case "update-will-be-installed":
-            // cancel the update
-            my["status"] = "update-available"
-            self_service_change_success = unmanage(self)
-        case "will-be-removed", "removal-requested", "preparing-removal", "removal-error":
-            if managed_update_names.contains(name) {
-                // update is managed, so user can't opt out
-                my["status"] = "installed"
-            } else if needs_update {
-                // update is being installed, can opt-out
-                my["status"] = "update-will-be-installed"
-            } else {
-                /// item is simply installed
-                my["status"] = "installed"
-            }
-            let was_self_service_install = my["was_self_service_install"] as? Bool ?? false
-            if was_self_service_install {
-                self_service_change_success = subscribe(self)
-            } else {
-                self_service_change_success = unmanage(self)
-            }
-            if original_status == "removal-requested" {
-                my["updatecheck_needed"] = false
-            }
-        case "staged-os-installer", "will-be-installed", "install-requested", "downloading", "install-error":
-            // cancel install request
-            if needs_update {
-                my["status"] = "update-available"
-            } else {
-                my["status"] = "not-installed"
-            }
-            self_service_change_success = unmanage(self)
-            if original_status == "install-requested" {
-                my["updatecheck_needed"] = false
-            }
-        case "not-installed":
-            // mark for install (blocked for uninstall_only items)
-            let uninstall_only = my["uninstall_only"] as? Bool ?? false
-            if uninstall_only {
-                my["updatecheck_needed"] = false
-                return false
-            }
-            my["status"] = "install-requested"
-            self_service_change_success = subscribe(self)
-        case "installed":
-            // mark for removal
-            my["status"] = "removal-requested"
-            if SelfService().installs.contains(name) {
-                my["was_self_service_install"] = true
-            }
-            self_service_change_success = unsubscribe(self)
-        default:
-            // do nothing
-            my["status"] = status
+        guard let status = status else {
+            my["updatecheck_needed"] = true
+            return true
         }
-        return self_service_change_success
+        let name = my["name"] as? String ?? ""
+        let managed_update_names = cachedInstallInfo()["managed_updates"] as? [String] ?? [String]()
+        let result = status.resultOfUserAction(
+            isManagedUpdate: managed_update_names.contains(name),
+            needsUpdate: my["needs_update"] as? Bool ?? false,
+            isUninstallOnly: my["uninstall_only"] as? Bool ?? false,
+            wasSelfServiceInstall: my["was_self_service_install"] as? Bool ?? false)
+        switch result {
+        case .notAllowed:
+            my["updatecheck_needed"] = false
+            return false
+        case .noChange:
+            my["updatecheck_needed"] = true
+            return true
+        case let .change(new_status, self_service_change, needs_update_check):
+            my["updatecheck_needed"] = needs_update_check
+            self.status = new_status
+            switch self_service_change {
+            case .subscribe:
+                return subscribe(self)
+            case .unmanage:
+                return unmanage(self)
+            case .unsubscribe:
+                // remember this so we can restore it if the user cancels the removal
+                if SelfService().installs.contains(name) {
+                    my["was_self_service_install"] = true
+                }
+                return unsubscribe(self)
+            }
+        }
     }
     
 }
@@ -1057,8 +778,7 @@ class UpdateItem: GenericItem {
         let version = my["version_to_install"] as? String ?? ""
         let identifier = "\(name)--version-\(version)"
         my["detail_link"] = "munki://updatedetail-\(quote(identifier)).html"
-        let status = my["status"] as? String ?? ""
-        if status != "will-be-removed" {
+        if status != .willBeRemoved {
             if let force_install_after_date = my["force_install_after_date"] as? Date {
                 my["type"] = MSCLocalizedString("Critical Update",
                                                comment: "Critical Update type")
@@ -1092,8 +812,7 @@ class UpdateItem: GenericItem {
     
     override func description() -> String {
         var start_text = ""
-        let status = my["status"] as? String ?? ""
-        if status != "will-be-removed" {
+        if status != .willBeRemoved {
             if let force_install_after_date = my["force_install_after_date"] as? Date {
                 // insert installation deadline into description
                 let local_date = discardTimeZoneFromDate(force_install_after_date)
@@ -1104,7 +823,7 @@ class UpdateItem: GenericItem {
                 let formatted_str = NSString(format: forced_date_text as NSString,
                                              date_str as NSString)
                 start_text += "<span class=\"warning\">\(formatted_str)</span><br><br>"
-            } else if status == "problem-item" {
+            } else if status == .problemItem {
                 let install_error = my["install_error"] as? String ?? ""
                 let removal_error = my["removal_error"] as? String ?? ""
                 let note = my["note"] as? String ?? ""
@@ -1294,7 +1013,7 @@ func getOptionalInstallItems() -> [OptionalItem] {
                 if (staged_os_installer_name != "" && staged_os_installer_name == name) {
                     // replace the item with its staged version
                     optional_install_items[index] = OptionalItem(staged_os_installer)
-                    optional_install_items[index]["status"] = "staged-os-installer"
+                    optional_install_items[index].status = .stagedOSInstaller
                     optional_install_items[index]["updatecheck_needed"] = false
                 }
                 if featured_items.contains(name) {
@@ -1319,7 +1038,7 @@ func getProblemItems() -> [UpdateItem] {
     if !Cache.shared.keys.contains("problem_items") {
         var problem_items = cachedInstallInfo()["problem_items"] as? [[String:Any]] ?? [[String:Any]]()
         for i in 0..<problem_items.count {
-            problem_items[i]["status"] = "problem-item"
+            problem_items[i]["status"] = ItemStatus.problemItem.rawValue
         }
         Cache.shared["problem_items"] = problem_items.map({ UpdateItem($0) }).sorted(by: { update_list_sort($0, $1) })
     }
@@ -1347,18 +1066,18 @@ func getOptionalWillBeInstalledItems() -> [OptionalItem] {
     let problem_item_names = getProblemItems().map(
         { return $0["name"] as? String ?? "" }
     )
-    var will_be_installed_statuses = [
-        "install-requested",
-        "will-be-installed",
-        "update-will-be-installed",
-        "install-error"
+    var will_be_installed_statuses: Set<ItemStatus> = [
+        .installRequested,
+        .willBeInstalled,
+        .updateWillBeInstalled,
+        .installError
     ]
     if !shouldFilterStagedOSUpdate() {
-        will_be_installed_statuses.append("staged-os-installer")
+        will_be_installed_statuses.insert(.stagedOSInstaller)
     }
     return getOptionalInstallItems().filter(
         {
-            let status = $0["status"] as? String ?? ""
+            guard let status = $0.status else { return false }
             let name = $0["name"] as? String ?? ""
             return (will_be_installed_statuses.contains(status) &&
                     !problem_item_names.contains(name))
@@ -1370,12 +1089,16 @@ func getOptionalWillBeRemovedItems() -> [OptionalItem] {
     let problem_item_names = getProblemItems().map(
         { return $0["name"] as? String ?? "" }
     )
+    let will_be_removed_statuses: Set<ItemStatus> = [
+        .removalRequested,
+        .willBeRemoved,
+        .removalError
+    ]
     return getOptionalInstallItems().filter(
         {
-            let status = $0["status"] as? String ?? ""
+            guard let status = $0.status else { return false }
             let name = $0["name"] as? String ?? ""
-            return (["removal-requested", "will-be-removed",
-                     "removal-error"].contains(status) &&
+            return (will_be_removed_statuses.contains(status) &&
                     !problem_item_names.contains(name))
         }
     )
@@ -1427,20 +1150,20 @@ func _build_update_list() -> [UpdateItem] {
     var stagedOSupdate = getStagedOSUpdate()
     if !shouldFilterStagedOSUpdate() && pythonishBool(stagedOSupdate) {
         stagedOSupdate["developer"] = "Apple"
-        stagedOSupdate["status"] = "will-be-installed"
+        stagedOSupdate["status"] = ItemStatus.willBeInstalled.rawValue
         stagedOSupdate["staged_os_installer"] = true
         update_items.append(stagedOSupdate)
     }
     let install_info = cachedInstallInfo()
     if let managed_installs = install_info["managed_installs"] as? [[String: Any]] {
         for var item in managed_installs {
-            item["status"] = "will-be-installed"
+            item["status"] = ItemStatus.willBeInstalled.rawValue
             update_items.append(item)
         }
     }
     if let removal_items = install_info["removals"] as? [[String: Any]] {
         for var item in removal_items {
-            item["status"] = "will-be-removed"
+            item["status"] = ItemStatus.willBeRemoved.rawValue
             update_items.append(item)
         }
     }

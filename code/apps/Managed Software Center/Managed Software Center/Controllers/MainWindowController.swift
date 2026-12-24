@@ -954,18 +954,18 @@ class MainWindowController: NSWindowController {
             user_removal_selections.remove(name)
         }
         for item in getOptionalInstallItems() {
-            var new_status = ""
+            var new_status: ItemStatus?
             if let name = item["name"] as? String {
                 if items_to_be_installed_names.contains(name) {
                     msc_debug_log("Setting status for \(name) to \"installing\"")
-                    new_status = "installing"
+                    new_status = .installing
                 } else if items_to_be_removed_names.contains(name) {
                     msc_debug_log("Setting status for \(name) to \"removing\"")
-                    new_status = "removing"
+                    new_status = .removing
                 }
             }
-            if !new_status.isEmpty {
-                item["status"] = new_status
+            if let new_status = new_status {
+                item.status = new_status
                 updateDOMforOptionalItem(item)
             }
         }
@@ -976,17 +976,17 @@ class MainWindowController: NSWindowController {
         // that have been requested as processing
         msc_debug_log("marking requested items as processing")
         for item in getOptionalInstallItems() {
-            var new_status = ""
+            var new_status: ItemStatus?
             let name = item["name"] as? String ?? ""
-            if item["status"] as? String == "install-requested" {
+            if item.status == .installRequested {
                 msc_debug_log("Setting status for \(name) to \"downloading\"")
-                new_status = "downloading"
-            } else if item["status"] as? String == "removal-requested" {
+                new_status = .downloading
+            } else if item.status == .removalRequested {
                 msc_debug_log("Setting status for \(name) to \"preparing-removal\"")
-                new_status = "preparing-removal"
+                new_status = .preparingRemoval
             }
-            if !new_status.isEmpty {
-                item["status"] = new_status
+            if let new_status = new_status {
+                item.status = new_status
                 updateDOMforOptionalItem(item)
             }
         }
@@ -1341,25 +1341,22 @@ class MainWindowController: NSWindowController {
         // Perform the action requested when clicking the action button
         // in the list or detail view
         if let item = optionalItem(forName: item_name) {
-            let prior_status = item["status"] as? String ?? ""
+            let prior_status = item.status
             if !update_status_for_item(item) {
                 // there was a problem, can't continue
                 return
             }
-            let current_status = item["status"] as? String ?? ""
+            let current_status = item.status
             //msc_log("user", "action_button_\(current_status)", item_name)
             displayUpdateCount()
             updateDOMforOptionalItem(item)
             
-            if ["install-requested", "removal-requested"].contains(current_status) {
+            if current_status == .installRequested || current_status == .removalRequested {
                 _alertedUserToOutstandingUpdates = false
                 if !_update_in_progress {
                     updateNow()
                 }
-            } else if ["staged-os-installer",
-                       "will-be-installed",
-                       "update-will-be-installed",
-                       "will-be-removed"].contains(prior_status) {
+            } else if prior_status?.isScheduled == true {
                 // cancelled a pending install or removal; should run an updatecheck
                 checkForUpdates(suppress_apple_update_check: true)
             }
@@ -1418,24 +1415,25 @@ class MainWindowController: NSWindowController {
             return
         }
         
-        let current_status = item["status"] as? String ?? ""
-        msc_log("user", "optional_install_\(current_status)", msg: item_name)
+        let current_status = item.status
+        msc_log("user", "optional_install_\(item.raw_status)", msg: item_name)
         if pythonishBool(item["needs_update"]) {
             // make some new HTML for the updated item
             let item_template = getTemplate("update_item_template.html")
             item["added_class"] = "added"
             let item_html = item_template.substitute(item)
-            if ["install-requested",
-                    "update-will-be-installed", "installed"].contains(current_status) {
+            if current_status == .installRequested
+                || current_status == .updateWillBeInstalled
+                || current_status == .installed {
                 // add the node to the updates-to-install table
                 addToInnerHTML(item_html, elementID: "updates-to-install-table")
             }
-            if current_status == "update-available" {
+            if current_status == .updateAvailable {
                 // add the node to the other-updates table
                 addToInnerHTML(item_html, elementID: "other-updates-table")
             }
         }
-        if (item["uninstall_only"] as? Bool ?? false) && current_status == "removal-requested" {
+        if (item["uninstall_only"] as? Bool ?? false) && current_status == .removalRequested {
             // user just queued an optional-uninstall item for removal;
             // add it to the main updates-to-install table so it's visible
             let item_template = getTemplate("update_item_template.html")
@@ -1443,7 +1441,7 @@ class MainWindowController: NSWindowController {
             let item_html = item_template.substitute(item)
             addToInnerHTML(item_html, elementID: "updates-to-install-table")
         }
-        if (item["uninstall_only"] as? Bool ?? false) && current_status == "installed" {
+        if (item["uninstall_only"] as? Bool ?? false) && current_status == .installed {
             // user cancelled a pending removal; move item back to the suggested-removals table
             let item_template = getTemplate("update_item_template.html")
             item["added_class"] = "added"
@@ -1454,7 +1452,7 @@ class MainWindowController: NSWindowController {
         // might need to toggle visibility of other updates div
         // find any optional installs with status update available
         let other_updates = getOptionalInstallItems().filter(
-            { ($0["status"] as? String ?? "") == "update-available" }
+            { $0.status == .updateAvailable }
         )
         if other_updates.isEmpty {
             webView.evaluateJavaScript("document.getElementById('other-updates').classList.add('hidden')")
@@ -1465,7 +1463,7 @@ class MainWindowController: NSWindowController {
         // might need to toggle visibility of optional-uninstalls div
         let optional_uninstall_items = getOptionalInstallItems().filter(
             { ($0["uninstall_only"] as? Bool ?? false) &&
-              ($0["status"] as? String ?? "") == "installed" }
+              $0.status == .installed }
         )
         if optional_uninstall_items.isEmpty {
             webView.evaluateJavaScript("document.getElementById('optional-uninstalls').classList.add('hidden')")
