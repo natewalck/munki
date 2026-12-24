@@ -63,6 +63,8 @@ private struct FormattedTextParser {
     private var openTags = [OpenTag]()
     /// True where a space would not be visible: at the start of a line or after a space
     private var skipsSpace = true
+    /// True if the current line has an image and nothing after it
+    private var isAfterImage = false
     private var isPreformatted: Bool { return openTags.contains { $0.name == "pre" } }
 
     private static let blockTags: Set<String> = [
@@ -141,6 +143,7 @@ private struct FormattedTextParser {
 
     private mutating func append(_ text: String) {
         if text.isEmpty { return }
+        isAfterImage = false
         if let last = runs.last, last.style == style {
             runs[runs.count - 1].text += text
         } else {
@@ -149,6 +152,11 @@ private struct FormattedTextParser {
     }
 
     private mutating func addLineBreak() {
+        if isAfterImage {
+            // what follows an image starts on a new line in any case
+            isAfterImage = false
+            return
+        }
         append("\n")
         skipsSpace = true
     }
@@ -268,6 +276,7 @@ private struct FormattedTextParser {
             height: size("height"),
             link: style.link
         )))
+        isAfterImage = true
     }
 
     private static func attributes(in text: Substring) -> [String: String] {

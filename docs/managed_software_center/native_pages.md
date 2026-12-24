@@ -16,7 +16,7 @@ All pages except Updates are native SwiftUI pages. They do not use HTML template
 
 To remove the banner or the footer, set `blocks` to an empty array.
 
-Pages start below the window's toolbar, and the footer stays at the bottom of the window when a page is short.
+Pages start below the window's toolbar, except that the banner starts at the top of the window, and the footer stays at the bottom of the window when a page is short.
 
 If an entry has no blocks that can be shown, Managed Software Center uses the built-in layout and writes a message to its debug log.
 
@@ -177,7 +177,7 @@ The number of columns of lists and grids depends on the page's width: two, three
 - `columns`: always the same number of columns
 - `column_breakpoints`: an array with the smallest page width for one column, for two columns, and so on. `[0, 0, 1280]` means two columns, and three from 1280 points
 
-`column_spacing` is the space between columns.
+`column_spacing` is the space between columns, up to 200 points.
 
 These set the style:
 

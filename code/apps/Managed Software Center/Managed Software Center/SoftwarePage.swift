@@ -26,7 +26,7 @@ let defaultShowcaseLayout: [String: Any] = [
 private let defaultSoftwareLayout: [String: Any] = [
     "blocks": [
         ["type": "column", "full_width": true, "background_color": layoutBandColor,
-         "show_if": "has_categories", "padding_top": 10, "blocks": [
+         "show_if": "has_categories", "padding_top": 20, "blocks": [
              ["type": "divider"],
              ["type": "link_list", "items": "categories", "text": "${category_name}",
               "url": "${category_link}", "separator": "  |  ", "font_size": 12,
@@ -49,7 +49,6 @@ let defaultNoItemsBlocks: [[String: Any]] = [
 
 /// Statuses that the button already tells, so there is no status line
 private let hiddenStatuses = ["not-installed", "installing", "removing"]
-private let installedStatuses = ["installed", "installed-not-removable"]
 
 /// An item on the Software page. Also used for related items on the detail page.
 func defaultSoftwareRow(button: [String: Any] = [:]) -> [String: Any] {
@@ -67,11 +66,9 @@ func defaultSoftwareRow(button: [String: Any] = [:]) -> [String: Any] {
             ["type": "text", "text": " ", "font_size": 12, "show_for_status": hiddenStatuses],
             ["type": "text", "text": "${status_text}", "font_size": 12, "color": "warning",
              "line_limit": 1, "show_for_status": highlightedStatuses],
-            ["type": "text", "text": "${status_text}", "font_size": 12, "line_limit": 1,
-             "show_for_status": installedStatuses],
             ["type": "text", "text": "${status_text}", "font_size": 12, "color": "secondary",
              "line_limit": 1,
-             "hide_for_status": hiddenStatuses + highlightedStatuses + installedStatuses],
+             "hide_for_status": hiddenStatuses + highlightedStatuses],
             ["type": "link", "url": "munki://updates", "label": "${UpdatesLabel}",
              "show_for_status": pendingStatuses, "blocks": [
                  ["type": "image", "source": "static/FollowLink.png", "width": 12, "height": 12,
@@ -146,10 +143,10 @@ final class SoftwarePage: NativePage {
             contents.values["header_text"] = developer
         case let .search(text):
             msc_debug_log("Filtering on \(text)")
-            let text = text.lowercased()
+            let lowercasedText = text.lowercased()
             items = allItems.filter { item in
                 ["display_name", "description", "developer", "category"].contains {
-                    (item[$0] as? String ?? "").lowercased().contains(text)
+                    (item[$0] as? String ?? "").lowercased().contains(lowercasedText)
                 }
             }
             contents.values["header_text"] = "Search results for \(text)" // TO-DO: localize?

@@ -27,8 +27,8 @@ private let defaultDetailLayout: [String: Any] = [
 ]
 
 private let detailHeader: [String: Any] = [
-    "type": "row", "spacing": 20, "padding_top": 40, "padding_bottom": 40, "blocks": [
-        ["type": "column", "width": 175, "alignment": "center", "blocks": [
+    "type": "row", "spacing": 20, "padding_bottom": 24, "blocks": [
+        ["type": "column", "width": 175, "alignment": "center", "padding_bottom": 20, "blocks": [
             ["type": "image", "source": "${icon}", "width": 140, "height": 140],
         ] as [[String: Any]]],
         ["type": "column", "blocks": detailDescription],
@@ -127,7 +127,7 @@ private func relatedItems(list: String, title: String, link: String, showIf: Str
                     ["type": "link", "text": "${seeAllLocalizedString}", "url": link,
                      "font_size": 16, "color": blueColor],
                 ] as [[String: Any]]],
-                ["type": "list", "items": list, "max_rows": 1, "padding_bottom": 4,
+                ["type": "list", "items": list, "max_rows": 1, "padding_top": 10, "padding_bottom": 4,
                  "blocks": [defaultSoftwareRow(button: ["background_color": "#FFFFFF"])]],
             ] as [[String: Any]]]
 }

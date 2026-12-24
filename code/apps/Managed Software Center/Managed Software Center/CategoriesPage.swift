@@ -31,7 +31,7 @@ private let categoryItemLinks: [[String: Any]] = (1 ... categoryItemCount).map {
 }
 
 private let defaultCategoryRow: [String: Any] = [
-    "type": "row", "spacing": 20, "padding_top": 15, "padding_bottom": 11, "blocks": [
+    "type": "row", "spacing": 20, "padding_top": 15, "padding_bottom": 2, "blocks": [
         ["type": "link", "url": "${category_link}", "label": "${category_name}", "blocks": [
             ["type": "image", "source": "${item1_icon}", "width": 75, "height": 75],
         ] as [[String: Any]]],

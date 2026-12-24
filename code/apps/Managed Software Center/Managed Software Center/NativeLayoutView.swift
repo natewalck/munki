@@ -139,6 +139,8 @@ struct NativePageView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        // the banner reaches the top of the window, behind the toolbar
+        .ignoresSafeArea(.container, edges: model.content.showcase == nil ? [] : .top)
         // links inside text
         .environment(\.openURL, OpenURLAction { [model] url in
             model.openLink(url.absoluteString)

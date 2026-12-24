@@ -117,6 +117,17 @@ struct LayoutColor: Equatable {
     }
 }
 
+/// Sizes larger than any window would push everything else out of sight
+private let maxLayoutSize = 4000.0
+
+/// Returns nil if the value isn't a usable number of points
+private func layoutSize(_ value: Any?) -> Double? {
+    guard let size = (value as? NSNumber)?.doubleValue, (0 ... maxLayoutSize).contains(size) else {
+        return nil
+    }
+    return size
+}
+
 struct LayoutStyle: Equatable {
     enum Alignment: String {
         case leading, center, trailing
@@ -148,10 +159,7 @@ struct LayoutStyle: Equatable {
 
     init(_ source: [String: Any]) {
         func number(_ key: String) -> Double? {
-            guard let value = (source[key] as? NSNumber)?.doubleValue,
-                  value.isFinite, value >= 0
-            else { return nil }
-            return value
+            return layoutSize(source[key])
         }
         fontSize = number("font_size")
         fontWeight = Weight(rawValue: source["font_weight"] as? String ?? "")
@@ -191,8 +199,8 @@ struct LayoutColumns: Equatable {
         } else {
             breakpoints = LayoutColumns.defaultBreakpoints
         }
-        let spacing = (source["column_spacing"] as? NSNumber)?.doubleValue ?? 0
-        self.spacing = spacing.isFinite ? max(spacing, 0) : 0
+        // leaves room for the columns even in the smallest window
+        spacing = min(layoutSize(source["column_spacing"]) ?? 0, 200)
     }
 
     func count(forPageWidth width: Double) -> Int {
