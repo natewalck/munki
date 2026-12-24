@@ -25,9 +25,7 @@ class MSCAlertController: NSObject {
             // authrestart, and we do not have a stored FV recovery
             // key/password. So we should prompt the user for a password
             // we can use for fdesetup authrestart
-            if let passwordAlertController = (NSApp.delegate as? AppDelegate)?.passwordAlertController {
-                passwordAlertController.promptForPasswordForAuthRestart()
-            }
+            MSCPasswordAlertController().promptForPasswordForAuthRestart()
         }
     }
     

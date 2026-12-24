@@ -130,9 +130,6 @@
 /* Class = "NSMenu"; title = "Services"; ObjectID = "hz9-B4-Xy5"; */
 "hz9-B4-Xy5.title" = "サービス";
 
-/* Class = "NSTextFieldCell"; title = "Password:"; ObjectID = "iem-kB-sic"; */
-"iem-kB-sic.title" = "Password:";
-
 /* Class = "NSMenuItem"; title = "Forward"; ObjectID = "nIf-zM-816"; */
 "nIf-zM-816.title" = "次へ";
 

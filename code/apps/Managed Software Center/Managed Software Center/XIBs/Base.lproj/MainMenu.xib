@@ -28,7 +28,6 @@
         <customObject id="Voe-Tx-rLC" customClass="AppDelegate" customModule="Managed_Software_Center" customModuleProvider="target">
             <connections>
                 <outlet property="mainWindowController" destination="XGW-R4-ybE" id="q1J-4k-RsT"/>
-                <outlet property="passwordAlertController" destination="wV2-o2-JY3" id="sqE-eh-DvG"/>
                 <outlet property="preferencesMenuItem" destination="clu-PK-oJu" id="YGo-Cb-muz"/>
                 <outlet property="preferencesMenuSeparator" destination="NH5-MT-Qbx" id="B3x-9c-piN"/>
                 <outlet property="statusController" destination="xwS-6W-mbC" id="ICU-bl-X0z"/>
@@ -179,13 +178,6 @@
             <viewLayoutGuide key="layoutMargins" id="GM1-hL-jN6"/>
             <point key="canvasLocation" x="-2016" y="-1829"/>
         </customView>
-        <customObject id="wV2-o2-JY3" customClass="MSCPasswordAlertController" customModule="Managed_Software_Center" customModuleProvider="target">
-            <connections>
-                <outlet property="passwordField" destination="4QS-6N-dho" id="PvO-OD-YJt"/>
-                <outlet property="passwordLabel" destination="FYN-QA-b9a" id="71z-J1-H2s"/>
-                <outlet property="passwordView" destination="qxW-KU-9S3" id="u8v-Fr-0zH"/>
-            </connections>
-        </customObject>
         <customObject id="YLy-65-1bz" customClass="NSFontManager"/>
         <customObject id="xwS-6W-mbC" customClass="MSCStatusController" customModule="Managed_Software_Center" customModuleProvider="target">
             <connections>
@@ -409,42 +401,6 @@
             </connections>
             <point key="canvasLocation" x="-1606" y="-2262"/>
         </window>
-        <customView id="qxW-KU-9S3" userLabel="Custom Password View">
-            <rect key="frame" x="0.0" y="0.0" width="317" height="22"/>
-            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-            <subviews>
-                <secureTextField wantsLayer="YES" focusRingType="none" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="4QS-6N-dho">
-                    <rect key="frame" x="75" y="0.0" width="242" height="22"/>
-                    <constraints>
-                        <constraint firstAttribute="height" constant="22" id="Wx4-Ta-gV6"/>
-                    </constraints>
-                    <secureTextFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" borderStyle="bezel" drawsBackground="YES" usesSingleLineMode="YES" id="DXY-Vp-cM7">
-                        <font key="font" metaFont="system"/>
-                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                        <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                        <allowedInputSourceLocales>
-                            <string>NSAllRomanInputSourcesLocaleIdentifier</string>
-                        </allowedInputSourceLocales>
-                    </secureTextFieldCell>
-                </secureTextField>
-                <textField focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="FYN-QA-b9a">
-                    <rect key="frame" x="1" y="3" width="66" height="16"/>
-                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" alignment="left" title="Password:" id="iem-kB-sic">
-                        <font key="font" metaFont="system"/>
-                        <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                        <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                    </textFieldCell>
-                </textField>
-            </subviews>
-            <constraints>
-                <constraint firstItem="4QS-6N-dho" firstAttribute="centerY" secondItem="FYN-QA-b9a" secondAttribute="centerY" id="AIQ-EF-rxm"/>
-                <constraint firstItem="FYN-QA-b9a" firstAttribute="leading" secondItem="qxW-KU-9S3" secondAttribute="leading" constant="3" id="Ash-h0-W4g"/>
-                <constraint firstItem="FYN-QA-b9a" firstAttribute="centerY" secondItem="qxW-KU-9S3" secondAttribute="centerY" id="Dpl-Eg-LVH"/>
-                <constraint firstItem="4QS-6N-dho" firstAttribute="leading" secondItem="FYN-QA-b9a" secondAttribute="trailing" constant="10" id="Zlr-Lt-zNa"/>
-                <constraint firstAttribute="trailing" secondItem="4QS-6N-dho" secondAttribute="trailing" id="rVd-KV-21u"/>
-            </constraints>
-            <point key="canvasLocation" x="-1957.5" y="-2587"/>
-        </customView>
         <userDefaultsController representsSharedInstance="YES" id="Gxl-ZZ-6oq"/>
     </objects>
     <resources>

@@ -14,7 +14,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     @IBOutlet weak var mainWindowController: MainWindowController!
     @IBOutlet weak var statusController: MSCStatusController!
-    @IBOutlet weak var passwordAlertController: MSCPasswordAlertController!
 
     @IBOutlet weak var preferencesMenuItem: NSMenuItem!
     @IBOutlet weak var preferencesMenuSeparator: NSMenuItem!
