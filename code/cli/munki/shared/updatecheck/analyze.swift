@@ -729,7 +729,8 @@ func processInstall(
 func processManagedUpdate(
     _ manifestItem: String,
     catalogList: [String],
-    installInfo: inout PlistDict
+    installInfo: inout PlistDict,
+    downloads: InstallDownloads = InstallDownloads()
 ) async {
     let manifestItemName = (manifestItem as NSString).lastPathComponent
     display.debug1("* Processing manifest item \(manifestItemName) for update")
@@ -758,7 +759,8 @@ func processManagedUpdate(
             manifestItemName,
             catalogList: catalogList,
             installInfo: &installInfo,
-            isManagedUpdate: true
+            isManagedUpdate: true,
+            downloads: downloads
         )
     } else {
         display.debug1("\(manifestItemName) does not appear to be installed, so no managed updates.")

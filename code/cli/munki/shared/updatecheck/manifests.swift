@@ -374,7 +374,8 @@ func processManifest(
     installInfo: inout PlistDict,
     parentCatalogs: [String] = [],
     manifestName: String? = nil,
-    includeChain: [String] = []
+    includeChain: [String] = [],
+    downloads: InstallDownloads = InstallDownloads()
 ) async throws {
     let displayName = manifestName ?? "embedded manifest"
     let manifestCatalogs = manifestdata["catalogs"] as? [String] ?? []
@@ -417,7 +418,8 @@ func processManifest(
             installInfo: &installInfo,
             parentCatalogs: catalogList,
             manifestName: includedManifestName,
-            includeChain: chain
+            includeChain: chain,
+            downloads: downloads
         )
     }
 
@@ -443,7 +445,8 @@ func processManifest(
                     forKey: key,
                     installInfo: &installInfo,
                     parentCatalogs: catalogList,
-                    includeChain: chain
+                    includeChain: chain,
+                    downloads: downloads
                 )
             }
         }
@@ -469,14 +472,16 @@ func processManifest(
                 _ = await processInstall(
                     item,
                     catalogList: catalogList,
-                    installInfo: &installInfo
+                    installInfo: &installInfo,
+                    downloads: downloads
                 )
             }
             if key == "managed_updates" {
                 _ = await processManagedUpdate(
                     item,
                     catalogList: catalogList,
-                    installInfo: &installInfo
+                    installInfo: &installInfo,
+                    downloads: downloads
                 )
             }
             if key == "optional_installs" {
@@ -513,7 +518,8 @@ func processManifest(
     installInfo: inout PlistDict,
     parentCatalogs: [String] = [],
     manifestName: String? = nil,
-    includeChain: [String] = []
+    includeChain: [String] = [],
+    downloads: InstallDownloads = InstallDownloads()
 ) async throws {
     let name = manifestName ?? pathBaseName(manifestPath)
     display.debug1("** Processing manifest \(name) for \(key)")
@@ -524,7 +530,8 @@ func processManifest(
             installInfo: &installInfo,
             parentCatalogs: parentCatalogs,
             manifestName: name,
-            includeChain: includeChain
+            includeChain: includeChain,
+            downloads: downloads
         )
     }
 }

@@ -72,6 +72,11 @@ final class DownloadThrottle {
         bytesPerSecond = Double(kBytesPerSecond) * 1024
     }
 
+    /// How many downloads can share the limit with each still fast enough
+    var maxConcurrentDownloads: Int {
+        return max(1, Int(bytesPerSecond / 1024) / Self.minimumKBytesPerSecond)
+    }
+
     /// Records received bytes. Returns the number of seconds the download that
     /// received them should pause. `now` is any clock that only moves forward.
     func pauseNeeded(afterReceiving byteCount: Int, now: TimeInterval) -> TimeInterval {

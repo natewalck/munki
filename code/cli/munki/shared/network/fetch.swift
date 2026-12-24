@@ -173,6 +173,9 @@ class MiddlewarePluginLoader {
     }
 }
 
+/// Middleware plugins may expect one request at a time
+private let middlewareLock = NSLock()
+
 /// Attempts to process our request via a middleware plugin, if one is found
 func runMiddleware(_ request: MunkiMiddlewareRequest) -> MunkiMiddlewareRequest {
     let display = DisplayAndLog.main
@@ -180,7 +183,9 @@ func runMiddleware(_ request: MunkiMiddlewareRequest) -> MunkiMiddlewareRequest 
     if let middleware = MiddlewarePluginLoader.shared.middleware {
         display.debug2("Running middleware plugin")
         display.debug2("Input: \(request)")
+        middlewareLock.lock()
         let modifiedRequest = middleware.processRequest(request)
+        middlewareLock.unlock()
         display.debug2("Output: \(modifiedRequest)")
         return modifiedRequest
     }
@@ -270,7 +275,11 @@ func getURL(
             // now clear message so we don't display it again
             displayMessage = ""
         }
-        if String(progress.status).hasPrefix("2"), progress.percentComplete != -1 {
+        if let handler = GurlProgress.handler {
+            if String(progress.status).hasPrefix("2") {
+                handler(progress)
+            }
+        } else if String(progress.status).hasPrefix("2"), progress.percentComplete != -1 {
             if progress.percentComplete != storedPercentComplete {
                 // display percent done if it has changed
                 storedPercentComplete = progress.percentComplete

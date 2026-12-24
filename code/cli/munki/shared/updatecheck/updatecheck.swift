@@ -132,13 +132,17 @@ func processLocalOnlyManifest(catalogList: [String], installInfo: inout PlistDic
     }
     for key in ["managed_installs", "managed_uninstalls", "managed_updates", "optional_installs", "optional_uninstalls", "default_installs", "featured_items"] {
         display.info("Processing \(key) in \(localOnlyManifestName)")
-        _ = try await processManifest(
-            localOnlyManifest,
-            forKey: key,
-            installInfo: &installInfo,
-            parentCatalogs: catalogList,
-            manifestName: "LocalOnlyManifest \(localOnlyManifestName)"
-        )
+        let sectionManifest = localOnlyManifest
+        try await processWithParallelDownloads(installInfo: &installInfo) { installInfo, downloads in
+            try await processManifest(
+                sectionManifest,
+                forKey: key,
+                installInfo: &installInfo,
+                parentCatalogs: catalogList,
+                manifestName: "LocalOnlyManifest \(localOnlyManifestName)",
+                downloads: downloads
+            )
+        }
         if stopRequested() {
             return
         }
@@ -191,13 +195,16 @@ func processSelfServeManifest(mainManifest: PlistDict, mainManifestName: String,
         installs = installs.filter {
             availableOptionalInstalls.contains($0)
         }
-        for item in installs {
-            _ = await processInstall(
-                item,
-                catalogList: parentCatalogs,
-                installInfo: &installInfo,
-                isOptionalInstall: true
-            )
+        try await processWithParallelDownloads(installInfo: &installInfo) { installInfo, downloads in
+            for item in installs {
+                _ = await processInstall(
+                    item,
+                    catalogList: parentCatalogs,
+                    installInfo: &installInfo,
+                    isOptionalInstall: true,
+                    downloads: downloads
+                )
+            }
         }
     }
     if let uninstalls = selfServeManifest["managed_uninstalls"] as? [String],
@@ -336,12 +343,15 @@ func checkForUpdates(clientID: String? = nil, localManifestPath: String? = nil) 
     do {
         // check managed_installs
         display.detail("**Checking for installs**")
-        _ = try await processManifest(
-            mainManifest,
-            forKey: "managed_installs",
-            installInfo: &installInfo,
-            manifestName: mainManifestName
-        )
+        try await processWithParallelDownloads(installInfo: &installInfo) { installInfo, downloads in
+            try await processManifest(
+                mainManifest,
+                forKey: "managed_installs",
+                installInfo: &installInfo,
+                manifestName: mainManifestName,
+                downloads: downloads
+            )
+        }
         if stopRequested() {
             return .noUpdatesAvailable
         }
@@ -384,12 +394,15 @@ func checkForUpdates(clientID: String? = nil, localManifestPath: String? = nil) 
 
         // process managed_updates
         display.detail("**Checking for managed updates**")
-        _ = try await processManifest(
-            mainManifest,
-            forKey: "managed_updates",
-            installInfo: &installInfo,
-            manifestName: mainManifestName
-        )
+        try await processWithParallelDownloads(installInfo: &installInfo) { installInfo, downloads in
+            try await processManifest(
+                mainManifest,
+                forKey: "managed_updates",
+                installInfo: &installInfo,
+                manifestName: mainManifestName,
+                downloads: downloads
+            )
+        }
         if stopRequested() {
             return .noUpdatesAvailable
         }

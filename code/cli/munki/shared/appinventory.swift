@@ -212,7 +212,7 @@ class ApplicationInventory {
     var inventory: [[String: String]]
 
     private init() {
-        inventory = getAppData()
+        inventory = Report.shared.whileCaching { getAppData() }
     }
 
     func get() -> [[String: String]] {
@@ -221,7 +221,7 @@ class ApplicationInventory {
 
     func rescan() {
         // force a rescan of app inventory
-        inventory = getAppData()
+        inventory = Report.shared.whileCaching { getAppData() }
     }
 }
 

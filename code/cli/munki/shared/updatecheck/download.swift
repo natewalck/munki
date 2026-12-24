@@ -32,7 +32,8 @@ func enoughDiskSpaceFor(
     installList: [PlistDict] = [],
     uninstalling: Bool = false,
     warn: Bool = true,
-    precaching: Bool = false
+    precaching: Bool = false,
+    reservedKBytes: Int = 0
 ) -> Bool {
     // fudgefactor is 100MB
     let fudgefactor = 102_400 // KBytes
@@ -60,7 +61,8 @@ func enoughDiskSpaceFor(
 
     var diskSpace = availableDiskSpace() // KBytes
     display.debug2("\tAvailable disk space: \(diskSpace)KB")
-    var additionalItemSpace = 0
+    // space needed for downloads that are in progress
+    var additionalItemSpace = reservedKBytes
     for additionalItem in installList {
         // subtract space needed for other items that are to be installed
         if additionalItem["installer_item"] != nil,
