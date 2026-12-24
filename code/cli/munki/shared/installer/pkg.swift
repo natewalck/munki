@@ -120,7 +120,7 @@ func displayInstallerOutput(_ text: String) {
 }
 
 /// Subclass of ProcessRunner that handles the progress output from /usr/sbin/installer
-class installerRunner: ProcessRunner {
+class InstallerRunner: ProcessRunner {
     var remainingOutput = ""
     var lastProcessedOutputLine = ""
 
@@ -150,7 +150,7 @@ class installerRunner: ProcessRunner {
 
 /// Runs /usr/sbin/installer, parses and displays the output, and returns the process exit code
 func runInstaller(arguments: [String], environment: [String: String], pkgName: String) async -> Int {
-    let proc = installerRunner(arguments: arguments, environment: environment)
+    let proc = InstallerRunner(arguments: arguments, environment: environment)
     await proc.run()
     let results = proc.results
     if results.exitcode != 0 {
@@ -168,10 +168,7 @@ func runInstaller(arguments: [String], environment: [String: String], pkgName: S
 }
 
 /// Uses the Apple installer to install the package or metapackage at pkgpath.
-/// Returns a tuple:
-///    the installer return code and restart needed as a boolean.
-func install(_ pkgpath: String, options: PlistDict = [:]) async -> (Int, Bool) {
-    var restartNeeded = false
+func install(_ pkgpath: String, options: PlistDict = [:]) async -> InstallOutcome {
     let packageName = (pkgpath as NSString).lastPathComponent
     let displayName = options.getString(
         for: "display_name",
@@ -188,9 +185,9 @@ func install(_ pkgpath: String, options: PlistDict = [:]) async -> (Int, Bool) {
     }
 
     munkiLog("Installing \(displayName) from \(packageName)")
-    if pkgNeedsRestart(resolvedPkgPath, options: options) {
+    let restartNeeded = pkgNeedsRestart(resolvedPkgPath, options: options)
+    if restartNeeded {
         display.minorStatus("\(displayName) requires a restart after installation.")
-        restartNeeded = true
     }
 
     var arguments = ["-verboseR", "-pkg", resolvedPkgPath, "-target", "/"]
@@ -204,7 +201,7 @@ func install(_ pkgpath: String, options: PlistDict = [:]) async -> (Int, Bool) {
         } catch {
             // could not write choices.xml, should not proceed
             display.error("Could not write choices.xml for \(packageName)")
-            return (-1, false)
+            return InstallOutcome(exitcode: -1)
         }
     }
     if let allowUntrusted = options["allow_untrusted"] as? Bool,
@@ -218,21 +215,16 @@ func install(_ pkgpath: String, options: PlistDict = [:]) async -> (Int, Bool) {
 
     // run it
     let retcode = await runInstaller(arguments: arguments, environment: envVars, pkgName: packageName)
-    if retcode != 0 {
-        restartNeeded = false
-    }
-    return (retcode, restartNeeded)
+    return InstallOutcome(exitcode: retcode, restartNeeded: retcode == 0 && restartNeeded)
 }
 
 /// The Python version of Munki would actually install _all_ the pkgs from a given
 /// directory (which was usually the root of a mounted disk image). This was rarely
 /// what was actually wanted. This version just installs the first installable item in
 /// the directory.
-/// Returns a tuple containing the exit code of the installer process and a boolean
-/// indicating if a restart is needed
-func installFromDirectory(_ directoryPath: String, options: PlistDict = [:]) async -> (Int, Bool) {
+func installFromDirectory(_ directoryPath: String, options: PlistDict = [:]) async -> InstallOutcome {
     if stopRequested() {
-        return (0, false)
+        return InstallOutcome(exitcode: 0)
     }
     if let items = try? FileManager.default.contentsOfDirectory(atPath: directoryPath) {
         for item in items {
@@ -248,7 +240,7 @@ func installFromDirectory(_ directoryPath: String, options: PlistDict = [:]) asy
                 // always mount our disk images as read-only
                 guard let mountpoint = try? mountdmg(itempath, skipVerification: true) else {
                     display.error("No filesystems mounted from \(item)")
-                    return (-1, false)
+                    return InstallOutcome(exitcode: -1)
                 }
                 // make sure we unmount this when done
                 defer {
@@ -268,5 +260,5 @@ func installFromDirectory(_ directoryPath: String, options: PlistDict = [:]) asy
     }
     // if we get here, no valid items to install were found
     display.warning("No items to install were found in \(directoryPath)")
-    return (-1, false)
+    return InstallOutcome(exitcode: -1)
 }
