@@ -7,23 +7,14 @@
 /* Class = "NSMenuItem"; title = "Edit"; ObjectID = "5QF-Oa-p0T"; */
 "5QF-Oa-p0T.title" = "Editar";
 
-/* Class = "NSButtonCell"; title = "Stop"; ObjectID = "5ah-wI-MiF"; */
-"5ah-wI-MiF.title" = "Detener";
-
 /* Class = "NSMenuItem"; title = "About MunkiStatus"; ObjectID = "5kV-Vb-QxS"; */
 "5kV-Vb-QxS.title" = "Acerca de Centro de aplicaciones";
 
 /* Class = "NSMenuItem"; title = "Redo"; ObjectID = "6dh-zS-Vam"; */
 "6dh-zS-Vam.title" = "Rehacer";
 
-/* Class = "NSTextFieldCell"; title = "Text Cell"; ObjectID = "9ia-qw-Isk"; */
-"9ia-qw-Isk.title" = "Text Cell";
-
 /* Class = "NSMenu"; title = "Main Menu"; ObjectID = "AYu-sK-qS6"; */
 "AYu-sK-qS6.title" = "Main Menu";
-
-/* Class = "NSTextFieldCell"; title = "Starting..."; ObjectID = "D4j-2T-GWB"; */
-"D4j-2T-GWB.title" = "Empezando...";
 
 /* Class = "NSMenu"; title = "Help"; ObjectID = "F2S-fz-NVQ"; */
 "F2S-fz-NVQ.title" = "Ayuda";
@@ -48,9 +39,6 @@
 
 /* Class = "NSMenuItem"; title = "Hide MunkiStatus"; ObjectID = "Olw-nP-bQN"; */
 "Olw-nP-bQN.title" = "Ocultar Centro de aplicaciones";
-
-/* Class = "NSWindow"; title = "Managed Software Center"; ObjectID = "QvC-M9-y7g"; */
-"QvC-M9-y7g.title" = "Centro de aplicaciones";
 
 /* Class = "NSMenuItem"; title = "Zoom"; ObjectID = "R4o-n2-Eq4"; */
 "R4o-n2-Eq4.title" = "Zoom";
@@ -82,9 +70,6 @@
 /* Class = "NSMenuItem"; title = "Delete"; ObjectID = "pa3-QI-u2k"; */
 "pa3-QI-u2k.title" = "Eliminar";
 
-/* Class = "NSTextFieldCell"; title = "Text Cell"; ObjectID = "tJl-UE-zD7"; */
-"tJl-UE-zD7.title" = "Text Cell";
-
 /* Class = "NSMenu"; title = "MunkiStatus"; ObjectID = "uQy-DD-JDr"; */
 "uQy-DD-JDr.title" = "Centro de aplicaciones";
 
@@ -97,5 +82,3 @@
 /* Class = "NSMenuItem"; title = "Copy"; ObjectID = "x3v-GG-iWU"; */
 "x3v-GG-iWU.title" = "Copiar";
 
-/* Class = "NSWindow"; title = "Log"; ObjectID = "zPZ-fc-m3c"; */
-"zPZ-fc-m3c.title" = "Log";

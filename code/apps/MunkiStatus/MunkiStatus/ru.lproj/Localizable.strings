@@ -93,3 +93,9 @@
 
 /* managedsoftwareupdate message */
 "Waiting for network..." = "Ожидание сети...";
+
+/* Status window title */
+"Managed Software Center" = "Управление обновлением ПО";
+
+/* Stop button title */
+"Stop" = "Stop";

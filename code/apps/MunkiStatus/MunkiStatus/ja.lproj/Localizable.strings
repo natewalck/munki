@@ -93,3 +93,9 @@
 
 /* managedsoftwareupdate message */
 "Waiting for network..." = "ネットーワークとの接続を待っています…";
+
+/* Status window title */
+"Managed Software Center" = "Managed Software Center";
+
+/* Stop button title */
+"Stop" = "停止";
