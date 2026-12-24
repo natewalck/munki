@@ -17,9 +17,6 @@
 //  See the License for the specific language governing permissions and
 //  limitations under the License.
 
-// TODO: there is too much repetition in this module; consolidate
-// and/or eliminate some of this
-
 import Foundation
 #if canImport(Darwin)
     import Darwin
@@ -63,70 +60,49 @@ struct CLIResults {
     var outputComplete: Bool = true
 }
 
-/// A class to run processes synchronously
+enum ProcessError: Error {
+    case error(description: String)
+    case timeout
+}
+
+/// Runs a process and collects its output. Use it once: create it, then call one of the
+/// `run` methods. Subclasses can override `processOutput` and `processError` to handle output
+/// as it arrives.
+///
+/// Nothing here polls. The system tells us when the process exits and when its output pipes
+/// close, so waiting uses no CPU time and ends as soon as the process does.
 class ProcessRunner {
-    let task = Process()
-    var results = CLIResults()
-    var stdoutData = Data()
-    var stderrData = Data()
-    // var delegate: ProcessDelegate?
+    /// How long to wait for stdout and stderr to close once the process has exited. A process
+    /// it left running can hold them open indefinitely.
+    private static let outputGracePeriod = DispatchTimeInterval.seconds(1)
+
+    private let task = Process()
+    private let stdIn: String
+
+    private let lock = NSLock()
+    private var collectedResults = CLIResults()
+    private var isCollecting = true
+
+    /// empty once the process has exited
+    private let runningProcess = DispatchGroup()
+    /// empty once both stdout and stderr have reached end-of-file
+    private let openOutputPipes = DispatchGroup()
+
+    var results: CLIResults {
+        lock.withLock { collectedResults }
+    }
 
     init(_ tool: String,
          arguments: [String] = [],
          environment: [String: String] = [:],
          stdIn: String = "")
     {
+        self.stdIn = stdIn
         task.executableURL = URL(fileURLWithPath: tool)
         task.arguments = arguments
         if !environment.isEmpty {
             task.environment = environment
         }
-
-        // set up input pipe
-        let inPipe = Pipe()
-        task.standardInput = inPipe
-        // set up our stdout and stderr pipes and handlers
-        let outputPipe = Pipe()
-        outputPipe.fileHandleForReading.readabilityHandler = { fh in
-            let data = fh.availableData
-            if data.isEmpty { // EOF on the pipe
-                fh.readabilityHandler = nil
-                try? fh.close()
-            } else {
-                self.stdoutData.append(data)
-                // try to decode the data we've received as a string
-                if let outputString = String(data: self.stdoutData, encoding: .utf8) {
-                    self.processOutput(outputString)
-                    self.stdoutData.removeAll(keepingCapacity: false)
-                }
-            }
-        }
-        let errorPipe = Pipe()
-        errorPipe.fileHandleForReading.readabilityHandler = { fh in
-            let data = fh.availableData
-            if data.isEmpty { // EOF on the pipe
-                fh.readabilityHandler = nil
-                try? fh.close()
-            } else {
-                self.stderrData.append(data)
-                // try to decode the data we've received as a string
-                if let errorString = String(data: self.stderrData, encoding: .utf8) {
-                    self.processError(errorString)
-                    self.stderrData.removeAll(keepingCapacity: false)
-                }
-            }
-        }
-        let inputPipe = Pipe()
-        inputPipe.fileHandleForWriting.writeabilityHandler = { fh in
-            if !stdIn.isEmpty, let data = stdIn.data(using: .utf8) {
-                fh.write(data)
-            }
-            try? fh.close()
-            fh.writeabilityHandler = nil
-        }
-        task.standardOutput = outputPipe
-        task.standardError = errorPipe
-        task.standardInput = inputPipe
     }
 
     deinit {
@@ -135,211 +111,271 @@ class ProcessRunner {
     }
 
     func cancel() {
-        task.terminate()
+        if task.isRunning {
+            task.terminate()
+        }
     }
 
+    // MARK: running
+
+    /// Runs the process, blocking the current thread until it's done
     func run() {
-        if !task.isRunning {
-            do {
-                try task.run()
-            } catch {
-                // task didn't start
-                results.failureDetail.append("error running \(task.executableURL?.path ?? "")")
-                results.failureDetail.append(error.localizedDescription)
-                results.exitcode = -1
-                // delegate?.processUpdated()
-                return
-            }
-            // delegate?.processUpdated()
-        }
-        // task.waitUntilExit()
-        while task.isRunning {
-            // loop until process exits
-            usleep(10000)
-        }
-
-        let timestamp = get_uptime()
-        while (task.standardOutput as? Pipe)?.fileHandleForReading.readabilityHandler != nil ||
-            (task.standardError as? Pipe)?.fileHandleForReading.readabilityHandler != nil
-        {
-            // wait no more than 1 second for stdout and stderr to close
-            if get_uptime() >= timestamp + Double(1.0) {
-                results.outputComplete = false
-                break
-            }
-            // loop until stdout and stderr pipes close
-            usleep(10000)
-        }
-
-        results.exitcode = Int(task.terminationStatus)
-        // delegate?.processUpdated()
+        guard launch() else { return }
+        let done = DispatchSemaphore(value: 0)
+        whenFinished(deadline: nil) { _ in done.signal() }
+        done.wait()
     }
 
-    /// making this a separate method so the non-timeout calls
-    /// don't need to worry about catching exceptions
+    /// Runs the process, suspending the current task until it's done.
+    /// Like the blocking version, this always waits for the process: cancelling the
+    /// current task does not stop it. Use `cancel()` for that.
+    func run() async {
+        guard launch() else { return }
+        await withCheckedContinuation { continuation in
+            whenFinished(deadline: nil) { _ in continuation.resume() }
+        }
+    }
+
+    /// Runs the process, throwing `ProcessError.timeout` if it takes too long.
+    /// This is a separate method so the non-timeout calls don't need to worry about
+    /// catching exceptions.
     /// NOTE: the timeout here is _not_ an idle timeout;
-    /// it's the maximum time the process can run
-    func run(timeout: Int = -1) throws {
-        var deadline: Double?
-        if !task.isRunning {
-            do {
-                if timeout > 0 {
-                    deadline = get_uptime() + Double(timeout)
+    /// it's the maximum time in seconds the process can run. Zero or less means no limit.
+    func run(timeout: Int) async throws {
+        // like get_uptime(), DispatchTime does not advance while the device is sleeping
+        let deadline: DispatchTime? = timeout > 0 ? .now() + .seconds(timeout) : nil
+        guard launch() else { return }
+        let exitedInTime = await withCheckedContinuation { continuation in
+            whenFinished(deadline: deadline) { continuation.resume(returning: $0) }
+        }
+        if !exitedInTime {
+            lock.withLock {
+                collectedResults.failureDetail.append("ERROR: \(task.executableURL?.path ?? "") timed out after \(timeout) seconds")
+                collectedResults.exitcode = Int.max // maybe we should define a specific code
+                collectedResults.timedOut = true
+            }
+            throw ProcessError.timeout
+        }
+    }
+
+    // MARK: handling output
+
+    /// Called with each piece of stdout. Can be overridden by subclasses.
+    func processOutput(_ str: String) {
+        lock.withLock {
+            if isCollecting { collectedResults.output.append(str) }
+        }
+    }
+
+    /// Called with each piece of stderr. Can be overridden by subclasses.
+    func processError(_ str: String) {
+        lock.withLock {
+            if isCollecting { collectedResults.error.append(str) }
+        }
+    }
+
+    /// Splits output into complete lines, and any partial line at the end
+    func linesAndRemainderOf(_ str: String) -> ([String], String) {
+        var lines = str.components(separatedBy: "\n")
+        var remainder = ""
+        if lines.count > 0, !str.hasSuffix("\n") {
+            // last line of string did not end with a newline; might be a partial
+            remainder = lines.last ?? ""
+            lines.removeLast()
+        }
+        return (lines, remainder)
+    }
+
+    // MARK: internals
+
+    /// Starts the process. Returns false (and records why) if it could not be started.
+    private func launch() -> Bool {
+        let outputPipe = Pipe()
+        let errorPipe = Pipe()
+        let inputPipe = Pipe()
+        task.standardOutput = outputPipe
+        task.standardError = errorPipe
+        task.standardInput = inputPipe
+
+        // this must be set before the process starts, or we could miss the exit
+        runningProcess.enter()
+        task.terminationHandler = { [runningProcess] _ in runningProcess.leave() }
+
+        do {
+            try task.run()
+        } catch {
+            task.terminationHandler = nil
+            runningProcess.leave()
+            lock.withLock {
+                collectedResults.failureDetail.append("error running \(task.executableURL?.path ?? "")")
+                collectedResults.failureDetail.append(": \(error.localizedDescription)")
+                collectedResults.exitcode = -1
+            }
+            return false
+        }
+
+        // These keep us alive, and the pipes drained, until end-of-file. That matters when the
+        // process leaves something running: it can keep writing without blocking or failing.
+        readText(from: outputPipe.fileHandleForReading) { self.processOutput($0) }
+        readText(from: errorPipe.fileHandleForReading) { self.processError($0) }
+        sendInput(to: inputPipe.fileHandleForWriting)
+        return true
+    }
+
+    /// Calls `handler` with text from the file handle as it arrives, until end-of-file.
+    /// (FileHandle's readabilityHandler does much the same, but on Linux it crashes if it's
+    /// removed from within the handler, which is where we find out about end-of-file.)
+    private func readText(from fileHandle: FileHandle, handler: @escaping (String) -> Void) {
+        openOutputPipes.enter()
+        let fileDescriptor = fileHandle.fileDescriptor
+        // Don't block when we've read everything that's there. (This affects only our end.)
+        _ = fcntl(fileDescriptor, F_SETFL, fcntl(fileDescriptor, F_GETFL) | O_NONBLOCK)
+        let source = DispatchSource.makeReadSource(
+            fileDescriptor: fileDescriptor,
+            queue: DispatchQueue(label: "com.googlecode.munki.ProcessRunner.output")
+        )
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        var pendingData = Data()
+        source.setEventHandler {
+            // Read all there is. On Linux we may not be called again for data that's still
+            // in the pipe when the other end closes.
+            while true {
+                let count = read(fileDescriptor, &buffer, buffer.count)
+                if count < 0, errno == EINTR {
+                    continue
                 }
-                try task.run()
-            } catch {
-                // task didn't start
-                results.failureDetail.append("ERROR running \(task.executableURL?.path ?? "")")
-                results.failureDetail.append(error.localizedDescription)
-                results.exitcode = -1
-                // delegate?.processUpdated()
+                if count < 0, errno == EAGAIN {
+                    return // we'll be called when there's more
+                }
+                guard count > 0 else { // EOF on the pipe
+                    source.cancel()
+                    return
+                }
+                // the data may end partway through a character; if so, wait for the rest
+                pendingData.append(contentsOf: buffer[..<count])
+                if let text = String(data: pendingData, encoding: .utf8) {
+                    pendingData.removeAll(keepingCapacity: false)
+                    handler(text)
+                }
+            }
+        }
+        source.setCancelHandler { [openOutputPipes] in
+            try? fileHandle.close()
+            openOutputPipes.leave()
+        }
+        source.resume()
+    }
+
+    /// Writes our input, if any, to the process and then closes its stdin
+    private func sendInput(to fileHandle: FileHandle) {
+        guard !stdIn.isEmpty else {
+            try? fileHandle.close()
+            return
+        }
+        #if canImport(Darwin)
+            // if the process exits without reading its input, fail the write
+            // instead of killing this process with SIGPIPE
+            _ = fcntl(fileHandle.fileDescriptor, F_SETNOSIGPIPE, 1)
+        #endif
+        let data = Data(stdIn.utf8)
+        // this blocks if there's more input than the pipe can hold, so don't do it here
+        DispatchQueue(label: "com.googlecode.munki.ProcessRunner.input").async {
+            try? fileHandle.write(contentsOf: data)
+            try? fileHandle.close()
+        }
+    }
+
+    /// Calls `completion` once: with true when the process has exited and its results are
+    /// ready, or with false if we had to terminate it at the deadline.
+    private func whenFinished(deadline: DispatchTime?, completion: @escaping (Bool) -> Void) {
+        // The steps run on this queue, not in the waiting task or thread, so a busy
+        // system that is slow to resume the caller can't stretch the time limits.
+        let queue = DispatchQueue(label: "com.googlecode.munki.ProcessRunner")
+        runningProcess.whenEmpty(orAt: deadline, on: queue) { [self] exited in
+            guard exited else {
+                cancel()
+                completion(false)
                 return
             }
-            // delegate?.processUpdated()
-        }
-        // task.waitUntilExit()
-        while task.isRunning {
-            // loop until process exits
-            if let deadline, get_uptime() >= deadline {
-                results.failureDetail.append("ERROR: \(task.executableURL?.path ?? "") timed out after \(timeout) seconds")
-                task.terminate()
-                results.exitcode = Int.max // maybe we should define a specific code
-                results.timedOut = true
-                throw ProcessError.timeout
+            openOutputPipes.whenEmpty(orAt: .now() + Self.outputGracePeriod, on: queue) { [self] closed in
+                lock.withLock {
+                    isCollecting = false
+                    collectedResults.outputComplete = closed
+                    collectedResults.exitcode = Int(task.terminationStatus)
+                }
+                completion(true)
             }
-            usleep(10000)
         }
+    }
+}
 
-        let timestamp = get_uptime()
-        while (task.standardOutput as? Pipe)?.fileHandleForReading.readabilityHandler != nil ||
-            (task.standardError as? Pipe)?.fileHandleForReading.readabilityHandler != nil
-        {
-            // wait no more than 1 second for stdout and stderr to close
-            if get_uptime() >= timestamp + Double(1.0) {
-                results.outputComplete = false
-                break
-            }
-            // loop until stdout and stderr pipes close
-            usleep(10000)
+private extension DispatchGroup {
+    /// Calls `handler` once on `queue`, which must be serial: with true when the group becomes
+    /// empty, or with false if the deadline comes first
+    func whenEmpty(orAt deadline: DispatchTime?, on queue: DispatchQueue, handler: @escaping (Bool) -> Void) {
+        var pendingHandler: ((Bool) -> Void)? = handler
+        func finish(_ isEmpty: Bool) {
+            let handler = pendingHandler
+            pendingHandler = nil
+            handler?(isEmpty)
         }
-
-        results.exitcode = Int(task.terminationStatus)
-        // delegate?.processUpdated()
+        var timer: DispatchSourceTimer?
+        if let deadline {
+            timer = DispatchSource.makeTimerSource(queue: queue)
+            timer?.setEventHandler { finish(false) }
+            timer?.schedule(deadline: deadline)
+            timer?.resume()
+        }
+        notify(queue: queue) {
+            timer?.cancel()
+            timer = nil
+            finish(true)
+        }
     }
+}
 
-    func processOutput(_ str: String) {
-        // can be overridden by subclasses
-        results.output.append(str)
-    }
-
-    func processError(_ str: String) {
-        // can be overridden by subclasses
-        results.error.append(str)
+private extension CLIResults {
+    var trailingNewlinesTrimmed: CLIResults {
+        var trimmed = self
+        trimmed.output = String(output.trailingNewlineTrimmed)
+        trimmed.error = String(error.trailingNewlineTrimmed)
+        return trimmed
     }
 }
 
 /// Runs a command line tool synchronously, returns CLIResults
-/// this implementation attempts to handle scenarios in which a large amount of stdout
-/// or stderr output is generated
-// TODO: reimplement this to use ProcessRunner
 func runCLI(_ tool: String,
             arguments: [String] = [],
             environment: [String: String] = [:],
             stdIn: String = "") -> CLIResults
 {
-    var results = CLIResults()
-    var stdoutData = Data()
-    var stderrData = Data()
-
-    let task = Process()
-    task.executableURL = URL(fileURLWithPath: tool)
-    task.arguments = arguments
-    if !environment.isEmpty {
-        task.environment = environment
-    }
-
-    // set up our stdout and stderr pipes and handlers
-    let outputPipe = Pipe()
-    outputPipe.fileHandleForReading.readabilityHandler = { fh in
-        let data = fh.availableData
-        if data.isEmpty { // EOF on the pipe
-            fh.readabilityHandler = nil
-            try? fh.close()
-        } else {
-            stdoutData.append(data)
-            // try to decode the data we've received as a string
-            if let outputString = String(data: stdoutData, encoding: .utf8) {
-                results.output.append(outputString)
-                stdoutData.removeAll(keepingCapacity: false)
-            }
-        }
-    }
-    let errorPipe = Pipe()
-    errorPipe.fileHandleForReading.readabilityHandler = { fh in
-        let data = fh.availableData
-        if data.isEmpty { // EOF on the pipe
-            fh.readabilityHandler = nil
-            try? fh.close()
-        } else {
-            stderrData.append(data)
-            // try to decode the data we've received as a string
-            if let errString = String(data: stderrData, encoding: .utf8) {
-                results.error.append(errString)
-                stderrData.removeAll(keepingCapacity: false)
-            }
-        }
-    }
-    let inputPipe = Pipe()
-    inputPipe.fileHandleForWriting.writeabilityHandler = { fh in
-        if !stdIn.isEmpty {
-            if let data = stdIn.data(using: .utf8) {
-                fh.write(data)
-            }
-        }
-        try? fh.close()
-        fh.writeabilityHandler = nil
-    }
-    task.standardOutput = outputPipe
-    task.standardError = errorPipe
-    task.standardInput = inputPipe
-
-    do {
-        try task.run()
-    } catch {
-        // task didn't launch
-        results.exitcode = -1
-        return results
-    }
-    // task.waitUntilExit()
-    while task.isRunning {
-        // loop until process exits
-        usleep(10000)
-    }
-
-    let timestamp = get_uptime()
-    while outputPipe.fileHandleForReading.readabilityHandler != nil ||
-        errorPipe.fileHandleForReading.readabilityHandler != nil
-    {
-        // wait no more than 1 second for stdout and stderr to close
-        if get_uptime() >= timestamp + Double(1.0) {
-            results.outputComplete = false
-            break
-        }
-        // loop until stdout and stderr pipes close
-        usleep(10000)
-    }
-
-    results.exitcode = Int(task.terminationStatus)
-
-    results.output = String(results.output.trailingNewlineTrimmed)
-    results.error = String(results.error.trailingNewlineTrimmed)
-
-    return results
+    let proc = ProcessRunner(tool, arguments: arguments, environment: environment, stdIn: stdIn)
+    proc.run()
+    return proc.results.trailingNewlinesTrimmed
 }
 
-enum ProcessError: Error {
-    case error(description: String)
-    case timeout
+/// Just like runCLI, but async
+func runCliAsync(_ tool: String,
+                 arguments: [String] = [],
+                 environment: [String: String] = [:],
+                 stdIn: String = "") async -> CLIResults
+{
+    let proc = ProcessRunner(tool, arguments: arguments, environment: environment, stdIn: stdIn)
+    await proc.run()
+    return proc.results.trailingNewlinesTrimmed
+}
+
+/// Just like runCLI, but async and with a timeout
+/// throws ProcessError.timeout if the process times out
+func runCliAsync(_ tool: String,
+                 arguments: [String] = [],
+                 environment: [String: String] = [:],
+                 stdIn: String = "",
+                 timeout: Int) async throws -> CLIResults
+{
+    let proc = ProcessRunner(tool, arguments: arguments, environment: environment, stdIn: stdIn)
+    try await proc.run(timeout: timeout)
+    return proc.results.trailingNewlinesTrimmed
 }
 
 /// like Python's subprocess.check_output
@@ -358,248 +394,4 @@ func checkOutput(_ tool: String,
         throw ProcessError.error(description: result.error)
     }
     return result.output
-}
-
-enum AsyncProcessPhase: Int {
-    case notStarted
-    case started
-    case ended
-}
-
-struct AsyncProcessStatus {
-    var phase: AsyncProcessPhase = .notStarted
-    var terminationStatus: Int32 = 0
-}
-
-protocol AsyncProcessDelegate: AnyObject {
-    func processUpdated()
-}
-
-/// A class to run processes in an async manner
-class AsyncProcessRunner {
-    let task = Process()
-    var status = AsyncProcessStatus()
-    var results = CLIResults()
-    var delegate: AsyncProcessDelegate?
-    var stdoutData = Data()
-    var stderrData = Data()
-
-    init(_ tool: String,
-         arguments: [String] = [],
-         environment: [String: String] = [:],
-         stdIn: String = "")
-    {
-        task.executableURL = URL(fileURLWithPath: tool)
-        task.arguments = arguments
-        if !environment.isEmpty {
-            task.environment = environment
-        }
-
-        // set up input pipe
-        let inPipe = Pipe()
-        task.standardInput = inPipe
-        // set up our stdout and stderr pipes and handlers
-        let outputPipe = Pipe()
-        outputPipe.fileHandleForReading.readabilityHandler = { fh in
-            let data = fh.availableData
-            if data.isEmpty { // EOF on the pipe
-                fh.readabilityHandler = nil
-                fh.closeFile()
-            } else {
-                self.stdoutData.append(data)
-                // try to decode the data we've received as a string
-                if let outputString = String(data: self.stdoutData, encoding: .utf8) {
-                    self.processOutput(outputString)
-                    self.stdoutData.removeAll(keepingCapacity: false)
-                }
-            }
-        }
-        let errorPipe = Pipe()
-        errorPipe.fileHandleForReading.readabilityHandler = { fh in
-            let data = fh.availableData
-            if data.isEmpty { // EOF on the pipe
-                fh.readabilityHandler = nil
-                fh.closeFile()
-            } else {
-                self.stderrData.append(data)
-                // try to decode the data we've received as a string
-                if let errorString = String(data: self.stderrData, encoding: .utf8) {
-                    self.processError(errorString)
-                    self.stderrData.removeAll(keepingCapacity: false)
-                }
-            }
-        }
-        let inputPipe = Pipe()
-        inputPipe.fileHandleForWriting.writeabilityHandler = { fh in
-            if !stdIn.isEmpty, let data = stdIn.data(using: .utf8) {
-                fh.write(data)
-            }
-            fh.closeFile()
-            fh.writeabilityHandler = nil
-        }
-        task.standardOutput = outputPipe
-        task.standardError = errorPipe
-        task.standardInput = inputPipe
-    }
-
-    deinit {
-        // make sure the task gets terminated
-        cancel()
-    }
-
-    func cancel() {
-        if task.isRunning {
-            task.terminate()
-        }
-    }
-
-    func run() async {
-        if !task.isRunning {
-            do {
-                try task.run()
-            } catch {
-                // task didn't start
-                results.failureDetail.append("error running \(task.executableURL?.path ?? "")")
-                results.failureDetail.append(": \(error.localizedDescription)")
-                results.exitcode = -1
-                status.phase = .ended
-                delegate?.processUpdated()
-                return
-            }
-            status.phase = .started
-            delegate?.processUpdated()
-        }
-        // task.waitUntilExit()
-        while task.isRunning {
-            // loop until process exits
-            await Task.yield()
-        }
-
-        let timestamp = get_uptime()
-        while (task.standardOutput as? Pipe)?.fileHandleForReading.readabilityHandler != nil ||
-            (task.standardError as? Pipe)?.fileHandleForReading.readabilityHandler != nil
-        {
-            // wait no more than 1 second for stdout and stderr to close
-            if get_uptime() >= timestamp + Double(1.0) {
-                results.outputComplete = false
-                break
-            }
-            // loop until stdout and stderr pipes close
-            await Task.yield()
-        }
-
-        status.phase = .ended
-        status.terminationStatus = task.terminationStatus
-        results.exitcode = Int(task.terminationStatus)
-        delegate?.processUpdated()
-    }
-
-    /// making this a separate method so the non-timeout calls
-    /// don't need to worry about catching exceptions
-    /// NOTE: the timeout here is _not_ an idle timeout;
-    /// it's the maximum time the process can run
-    func run(timeout: Int = -1) async throws {
-        var deadline: Double?
-        if !task.isRunning {
-            do {
-                if timeout > 0 {
-                    deadline = get_uptime() + Double(timeout)
-                }
-                try task.run()
-            } catch {
-                // task didn't start
-                results.failureDetail.append("ERROR running \(task.executableURL?.path ?? "")")
-                results.failureDetail.append(error.localizedDescription)
-                results.exitcode = -1
-                status.phase = .ended
-                delegate?.processUpdated()
-                return
-            }
-            status.phase = .started
-            delegate?.processUpdated()
-        }
-        // task.waitUntilExit()
-        while task.isRunning {
-            // loop until process exits
-            if let deadline, get_uptime() >= deadline {
-                results.failureDetail.append("ERROR: \(task.executableURL?.path ?? "") timed out after \(timeout) seconds")
-                task.terminate()
-                results.exitcode = Int.max // maybe we should define a specific code
-                results.timedOut = true
-                throw ProcessError.timeout
-            }
-            await Task.yield()
-        }
-
-        let timestamp = get_uptime()
-        while (task.standardOutput as? Pipe)?.fileHandleForReading.readabilityHandler != nil ||
-            (task.standardError as? Pipe)?.fileHandleForReading.readabilityHandler != nil
-        {
-            // wait no more than 1 second for stdout and stderr to close
-            if get_uptime() >= timestamp + Double(1.0) {
-                results.outputComplete = false
-                break
-            }
-            // loop until stdout and stderr pipes close
-            await Task.yield()
-        }
-
-        status.phase = .ended
-        status.terminationStatus = task.terminationStatus
-        results.exitcode = Int(task.terminationStatus)
-        delegate?.processUpdated()
-    }
-
-    func processOutput(_ str: String) {
-        // can be overridden by subclasses
-        results.output.append(str)
-    }
-
-    func processError(_ str: String) {
-        // can be overridden by subclasses
-        results.error.append(str)
-    }
-}
-
-/// a basic wrapper intended to be used just as you would runCLI, but async
-func runCliAsync(_ tool: String,
-                 arguments: [String] = [],
-                 environment: [String: String] = [:],
-                 stdIn: String = "") async -> CLIResults
-{
-    let proc = AsyncProcessRunner(
-        tool,
-        arguments: arguments,
-        environment: environment,
-        stdIn: stdIn
-    )
-    await proc.run()
-
-    // trim trailing newlines in output and stderr to match behavior of runCLI
-    proc.results.output = String(proc.results.output.trailingNewlineTrimmed)
-    proc.results.error = String(proc.results.error.trailingNewlineTrimmed)
-    return proc.results
-}
-
-/// a basic wrapper intended to be used just as you would runCLI,
-/// but async and with a timeout
-/// throws ProcessError.timeout if the process times out
-func runCliAsync(_ tool: String,
-                 arguments: [String] = [],
-                 environment: [String: String] = [:],
-                 stdIn: String = "",
-                 timeout: Int) async throws -> CLIResults
-{
-    let proc = AsyncProcessRunner(
-        tool,
-        arguments: arguments,
-        environment: environment,
-        stdIn: stdIn
-    )
-    try await proc.run(timeout: timeout)
-
-    // trim trailing newlines in output and stderr to match behavior of runCLI
-    proc.results.output = String(proc.results.output.trailingNewlineTrimmed)
-    proc.results.error = String(proc.results.error.trailingNewlineTrimmed)
-    return proc.results
 }
