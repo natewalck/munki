@@ -53,7 +53,7 @@ extension manifestsTests {
         // MARK: featured items
 
         @Test func featuredItemsMustBeOptionalInstalls() {
-            let installInfo: PlistDict = [
+            let installInfo: InstallInfo = [
                 "featured_items": ["A", "B", "B"],
                 "optional_installs": [["name": "A"], ["name": "C"]] as [PlistDict],
             ]
@@ -63,8 +63,8 @@ extension manifestsTests {
 
         // MARK: what needs action
 
-        private func names(_ items: [PlistDict]) -> [String] {
-            return items.map { $0["name"] as? String ?? "" }
+        private func names(_ items: [InstallInfoItem]) -> [String] {
+            return items.map { $0.name ?? "" }
         }
 
         @Test func checkedItemsSortsManagedInstalls() {

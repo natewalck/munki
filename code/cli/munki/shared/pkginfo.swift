@@ -29,6 +29,10 @@ protocol PlistRecord: ExpressibleByDictionaryLiteral where Key == String, Value 
 }
 
 extension PlistRecord {
+    init() {
+        self.init([:])
+    }
+
     init(dictionaryLiteral elements: (String, Any)...) {
         self.init(PlistDict(elements, uniquingKeysWith: { _, last in last }))
     }
@@ -65,8 +69,18 @@ extension PlistRecord {
 
     /// Stores the dictionaries of the records. nil removes the key.
     mutating func setRecords(_ records: [some PlistRecord]?, for key: String) {
-        plist[key] = records?.map { $0.plist }
+        plist[key] = records?.plists
     }
+
+    /// Adds a record to the end of a list, which becomes a new one if it is missing or invalid
+    mutating func append(_ record: some PlistRecord, to key: String) {
+        plist[key] = (plist[key] as? [PlistDict] ?? []) + [record.plist]
+    }
+}
+
+extension Sequence where Element: PlistRecord {
+    /// The dictionaries of the records, for a property list or our report
+    var plists: [PlistDict] { map(\.plist) }
 }
 
 /// An item in a catalog, or a pkginfo file

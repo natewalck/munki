@@ -255,12 +255,11 @@ func getAllItemsWithName(_ name: String, catalogList: [String]) -> [PkgInfo] {
 /// that is supposed to be installed.
 /// Then filters against the removals list, which contains all the removals
 /// that have already been processed.
-func getAutoRemovalItems(installInfo: PlistDict, catalogList: [String]) -> [String] {
-    let processedInstalls = installInfo["processed_installs"] as? [String] ?? []
-    let managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
-    let processedNames = Set(processedInstalls.map { nameAndVersion($0, onlySplitOnHyphens: true).0 })
-        .union(managedInstalls.map { $0["name"] as? String ?? "" })
-        .union(installInfo["processed_uninstalls"] as? [String] ?? [])
+func getAutoRemovalItems(installInfo: InstallInfo, catalogList: [String]) -> [String] {
+    let managedInstalls = installInfo.managedInstalls ?? []
+    let processedNames = Set(installInfo.processedInstalls.map { nameAndVersion($0, onlySplitOnHyphens: true).0 })
+        .union(managedInstalls.map { $0.name ?? "" })
+        .union(installInfo.processedUninstalls)
     return catalogList
         .flatMap { Catalogs.shared.get($0)?.autoremoveNames ?? [] }
         .filter { !processedNames.contains($0) }

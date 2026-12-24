@@ -29,7 +29,7 @@ struct assistedQuitMetadataTests {
                 ],
             ],
         ]
-        var processedItem = PlistDict()
+        var processedItem = InstallInfoItem()
 
         copyAssistedQuitMetadata(from: pkginfo, to: &processedItem)
 
@@ -48,7 +48,7 @@ struct assistedQuitMetadataTests {
                 "Google Chrome.app": ["--restore-last-session"],
             ],
         ]
-        var processedItem = PlistDict()
+        var processedItem = InstallInfoItem()
 
         copyAssistedQuitMetadata(from: pkginfo, to: &processedItem)
 
@@ -59,7 +59,7 @@ struct assistedQuitMetadataTests {
     }
 
     @Test func ignoresAbsentMetadata() {
-        var processedItem: PlistDict = ["name": "GoogleChrome"]
+        var processedItem: InstallInfoItem = ["name": "GoogleChrome"]
 
         copyAssistedQuitMetadata(from: [:], to: &processedItem)
 
@@ -259,7 +259,7 @@ struct shouldDeferDownloadForLowDataTests {
 }
 
 struct itemInInstallInfoTests {
-    let installInfo: [PlistDict] = [
+    let installInfo: [InstallInfoItem] = [
         ["name": "Firefox",
          "installed": true,
          "installed_version": "100.0"],
@@ -269,41 +269,41 @@ struct itemInInstallInfoTests {
 
     /// Tests that given item is *not* in the list as expected
     @Test func itemIsNotInInstallInfo() {
-        let item: PlistDict = ["name": "NotAnApp"]
+        let item: InstallInfoItem = ["name": "NotAnApp"]
         #expect(itemInInstallInfo(item, theList: installInfo) == false)
     }
 
     /// Tests that given item *is*  in the list as expected
     @Test func itemIsInInstallInfo() {
-        let item: PlistDict = ["name": "Firefox"]
+        let item: InstallInfoItem = ["name": "Firefox"]
         #expect(itemInInstallInfo(item, theList: installInfo) == true)
     }
 
     /// Tests that the given item is in the list as the same version or higher as expected
     @Test func itemInInstallInfoIsSameOrNewer() {
         let testVersion = "98.0"
-        let item: PlistDict = ["name": "Firefox", "version": testVersion]
+        let item: InstallInfoItem = ["name": "Firefox", "version": testVersion]
         #expect(itemInInstallInfo(item, theList: installInfo, version: testVersion) == true)
     }
 
     /// Tests that the given item is in the list but is a lower version as expected
     @Test func itemInInstallInfoIsNotSameOrNewer() {
         let testVersion = "101.0"
-        let item: PlistDict = ["name": "Firefox", "version": testVersion]
+        let item: InstallInfoItem = ["name": "Firefox", "version": testVersion]
         #expect(itemInInstallInfo(item, theList: installInfo, version: testVersion) == false)
     }
 
     /// Tests that the given item is in the list (as not yet installed) as the same version or higher as expected
     @Test func notInstalledItemInInstallInfoIsSameOrNewer() {
         let testVersion = "199.0"
-        let item: PlistDict = ["name": "GoogleChrome", "version": testVersion]
+        let item: InstallInfoItem = ["name": "GoogleChrome", "version": testVersion]
         #expect(itemInInstallInfo(item, theList: installInfo, version: testVersion) == true)
     }
 
     /// Tests that the given item is in the list (as not yet installed) but is a lower version as expected
     @Test func notInstalledItemInInstallInfoIsNotSameOrNewer() {
         let testVersion = "201.0"
-        let item: PlistDict = ["name": "GoogleChrome", "version": testVersion]
+        let item: InstallInfoItem = ["name": "GoogleChrome", "version": testVersion]
         #expect(itemInInstallInfo(item, theList: installInfo, version: testVersion) == false)
     }
 }
@@ -364,7 +364,7 @@ struct isAppleItemTests {
 }
 
 struct alreadyProcessedTests {
-    let installInfo: PlistDict = [
+    let installInfo: InstallInfo = [
         "managed_installs": [
             ["name": "Firefox",
              "installed": true,
@@ -473,7 +473,7 @@ private class FakeDownloads {
         return InstallDownloads(
             download: { pkginfo, installInfo in
                 self.downloaded.append(pkginfo.name ?? "")
-                self.earlierItems.append(names(installInfo))
+                self.earlierItems.append(names(installInfo.plist))
                 if let error = self.error {
                     throw error
                 }
@@ -503,7 +503,7 @@ extension manifestsTests {
         /// Processes the items with the given limit, and returns installInfo
         /// without the download speeds
         private func installAll(_ names: [String], failing: Set<String>, limit: Int) async throws -> PlistDict {
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             let downloads = InstallDownloads(
                 download: { pkginfo, _ in
                     Thread.sleep(forTimeInterval: 0.005)
@@ -534,12 +534,12 @@ extension manifestsTests {
                     )
                 }
             }
-            installInfo["managed_installs"] = managedInstalls(installInfo).map {
+            installInfo["managed_installs"] = managedInstalls(installInfo.plist).map {
                 var item = $0
                 item["download_kbytes_per_sec"] = nil
                 return item
             }
-            return installInfo
+            return installInfo.plist
         }
 
         /// Every combination of failed downloads, with items that require each
@@ -575,7 +575,7 @@ extension manifestsTests {
                 }
                 let start = newWarnings().count
                 var isLoaded = false
-                var installInfo = PlistDict()
+                var installInfo = InstallInfo()
                 try await processWithParallelDownloads(
                     installInfo: &installInfo,
                     limit: limit,
@@ -632,7 +632,7 @@ extension manifestsTests {
             isOptionalInstall: Bool = false,
             downloads: FakeDownloads = FakeDownloads()
         ) async -> (Bool, PlistDict) {
-            var installInfo = installInfo
+            var installInfo = InstallInfo(installInfo)
             let result = await processInstall(
                 name,
                 catalogList: testCatalogs,
@@ -641,7 +641,7 @@ extension manifestsTests {
                 isOptionalInstall: isOptionalInstall,
                 downloads: downloads.installDownloads
             )
-            return (result, installInfo)
+            return (result, installInfo.plist)
         }
 
         // MARK: items processed earlier or not found

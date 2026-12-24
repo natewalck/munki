@@ -166,7 +166,7 @@ extension manifestsTests {
                 ]
             )
             #expect(getAutoRemovalItems(installInfo: [:], catalogList: [first]).sorted() == ["A", "C", "D", "E"])
-            let installInfo: PlistDict = [
+            let installInfo: InstallInfo = [
                 "processed_installs": ["C--1"],
                 "managed_installs": [["name": "D"]],
                 "processed_uninstalls": ["E"],

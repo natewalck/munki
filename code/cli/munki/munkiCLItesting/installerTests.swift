@@ -462,7 +462,7 @@ struct forceInstallPackageCheckTests {
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: dir) }
         let path = dir + "/InstallInfo.plist"
-        var installInfo = InstallInfo([:])
+        var installInfo = InstallInfo()
         installInfo.managedInstalls = items
         try writePlist(installInfo.plist, toFile: path)
         let status = forceInstallPackageCheck(infoDir: dir)
@@ -516,6 +516,30 @@ struct installInfoTests {
             "featured_items": ["A"],
         ]
         #expect(installInfo.plist as NSDictionary == expected as NSDictionary)
+    }
+
+    @Test func appendingReplacesAnInvalidList() {
+        var installInfo: InstallInfo = ["removals": "A", "managed_installs": [["name": "A"]]]
+        for section in ["removals", "managed_installs", "optional_installs"] {
+            installInfo.append(item("B"), to: section)
+        }
+        #expect(names(installInfo.removals ?? []) == ["B"])
+        #expect(names(installInfo.managedInstalls ?? []) == ["A", "B"])
+        #expect(names(installInfo.optionalInstalls ?? []) == ["B"])
+    }
+
+    @Test func settingNilRemovesTheKey() {
+        var a = item("A", ["note": "B"])
+        a.note = nil
+        a.downloadKbytesPerSec = nil
+        #expect(a.plist.keys.sorted() == ["name"])
+    }
+
+    @Test func unknownInstalledStateIsNotRecordedAsNotInstalled() {
+        #expect(item("A", ["installed": false]).isRecordedAsNotInstalled)
+        #expect(!item("A", ["installed": true]).isRecordedAsNotInstalled)
+        #expect(!item("A").isRecordedAsNotInstalled)
+        #expect(!item("A", ["installed": "false"]).isRecordedAsNotInstalled)
     }
 
     @Test func onlyListsArePrerequisites() {

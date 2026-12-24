@@ -70,7 +70,7 @@ extension manifestsTests {
             limit: Int,
             hasSpace: @escaping ParallelDownloader.SpaceCheck = { _, _, _ in true }
         ) async throws -> (installInfo: PlistDict, runs: Int) {
-            var installInfo: PlistDict = ["managed_installs": [["name": "Earlier"]]]
+            var installInfo: InstallInfo = ["managed_installs": [["name": "Earlier"]]]
             var runs = 0
             try await processWithParallelDownloads(
                 installInfo: &installInfo,
@@ -91,7 +91,7 @@ extension manifestsTests {
                     installInfo["managed_installs"] = managedInstalls
                 }
             }
-            return (installInfo, runs)
+            return (installInfo.plist, runs)
         }
 
         private func names(_ installInfo: PlistDict) -> [String] {

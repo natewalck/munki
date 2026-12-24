@@ -1052,19 +1052,19 @@ extension manifestsTests {
         /// installable_condition, so a deployment doesn't change it.
         @Test func autoremoveIgnoresDeployments() {
             seedCatalog([item("Firefox", "2.0", percent: 1, extra: ["autoremove": true]), item("Firefox", "1.0")])
-            #expect(getAutoRemovalItems(installInfo: PlistDict(), catalogList: testCatalogs) == ["Firefox"])
+            #expect(getAutoRemovalItems(installInfo: InstallInfo(), catalogList: testCatalogs) == ["Firefox"])
         }
 
         @Test func autoremoveCountsAnItemWithNoEligibleVersion() async {
             seedCatalog([item("Firefox", "2.0", percent: 1, extra: ["autoremove": true])])
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             _ = await processInstall("Firefox", catalogList: testCatalogs, installInfo: &installInfo)
             #expect(getAutoRemovalItems(installInfo: installInfo, catalogList: testCatalogs) == ["Firefox"])
         }
 
         @Test func autoremoveCountsAPinnedVersionNotEligibleFor() async {
             seedCatalog([item("Firefox", "2.0", percent: 1), item("Firefox", "1.0", extra: ["autoremove": true])])
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             _ = await processInstall("Firefox--2.0", catalogList: testCatalogs, installInfo: &installInfo)
             #expect(getAutoRemovalItems(installInfo: installInfo, catalogList: testCatalogs) == ["Firefox"])
         }
@@ -1076,7 +1076,7 @@ extension manifestsTests {
                 item("Firefox", "2.0", extra: ["requires": ["Zoom"], "autoremove": true]),
                 item("Zoom", "2.0", deployment: notStarted),
             ])
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             _ = await processInstall("Firefox", catalogList: testCatalogs, installInfo: &installInfo)
             #expect(getAutoRemovalItems(installInfo: installInfo, catalogList: testCatalogs) == [])
         }
@@ -1084,9 +1084,9 @@ extension manifestsTests {
         // MARK: installs
 
         private func install(_ name: String) async -> (Bool, PlistDict) {
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             let result = await processInstall(name, catalogList: testCatalogs, installInfo: &installInfo)
-            return (result, installInfo)
+            return (result, installInfo.plist)
         }
 
         @Test func eligibleInstallsNewestDirectly() async {
@@ -1322,12 +1322,12 @@ extension manifestsTests {
                 item("Zoom", "2.0", path: installedPath),
                 item("Zoom", "1.0"),
             ])
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             _ = await processInstall("Zoom", catalogList: testCatalogs, installInfo: &installInfo)
             // existing behavior: any processed version counts as meeting a pinned requirement
             #expect(await processInstall("Firefox", catalogList: testCatalogs, installInfo: &installInfo))
             #expect(deploymentReportEntries().isEmpty)
-            #expect(getAutoRemovalItems(installInfo: PlistDict(), catalogList: testCatalogs) == ["Firefox"])
+            #expect(getAutoRemovalItems(installInfo: InstallInfo(), catalogList: testCatalogs) == ["Firefox"])
         }
 
         /// A deployment that rejects a required item has to look the same as a failed installable_condition.
@@ -1355,19 +1355,19 @@ extension manifestsTests {
         /// A specific version is looked up like any other, as with installable_condition.
         @Test func removingASpecificVersionFollowsItsDeployment() async {
             seedCatalog([item("Firefox", "2.0", percent: 1, path: installedPath, extra: removable)])
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             #expect(await !processRemoval("Firefox--2.0", catalogList: testCatalogs, installInfo: &installInfo))
             #expect((installInfo["removals"] as? [PlistDict] ?? []).isEmpty)
 
             seedCatalog([item("Firefox", "2.0", path: installedPath, extra: removable.merging(["installable_condition": "FALSEPREDICATE"]) { _, new in new })])
-            var viaCondition = PlistDict()
+            var viaCondition = InstallInfo()
             #expect(await !processRemoval("Firefox--2.0", catalogList: testCatalogs, installInfo: &viaCondition))
         }
 
         /// Without a version, removal looks at every version by name and checks nothing.
         @Test func removingByNameIgnoresDeployments() async {
             seedCatalog([item("Firefox", "2.0", percent: 1, path: installedPath, extra: removable)])
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             _ = await processRemoval("Firefox", catalogList: testCatalogs, installInfo: &installInfo)
             let removals = installInfo["removals"] as? [PlistDict] ?? []
             #expect(removals.contains { $0["name"] as? String == "Firefox" })
@@ -1381,7 +1381,7 @@ extension manifestsTests {
                 item("Zoom", "2.0", percent: 1),
                 item("Zoom", "1.0"),
             ])
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             _ = await processInstall("Zoom", catalogList: testCatalogs, installInfo: &installInfo)
             #expect(await processInstall("Firefox", catalogList: testCatalogs, installInfo: &installInfo))
             let order = (installInfo["managed_installs"] as? [PlistDict] ?? []).map { $0["version_to_install"] as? String }
@@ -1397,11 +1397,11 @@ extension manifestsTests {
                     zoom3,
                     item("Zoom", "1.0"),
                 ])
-                var installInfo = PlistDict()
+                var installInfo = InstallInfo()
                 _ = await processInstall("Zoom", catalogList: testCatalogs, installInfo: &installInfo)
                 #expect(await processInstall("Firefox", catalogList: testCatalogs, installInfo: &installInfo))
-                #expect(entry(installInfo, "Zoom")?["version_to_install"] as? String == "1.0")
-                #expect(entry(installInfo, "Firefox")?["version_to_install"] as? String == "2.0")
+                #expect(entry(installInfo.plist, "Zoom")?["version_to_install"] as? String == "1.0")
+                #expect(entry(installInfo.plist, "Firefox")?["version_to_install"] as? String == "2.0")
             }
         }
 
@@ -1412,16 +1412,16 @@ extension manifestsTests {
                 item("Zoom", "2.0"),
                 item("Zoom", "1.0"),
             ])
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             _ = await processInstall("Firefox", catalogList: testCatalogs, installInfo: &installInfo)
             #expect(await processInstall("Zoom--1.0", catalogList: testCatalogs, installInfo: &installInfo))
-            #expect(entry(installInfo, "Zoom")?["version_to_install"] as? String == "2.0")
+            #expect(entry(installInfo.plist, "Zoom")?["version_to_install"] as? String == "2.0")
         }
 
         /// No available version means it isn't offered, as with installable_condition.
         @Test func optionalUninstallFollowsTheDeployment() async {
             seedCatalog([item("Firefox", "2.0", percent: 1, path: installedPath, extra: removable)])
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             await processOptionalUninstall("Firefox", catalogList: testCatalogs, installInfo: &installInfo)
             #expect(installInfo["optional_uninstalls"] == nil)
             #expect(installInfo["optional_installs"] == nil)
@@ -1431,23 +1431,23 @@ extension manifestsTests {
 
         @Test func managedUpdateWaitsForEligibility() async {
             seedCatalog([item("Firefox", "2.0", percent: 1, extra: otherVersionInstalled), item("Firefox", "1.0", path: installedPath)])
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             await processManagedUpdate("Firefox", catalogList: testCatalogs, installInfo: &installInfo)
-            #expect(entry(installInfo, "Firefox")?["installed"] as? Bool == true)
-            #expect(entry(installInfo, "Firefox")?["version_to_install"] == nil)
+            #expect(entry(installInfo.plist, "Firefox")?["installed"] as? Bool == true)
+            #expect(entry(installInfo.plist, "Firefox")?["version_to_install"] == nil)
         }
 
         @Test func managedUpdateOffersTheVersionOnceEligible() async {
             seedCatalog([item("Firefox", "2.0", percent: 36, extra: otherVersionInstalled), item("Firefox", "1.0", path: installedPath)])
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             await processManagedUpdate("Firefox", catalogList: testCatalogs, installInfo: &installInfo)
-            #expect(entry(installInfo, "Firefox")?["version_to_install"] as? String == "2.0")
+            #expect(entry(installInfo.plist, "Firefox")?["version_to_install"] as? String == "2.0")
         }
 
         // MARK: optional installs
 
         private func optional(_ name: String) async -> PlistDict? {
-            var installInfo = PlistDict()
+            var installInfo = InstallInfo()
             await processOptionalInstall(name, catalogList: testCatalogs, installInfo: &installInfo)
             let entries = installInfo["optional_installs"] as? [PlistDict] ?? []
             return entries.first { $0["name"] as? String == name }
