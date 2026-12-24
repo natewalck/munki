@@ -40,26 +40,32 @@ extension PlistRecord {
         set { plist[key] = newValue }
     }
 
-    fileprivate func string(_ key: String) -> String? {
+    /// nil if the key is missing or its value isn't a string. The others work the same way.
+    func string(_ key: String) -> String? {
         return plist[key] as? String
     }
 
-    fileprivate func int(_ key: String) -> Int? {
+    func int(_ key: String) -> Int? {
         return plist[key] as? Int
     }
 
-    fileprivate func bool(_ key: String) -> Bool? {
+    func bool(_ key: String) -> Bool? {
         return plist[key] as? Bool
     }
 
     /// nil if any item in the list isn't a string
-    fileprivate func strings(_ key: String) -> [String]? {
+    func strings(_ key: String) -> [String]? {
         return plist[key] as? [String]
     }
 
     /// nil if any item in the list isn't a dictionary
-    fileprivate func records<Record: PlistRecord>(_ key: String) -> [Record]? {
+    func records<Record: PlistRecord>(_ key: String) -> [Record]? {
         return (plist[key] as? [PlistDict])?.map { Record($0) }
+    }
+
+    /// Stores the dictionaries of the records. nil removes the key.
+    mutating func setRecords(_ records: [some PlistRecord]?, for key: String) {
+        plist[key] = records?.map { $0.plist }
     }
 }
 

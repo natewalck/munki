@@ -27,9 +27,11 @@ func removeBundleRelocationInfo() {
 }
 
 /// Query a package for its RestartAction. Returns true if a restart is needed, false otherwise
-func pkgNeedsRestart(_ pkgpath: String, options: PlistDict) -> Bool {
+func pkgNeedsRestart(_ pkgpath: String, options: InstallInfoItem) -> Bool {
     let tool = "/usr/sbin/installer"
     var arguments = ["-query", "RestartAction", "-pkg", pkgpath, "-plist"]
+    // the choices are a list, so this never matches and the query leaves them out.
+    // Kept that way, since using them would change which installs ask for a restart.
     if let choicesXML = options["installer_choices_xml"] as? PlistDict,
        let tempDir = TempDir.shared.path
     {
@@ -39,9 +41,7 @@ func pkgNeedsRestart(_ pkgpath: String, options: PlistDict) -> Bool {
             arguments += ["-applyChoiceChangesXML", choicesXMLPath]
         } catch {}
     }
-    if let allowUntrusted = options["allow_untrusted"] as? Bool,
-       allowUntrusted == true
-    {
+    if options.allowUntrusted {
         arguments.append("-allowUntrusted")
     }
     let result = runCLI(tool, arguments: arguments)
@@ -168,11 +168,11 @@ func runInstaller(arguments: [String], environment: [String: String], pkgName: S
 }
 
 /// Uses the Apple installer to install the package or metapackage at pkgpath.
-func install(_ pkgpath: String, options: PlistDict = [:]) async -> InstallOutcome {
+func install(_ pkgpath: String, options: InstallInfoItem = [:]) async -> InstallOutcome {
     let packageName = (pkgpath as NSString).lastPathComponent
-    let displayName = options.getString(
+    let displayName = options.plist.getString(
         for: "display_name",
-        fallback: options.getString(for: "name", fallback: packageName)
+        fallback: options.plist.getString(for: "name", fallback: packageName)
     )
 
     var resolvedPkgPath = pkgpath
@@ -180,7 +180,7 @@ func install(_ pkgpath: String, options: PlistDict = [:]) async -> InstallOutcom
         resolvedPkgPath = getAbsolutePath(pkgpath)
     }
 
-    if let suppressBundleRelocation = options["suppress_bundle_relocation"] as? Bool, suppressBundleRelocation == true {
+    if options.suppressBundleRelocation {
         removeBundleRelocationInfo()
     }
 
@@ -191,7 +191,7 @@ func install(_ pkgpath: String, options: PlistDict = [:]) async -> InstallOutcom
     }
 
     var arguments = ["-verboseR", "-pkg", resolvedPkgPath, "-target", "/"]
-    if let choicesXML = options["installer_choices_xml"] as? [PlistDict],
+    if let choicesXML = options.installerChoicesXML,
        let tempDir = TempDir.shared.path
     {
         let choicesXMLPath = (tempDir as NSString).appendingPathComponent("choices.xml")
@@ -204,14 +204,12 @@ func install(_ pkgpath: String, options: PlistDict = [:]) async -> InstallOutcom
             return InstallOutcome(exitcode: -1)
         }
     }
-    if let allowUntrusted = options["allow_untrusted"] as? Bool,
-       allowUntrusted == true
-    {
+    if options.allowUntrusted {
         arguments.append("-allowUntrusted")
     }
 
     // get installer environment
-    let envVars = getInstallerEnvironment(options["installer_environment"] as? [String: String])
+    let envVars = getInstallerEnvironment(options.installerEnvironment)
 
     // run it
     let retcode = await runInstaller(arguments: arguments, environment: envVars, pkgName: packageName)
@@ -222,7 +220,7 @@ func install(_ pkgpath: String, options: PlistDict = [:]) async -> InstallOutcom
 /// directory (which was usually the root of a mounted disk image). This was rarely
 /// what was actually wanted. This version just installs the first installable item in
 /// the directory.
-func installFromDirectory(_ directoryPath: String, options: PlistDict = [:]) async -> InstallOutcome {
+func installFromDirectory(_ directoryPath: String, options: InstallInfoItem = [:]) async -> InstallOutcome {
     if stopRequested() {
         return InstallOutcome(exitcode: 0)
     }

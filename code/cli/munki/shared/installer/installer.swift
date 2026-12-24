@@ -79,23 +79,23 @@ private func isRestart(_ restartAction: String?) -> Bool {
 }
 
 /// Returns boolean to indicate if the item needs a restart after installation
-func requiresRestartForInstall(_ item: PlistDict) -> Bool {
-    return isRestart(item["RestartAction"] as? String)
+func requiresRestartForInstall(_ item: InstallInfoItem) -> Bool {
+    return isRestart(item.restartAction)
 }
 
 /// Returns boolean to indicate if the item needs a restart after uninstalling
-func requiresRestartForUninstall(_ item: PlistDict) -> Bool {
-    return isRestart(item["RestartActionForUninstall"] as? String ?? item["RestartAction"] as? String)
+func requiresRestartForUninstall(_ item: InstallInfoItem) -> Bool {
+    return isRestart(item.restartActionForUninstall ?? item.restartAction)
 }
 
 /// Process an Apple package for install
-func handleApplePackageInstall(pkginfo: PlistDict, itemPath: String, isUninstallPkg: Bool = false) async -> InstallOutcome {
-    if pkginfo["suppress_bundle_relocation"] as? Bool ?? false {
+func handleApplePackageInstall(_ item: InstallInfoItem, itemPath: String, isUninstallPkg: Bool = false) async -> InstallOutcome {
+    if item.suppressBundleRelocation {
         display.warning("Item has 'suppress_bundle_relocation' attribute. This feature is no longer supported.")
     }
     // get the relevant RestartRequired value from the pkginfo
     // (which may be different for install vs uninstall)
-    let pkginfoRestartRequired = isUninstallPkg ? requiresRestartForUninstall(pkginfo) : requiresRestartForInstall(pkginfo)
+    let pkginfoRestartRequired = isUninstallPkg ? requiresRestartForUninstall(item) : requiresRestartForInstall(item)
     func addingRestart(to outcome: InstallOutcome) -> InstallOutcome {
         return InstallOutcome(
             exitcode: outcome.exitcode,
@@ -107,7 +107,7 @@ func handleApplePackageInstall(pkginfo: PlistDict, itemPath: String, isUninstall
         let dmgName = (itemPath as NSString).lastPathComponent
         display.minorStatus("Mounting disk image \(dmgName)")
         guard let mountpoint = try? mountdmg(itemPath, skipVerification: true) else {
-            let dmgPath = pkginfo["installer_item"] as? String ?? dmgName
+            let dmgPath = item.installerItem ?? dmgName
             display.error("Could not mount disk image file \(dmgPath)")
             return .failed
         }
@@ -119,7 +119,7 @@ func handleApplePackageInstall(pkginfo: PlistDict, itemPath: String, isUninstall
             }
         }
 
-        if let pkgPath = pkginfo["package_path"] as? String,
+        if let pkgPath = item.packagePath,
            hasValidPackageExt(pkgPath)
         {
             // admin has specified the relative path of the pkg on the DMG
@@ -127,7 +127,7 @@ func handleApplePackageInstall(pkginfo: PlistDict, itemPath: String, isUninstall
             // or the actual pkg is not at the root of the DMG
             let fullPkgPath = (mountpoint as NSString).appendingPathComponent(pkgPath)
             if pathExists(fullPkgPath) {
-                return await addingRestart(to: install(fullPkgPath, options: pkginfo))
+                return await addingRestart(to: install(fullPkgPath, options: item))
             } else {
                 display.error("Did not find \(pkgPath) on disk image \(dmgName)")
                 return .failed
@@ -136,10 +136,10 @@ func handleApplePackageInstall(pkginfo: PlistDict, itemPath: String, isUninstall
             // no relative path to pkg on dmg, so just install first
             // pkg found at the root of the mountpoint
             // (hopefully there's only one)
-            return await addingRestart(to: installFromDirectory(mountpoint, options: pkginfo))
+            return await addingRestart(to: installFromDirectory(mountpoint, options: item))
         }
     } else if hasValidPackageExt(itemPath) {
-        return await addingRestart(to: install(itemPath, options: pkginfo))
+        return await addingRestart(to: install(itemPath, options: item))
     }
     // we didn't find anything we know how to install
     munkiLog("Found nothing we know how to install in \(itemPath)")
@@ -147,17 +147,17 @@ func handleApplePackageInstall(pkginfo: PlistDict, itemPath: String, isUninstall
 }
 
 /// Updates the entries for optional items to match what was just removed
-func updateOptionalItems(_ items: [PlistDict], withRemovalResults results: [PlistDict]) -> [PlistDict] {
+func updateOptionalItems(_ items: [InstallInfoItem], withRemovalResults results: [PlistDict]) -> [InstallInfoItem] {
     return items.map { item in
         var item = item
-        let name = item["name"] as? String ?? "<unknown>"
+        let name = item.nameOrUnknown
         for result in results where (result["name"] as? String ?? "<unknown>") == name {
             if (result["status"] as? Int ?? 0) != 0 {
                 // a removal error occurred
                 item["removal_error"] = true
             } else {
                 // was just removed
-                item["installed"] = false
+                item.installed = false
             }
             item["will_be_removed"] = false
         }
@@ -166,11 +166,11 @@ func updateOptionalItems(_ items: [PlistDict], withRemovalResults results: [Plis
 }
 
 /// Updates the entries for optional items to match what was just installed
-func updateOptionalItems(_ items: [PlistDict], withInstallResults results: [PlistDict]) -> [PlistDict] {
+func updateOptionalItems(_ items: [InstallInfoItem], withInstallResults results: [PlistDict]) -> [InstallInfoItem] {
     return items.map { item in
         var item = item
-        let name = item["name"] as? String ?? "<unknown>"
-        let version = item["version_to_install"] as? String ?? ""
+        let name = item.nameOrUnknown
+        let version = item.versionToInstall ?? ""
         for result in results
             where (result["name"] as? String ?? "<unknown>") == name &&
             (result["version"] as? String ?? "0") == version
@@ -179,7 +179,7 @@ func updateOptionalItems(_ items: [PlistDict], withInstallResults results: [Plis
                 item["install_error"] = true
             } else {
                 // OnDemand items are never considered installed
-                item["installed"] = !(item["OnDemand"] as? Bool ?? false)
+                item.installed = !item.onDemand
                 item["needs_update"] = false
             }
             item["will_be_installed"] = false
@@ -196,11 +196,11 @@ private func showItemCount(_ count: Int, action: String) {
 
 /// Processes the removals in installInfo, and updates it with those that were skipped.
 /// Returns true if a restart is needed.
-private func performRemovals(in installInfo: inout PlistDict, mode: InstallMode) async -> Bool {
-    guard let removals = installInfo["removals"] as? [PlistDict] else { return false }
+private func performRemovals(in installInfo: inout InstallInfo, mode: InstallMode) async -> Bool {
+    guard let removals = installInfo.removals else { return false }
     // filter list to items that need to be removed
-    let removalList = removals.filter { $0["installed"] as? Bool ?? false }
-    Report.shared.record(removalList, to: "ItemsToRemove")
+    let removalList = removals.filter { $0.installed }
+    Report.shared.record(removalList.map { $0.plist }, to: "ItemsToRemove")
     if removalList.isEmpty { return false }
     if display.munkistatusoutput {
         showItemCount(removalList.count, action: "Removing")
@@ -210,17 +210,17 @@ private func performRemovals(in installInfo: inout PlistDict, mode: InstallMode)
     munkiLog("Processing removals")
     let (restartNeeded, skippedRemovals) = await processRemovals(removalList, mode: mode)
     // if any removals were skipped, record them for later
-    installInfo["removals"] = skippedRemovals
+    installInfo.removals = skippedRemovals
     return restartNeeded
 }
 
 /// Processes the installs in installInfo, and updates it with those that were skipped.
 /// Returns true if a restart is needed.
-private func performInstalls(in installInfo: inout PlistDict, mode: InstallMode) async -> Bool {
-    guard let managedInstalls = installInfo["managed_installs"] as? [PlistDict] else { return false }
+private func performInstalls(in installInfo: inout InstallInfo, mode: InstallMode) async -> Bool {
+    guard let managedInstalls = installInfo.managedInstalls else { return false }
     // filter list to items that need to be installed
-    let installList = managedInstalls.filter { !($0["installed"] as? Bool ?? false) }
-    Report.shared.record(installList, to: "ItemsToInstall")
+    let installList = managedInstalls.filter { !$0.installed }
+    Report.shared.record(installList.map { $0.plist }, to: "ItemsToInstall")
     if installList.isEmpty { return false }
     if display.munkistatusoutput {
         showItemCount(installList.count, action: "Installing")
@@ -228,23 +228,23 @@ private func performInstalls(in installInfo: inout PlistDict, mode: InstallMode)
     }
     let (restartNeeded, skippedInstalls) = await processInstalls(installList, mode: mode)
     // if any installs were skipped record them for later
-    installInfo["managed_installs"] = skippedInstalls
+    installInfo.managedInstalls = skippedInstalls
     return restartNeeded
 }
 
 /// Updates the optional items in installInfo with their new installation/removal status.
 /// This is janky because it relies on stuff being recorded to the report
-private func updateOptionalItems(in installInfo: inout PlistDict) {
+private func updateOptionalItems(in installInfo: inout InstallInfo) {
     let removalResults = Report.shared.retrieve(key: "RemovalResults") as? [PlistDict] ?? []
     let installResults = Report.shared.retrieve(key: "InstallResults") as? [PlistDict] ?? []
-    if let optionalInstalls = installInfo["optional_installs"] as? [PlistDict], !optionalInstalls.isEmpty {
-        installInfo["optional_installs"] = updateOptionalItems(
+    if let optionalInstalls = installInfo.optionalInstalls, !optionalInstalls.isEmpty {
+        installInfo.optionalInstalls = updateOptionalItems(
             updateOptionalItems(optionalInstalls, withRemovalResults: removalResults),
             withInstallResults: installResults
         )
     }
-    if let optionalUninstalls = installInfo["optional_uninstalls"] as? [PlistDict], !optionalUninstalls.isEmpty {
-        installInfo["optional_uninstalls"] = updateOptionalItems(optionalUninstalls, withRemovalResults: removalResults)
+    if let optionalUninstalls = installInfo.optionalUninstalls, !optionalUninstalls.isEmpty {
+        installInfo.optionalUninstalls = updateOptionalItems(optionalUninstalls, withRemovalResults: removalResults)
     }
 }
 
@@ -275,8 +275,9 @@ func doInstallsAndRemovals(
 
     let installInfoPath = managedInstallsDir(subpath: "InstallInfo.plist")
     if pathExists(installInfoPath),
-       var installInfo = try? readPlist(fromFile: installInfoPath) as? PlistDict
+       let plist = try? readPlist(fromFile: installInfoPath) as? PlistDict
     {
+        var installInfo = InstallInfo(plist)
         if pref("SuppressStopButtonOnInstall") as? Bool ?? false {
             if display.munkistatusoutput {
                 munkiStatusHideStopButton()
@@ -288,7 +289,7 @@ func doInstallsAndRemovals(
         updateOptionalItems(in: &installInfo)
         // write updated installinfo back to disk to reflect current state
         do {
-            try writePlist(installInfo, toFile: installInfoPath)
+            try writePlist(installInfo.plist, toFile: installInfoPath)
         } catch {
             display.warning("Could not write to \(installInfoPath)")
         }

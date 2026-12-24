@@ -378,7 +378,7 @@ private func itemsToPrecache(_ installInfo: PlistDict) -> [PlistDict] {
 
 /// Download any applicable precache items into our Cache folder
 func precache() {
-    guard let installInfo = getInstallInfo() else {
+    guard let installInfo = getInstallInfo()?.plist else {
         // nothing to do
         return
     }
@@ -404,7 +404,7 @@ func precache() {
 
 /// Discard precached items to free up space for managed installs
 func uncache(_ spaceNeededInKB: Int) {
-    guard let installInfo = getInstallInfo() else {
+    guard let installInfo = getInstallInfo()?.plist else {
         return
     }
     // make a list of names of precachable items
@@ -473,7 +473,7 @@ let PRECACHING_AGENT_LABEL = "com.googlecode.munki.precache_agent"
 /// Kick off a run of our precaching agent, which allows the precaching to
 /// run in the background after a normal Munki run
 func startPrecachingAgent() {
-    if itemsToPrecache(getInstallInfo() ?? PlistDict()).isEmpty {
+    if itemsToPrecache(getInstallInfo()?.plist ?? [:]).isEmpty {
         // nothing to precache
         display.debug1("Nothing found to precache.")
         return
