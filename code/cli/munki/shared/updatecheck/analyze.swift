@@ -186,6 +186,271 @@ func shouldDeferDownloadForLowData(
     }
 }
 
+/// What processInstall() needs to know and do about downloads. The defaults do the
+/// real work; tests substitute their own.
+struct InstallDownloads {
+    /// Returns true if the item was downloaded, false if it was already cached.
+    var download: (_ pkginfo: PlistDict, _ installInfo: PlistDict) throws -> Bool = {
+        try downloadInstallerItem($0, installInfo: $1)
+    }
+
+    var isCached: (_ location: String) -> Bool = { pathExists(getDownloadCachePath($0)) }
+    var lowDataConnection: () -> Bool = { onLowDataConnection() }
+    var maxSizeOverLowDataConnection: () -> Int = { pref("MaxSizeOverLowDataConnection") as? Int ?? -1 }
+    var allowLowDataOverride: () -> Bool = { pref("AllowLowDataOverride") as? Bool ?? true }
+    var lowDataOverrides: () -> [String] = { lowDataOverrideItems() }
+    var removeLowDataOverride: (_ name: String) -> Void = { removeLowDataOverrides(names: [$0]) }
+}
+
+/// How far processInstall() got with the items that an item requires
+enum RequirementsStatus {
+    /// all are or will be installed
+    case met
+    /// the only ones missing were deferred on a low data connection
+    case deferredForLowData
+    case unmet
+}
+
+/// What happened when processInstall() needed an item's installer
+enum InstallerResult {
+    /// kbytesPerSec is nil if nothing was downloaded or it was too small to measure
+    case ready(filename: String, kbytesPerSec: Int?)
+    case deferredForLowData
+    case failed(Error)
+}
+
+/// If the item, or a newer version of it, is already in managed_installs, returns whether it
+/// is or will be installed. Returns nil if the item hasn't been processed yet.
+func resultOfEarlierInstallProcessing(_ pkginfo: PlistDict, managedInstalls: [PlistDict]) -> Bool? {
+    guard let itemName = pkginfo["name"] as? String,
+          let itemVersion = pkginfo["version"] as? String,
+          itemInInstallInfo(pkginfo, theList: managedInstalls, version: itemVersion)
+    else {
+        return nil
+    }
+    // item has been processed for install; now check to see if there
+    // was a problem when it was processed
+    return !managedInstalls.contains {
+        $0["name"] as? String == itemName &&
+            $0["installed"] as? Bool == false &&
+            $0["installer_item"] == nil
+    }
+}
+
+/// Returns the names of the items that must be installed before this one.
+/// 'requires' should be a list of strings, but sometimes admins define it as
+/// just a single string. Accounts for both possibilities.
+func requiredItemNames(_ pkginfo: PlistDict) -> [String] {
+    if let requires = pkginfo["requires"] as? [String] {
+        return requires
+    }
+    if let requires = pkginfo["requires"] as? String {
+        return [requires]
+    }
+    return []
+}
+
+/// True if the named dependency was recorded as deferred on a low data
+/// connection (rather than genuinely unavailable). Used to decide whether a
+/// parent blocked only by low-data-deferred requirements should itself be
+/// presented as deferred/overridable.
+func dependencyWasLowDataDeferred(_ depItem: String, managedInstalls: [PlistDict]) -> Bool {
+    let depName = (depItem as NSString).lastPathComponent
+    let (depNameNoVersion, _) = nameAndVersion(depName, onlySplitOnHyphens: true)
+    return managedInstalls.contains { entry in
+        guard entry["low_data_deferred"] as? Bool ?? false else { return false }
+        let entryName = entry["name"] as? String ?? ""
+        return entryName == depName || entryName == depNameNoVersion
+    }
+}
+
+/// Gets the item's installer, downloading it if needed and allowed.
+func getInstaller(
+    _ pkginfo: PlistDict,
+    manifestItemName: String,
+    installInfo: PlistDict,
+    lowDataExempt: Bool,
+    hasLowDataOverride: Bool,
+    downloads: InstallDownloads
+) -> InstallerResult {
+    if pkginfo["installer_type"] as? String == "nopkg" {
+        // "install" that has no actual download
+        return .ready(filename: "packageless_install", kbytesPerSec: nil)
+    }
+    let name = pkginfo["name"] as? String ?? "<unknown>"
+    let installerItemSize = pkginfo["installer_item_size"] as? Int ?? 0
+    // Skip deferral if the item is exempt (forced/dependency of forced)
+    // or already fully cached (installing it transfers no data).
+    let installerLocation = pkginfo["installer_item_location"] as? String ?? ""
+    // ponytail: presence check, not a hash check; a partial cache would
+    // still resume on low data. Full-cache is the case that matters here.
+    let alreadyCached = !installerLocation.isEmpty && downloads.isCached(installerLocation)
+    if !lowDataExempt, !alreadyCached,
+       shouldDeferDownloadForLowData(
+           pkginfo,
+           installerItemSize: installerItemSize,
+           onLowDataConnection: downloads.lowDataConnection(),
+           maxSizeOverLowDataConnection: downloads.maxSizeOverLowDataConnection()
+       )
+    {
+        if !hasLowDataOverride {
+            display.detail("Deferring download of \(manifestItemName) because this Mac is on a low data connection.")
+            return .deferredForLowData
+        }
+        display.detail("Downloading \(manifestItemName) anyway on a low data connection due to a user override.")
+    }
+    // We're downloading this item, so a one-time low-data override (if
+    // any) has served its purpose; consume it now so it can't later
+    // authorize a newer version over low data.
+    if downloads.lowDataOverrides().contains(name) {
+        downloads.removeLowDataOverride(name)
+    }
+    var downloadSeconds = 0.0
+    do {
+        let startTime = Date()
+        if try downloads.download(pkginfo, installInfo) {
+            // Record the download speed for the InstallResults output.
+            downloadSeconds = Date().timeIntervalSince(startTime)
+        }
+    } catch {
+        return .failed(error)
+    }
+    // download succeeded or cached item is current
+    let filename = (pkginfo["installer_item_location"] as? String).map { baseName($0) } ?? ""
+    guard installerItemSize >= 1024, downloadSeconds > 0 else {
+        return .ready(filename: filename, kbytesPerSec: nil)
+    }
+    let downloadSpeed = Int(Double(installerItemSize) / downloadSeconds)
+    display.detail("\(filename) downloaded at \(downloadSpeed) KB/sec")
+    return .ready(filename: filename, kbytesPerSec: downloadSpeed)
+}
+
+/// Warns about a failed download and returns a note about it to show in MSC.app
+func noteForFailedDownload(_ error: Error, manifestItemName: String) -> String {
+    guard let fetchError = error as? FetchError else {
+        display.warning("Can't install \(manifestItemName) because \(error.localizedDescription)")
+        return error.localizedDescription
+    }
+    switch fetchError {
+    case .verification:
+        display.warning("Can't install \(manifestItemName) because the integrity check failed.")
+        return "Integrity check failed"
+    case let .fileSystem(description):
+        display.warning("Can't install \(manifestItemName) because \(description).")
+        return description
+    case let .connection(errorCode, description),
+         let .download(errorCode, description),
+         let .http(errorCode, description):
+        display.warning("Download of \(manifestItemName) failed: error \(errorCode): \(description)")
+        return "Download failed: \(description)"
+    }
+}
+
+/// Copies what's needed to install the item later from its pkginfo
+func copyInstallMetadata(
+    from pkginfo: PlistDict,
+    to item: inout PlistDict,
+    enforceForceInstallDate: Bool
+) {
+    let name = pkginfo["name"] as? String ?? "<unknown>"
+    // we will ignore the unattended_install key if the item needs a
+    // restart or logout...
+    if (pkginfo["unattended_install"] as? Bool ?? false) || (pkginfo["forced_install"] as? Bool ?? false) {
+        let restartAction = pkginfo["RestartAction"] as? String ?? "None"
+        if restartAction != "None" {
+            display.warning("Ignoring unattended_install key for \(name) because RestartAction is \(restartAction).")
+        } else {
+            item["unattended_install"] = true
+        }
+    }
+
+    // optional keys to copy if they exist
+    let optionalKeys = [
+        "force_install_after_date",
+        "additional_startosinstall_options",
+        "allow_untrusted",
+        "installer_choices_xml",
+        "installer_environment",
+        "adobe_install_info",
+        "RestartAction",
+        "installer_type",
+        "adobe_package_name",
+        "package_path",
+        "blocking_applications",
+        "installs",
+        "requires",
+        "update_for",
+        "payloads",
+        "preinstall_script",
+        "postinstall_script",
+        "items_to_copy", // used w/ copy_from_dmg
+        "apple_item",
+        "category",
+        "developer",
+        "icon_name",
+        "PayloadIdentifier",
+        "icon_hash",
+        "OnDemand",
+        "precache",
+        "display_name_staged", // used w/ stage_os_installer
+        "description_staged",
+        "installed_size_staged",
+    ]
+    for key in optionalKeys where enforceForceInstallDate || key != "force_install_after_date" {
+        item[key] = pkginfo[key]
+    }
+    copyAssistedQuitMetadata(from: pkginfo, to: &item)
+
+    if pkginfo["apple_item"] == nil, isAppleItem(pkginfo) {
+        // admin did not explicitly mark this item, and it's from Apple
+        munkiLog("Marking \(name) as an apple_item - this will block Apple SUS updates")
+        item["apple_item"] = true
+    }
+}
+
+/// Returns the names of updates for an item that needs to be installed
+func updatesForPendingInstall(
+    _ name: String,
+    version: String,
+    requestedVersion: String,
+    catalogList: [String]
+) -> [String] {
+    if !requestedVersion.isEmpty {
+        // a specific version was specified in the manifest
+        // so look only for updates for this specific version
+        return lookForUpdatesForName(name, version: requestedVersion, catalogList: catalogList)
+    }
+    // didn't specify a specific version, so look for all updates for this item,
+    // and any updates specifically for the version to be installed
+    return lookForUpdatesFor(name, catalogList: catalogList)
+        + lookForUpdatesForName(name, version: version, catalogList: catalogList)
+}
+
+/// Returns the names of updates for an item that is already installed
+func updatesForInstalledItem(
+    _ name: String,
+    installedVersion: String,
+    requestedVersion: String,
+    catalogList: [String]
+) -> [String] {
+    if requestedVersion.isEmpty {
+        // no specific version is specified, so look for updates for this item
+        // and also any for the installed version, if we know what it is
+        var updateList = lookForUpdatesFor(name, catalogList: catalogList)
+        if !installedVersion.hasPrefix("(newer than") {
+            updateList += lookForUpdatesForName(name, version: installedVersion, catalogList: catalogList)
+        }
+        return updateList
+    }
+    if compareVersions(requestedVersion, installedVersion) == .same {
+        // manifest specifies a specific version.
+        // if that's what's installed, look for any updates
+        // specific to this version
+        return lookForUpdatesForName(name, version: requestedVersion, catalogList: catalogList)
+    }
+    return []
+}
+
 /// Processes a manifest item for install. Determines if it needs to be
 /// installed, and if so, if any items it is dependent on need to
 /// be installed first.  Installation detail is added to
@@ -199,28 +464,14 @@ func processInstall(
     installInfo: inout PlistDict,
     isManagedUpdate: Bool = false,
     isOptionalInstall: Bool = false,
-    lowDataExempt: Bool = false
+    lowDataExempt: Bool = false,
+    downloads: InstallDownloads = InstallDownloads()
 ) async -> Bool {
     /// helper function
     func appendToProcessedManagedInstalls(_ item: PlistDict) {
         var managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
         managedInstalls.append(item)
         installInfo["managed_installs"] = managedInstalls
-    }
-
-    // True if the named dependency was recorded as deferred on a low data
-    // connection (rather than genuinely unavailable). Used to decide whether a
-    // parent blocked only by low-data-deferred requirements should itself be
-    // presented as deferred/overridable.
-    func dependencyWasLowDataDeferred(_ depItem: String) -> Bool {
-        let depName = (depItem as NSString).lastPathComponent
-        let (depNameNoVersion, _) = nameAndVersion(depName, onlySplitOnHyphens: true)
-        let managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
-        return managedInstalls.contains { entry in
-            guard entry["low_data_deferred"] as? Bool ?? false else { return false }
-            let entryName = entry["name"] as? String ?? ""
-            return entryName == depName || entryName == depNameNoVersion
-        }
     }
 
     let manifestItemName = (manifestItem as NSString).lastPathComponent
@@ -246,37 +497,21 @@ func processInstall(
         return false
     }
 
-    if let managedInstalls = installInfo["managed_installs"] as? [PlistDict],
-       let itemName = pkginfo["name"] as? String,
-       let itemVersion = pkginfo["version"] as? String,
-       itemInInstallInfo(pkginfo, theList: managedInstalls, version: itemVersion)
-    {
-        // item has been processed for install; now check to see if there
-        // was a problem when it was processed
-        let problemItemNames: [String]
-        problemItemNames = managedInstalls.filter {
-            $0["installed"] is Bool &&
-                ($0["installed"] as? Bool ?? true) == false &&
-                $0["installer_item"] == nil
-        }.map {
-            $0["name"] as? String ?? ""
-        }.filter {
-            !$0.isEmpty
-        }
-
-        if problemItemNames.contains(itemName) {
+    if let succeeded = resultOfEarlierInstallProcessing(
+        pkginfo,
+        managedInstalls: installInfo["managed_installs"] as? [PlistDict] ?? []
+    ) {
+        if succeeded {
+            display.debug1("\(manifestItem) is or will be installed.")
+        } else {
             // item was processed, but not successfully downloaded
             display.debug1("\(manifestItemName) was processed earlier, but download failed.")
-            return false
         }
-
-        // item was processed successfully
-        display.debug1("\(manifestItem) is or will be installed.")
-        return true
+        return succeeded
     }
 
     // check dependencies
-    var dependenciesMet = true
+    var requirements = RequirementsStatus.met
 
     // there are two kinds of dependencies/relationships.
     //
@@ -299,26 +534,14 @@ func processInstall(
     let name = pkginfo["name"] as? String ?? "<unknown>"
     let version = pkginfo["version"] as? String ?? "<unknown>"
 
-    // get list of dependencies. 'requires' should be a list of strings, but
-    // sometimes admins define it as just a single string. Account for both
-    // possibilities
-    var dependencies = [String]()
-    if let requires = pkginfo["requires"] as? [String] {
-        dependencies = requires
-    } else if let requires = pkginfo["requires"] as? String {
-        dependencies = [requires]
-    }
     // A forced item past its deadline (or a dependency of one) must download
     // even on low data, so propagate that exemption to its required items. A
     // user "Download anyway" override does the same: choosing to download an
     // item over a low data connection must also pull the items it requires,
     // otherwise the parent can never install (its dependencies stay deferred).
-    let allowLowDataOverride = pref("AllowLowDataOverride") as? Bool ?? true
-    let hasLowDataOverride = allowLowDataOverride && lowDataOverrideItems().contains(name)
+    let hasLowDataOverride = downloads.allowLowDataOverride() && downloads.lowDataOverrides().contains(name)
     let lowDataExemptForDependencies = lowDataExempt || forceInstallDeadlinePassed(pkginfo) || hasLowDataOverride
-    var someDepDeferredForLowData = false
-    var someDepFailedOtherwise = false
-    for item in dependencies {
+    for item in requiredItemNames(pkginfo) {
         display.detail("\(name)-\(version) requires \(item). Getting info on \(item)...")
         let success = await processInstall(
             item,
@@ -326,14 +549,15 @@ func processInstall(
             installInfo: &installInfo,
             isManagedUpdate: isManagedUpdate,
             isOptionalInstall: isOptionalInstall,
-            lowDataExempt: lowDataExemptForDependencies
+            lowDataExempt: lowDataExemptForDependencies,
+            downloads: downloads
         )
         if !success {
-            dependenciesMet = false
-            if dependencyWasLowDataDeferred(item) {
-                someDepDeferredForLowData = true
-            } else {
-                someDepFailedOtherwise = true
+            let managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
+            if !dependencyWasLowDataDeferred(item, managedInstalls: managedInstalls) {
+                requirements = .unmet
+            } else if requirements == .met {
+                requirements = .deferredForLowData
             }
         }
     }
@@ -349,8 +573,8 @@ func processInstall(
 
     let installedState = await installedState(pkginfo)
     if installedState == .thisVersionNotInstalled {
-        if !dependenciesMet {
-            if someDepDeferredForLowData, !someDepFailedOtherwise {
+        if requirements != .met {
+            if requirements == .deferredForLowData {
                 // The only thing blocking this item is a required item that was
                 // deferred on a low data connection. Present this item as
                 // deferred too, so the user can override the whole chain from a
@@ -384,213 +608,63 @@ func processInstall(
         let installerItemSize = pkginfo["installer_item_size"] as? Int ?? 0
         processedItem["installer_item_size"] = installerItemSize
         processedItem["installed_size"] = pkginfo["installer_item_size"] as? Int ?? installerItemSize
-        var downloadSeconds = 0.0
-        var filename = ""
-        if let installerType = pkginfo["installer_type"] as? String,
-           installerType == "nopkg"
-        {
-            // "install" that has no actual download
-            filename = "packageless_install"
-        } else {
-            // Skip deferral if the item is exempt (forced/dependency of forced)
-            // or already fully cached (installing it transfers no data).
-            let installerLocation = pkginfo["installer_item_location"] as? String ?? ""
-            // ponytail: presence check, not a hash check; a partial cache would
-            // still resume on low data. Full-cache is the case that matters here.
-            let alreadyCached = !installerLocation.isEmpty && pathExists(getDownloadCachePath(installerLocation))
-            let maxSizeOverLowDataConnection = pref("MaxSizeOverLowDataConnection") as? Int ?? -1
-            if !lowDataExempt, !alreadyCached,
-               shouldDeferDownloadForLowData(
-                   pkginfo,
-                   installerItemSize: installerItemSize,
-                   onLowDataConnection: onLowDataConnection(),
-                   maxSizeOverLowDataConnection: maxSizeOverLowDataConnection
-               )
-            {
-                if hasLowDataOverride {
-                    display.detail("Downloading \(manifestItemName) anyway on a low data connection due to a user override.")
-                } else {
-                    display.detail("Deferring download of \(manifestItemName) because this Mac is on a low data connection.")
-                    processedItem["installed"] = false
-                    processedItem["low_data_deferred"] = true
-                    processedItem["note"] = "Download of \(displayName) was paused because this Mac is on a low data connection."
-                    appendToProcessedManagedInstalls(processedItem)
-                    return false
-                }
+        switch getInstaller(
+            pkginfo,
+            manifestItemName: manifestItemName,
+            installInfo: installInfo,
+            lowDataExempt: lowDataExempt,
+            hasLowDataOverride: hasLowDataOverride,
+            downloads: downloads
+        ) {
+        case let .ready(filename, kbytesPerSec):
+            processedItem["installer_item"] = filename
+            processedItem["download_kbytes_per_sec"] = kbytesPerSec
+        case .deferredForLowData:
+            processedItem["low_data_deferred"] = true
+            processedItem["note"] = "Download of \(displayName) was paused because this Mac is on a low data connection."
+            appendToProcessedManagedInstalls(processedItem)
+            return false
+        case let .failed(error):
+            processedItem["note"] = noteForFailedDownload(error, manifestItemName: manifestItemName)
+            if case FetchError.verification = error {
+                // the download was complete, but bad
+            } else if let installerItemLocation = pkginfo["installer_item_location"] as? String {
+                processedItem["partial_installer_item"] = baseName(installerItemLocation)
             }
-            // We're downloading this item, so a one-time low-data override (if
-            // any) has served its purpose; consume it now so it can't later
-            // authorize a newer version over low data.
-            if lowDataOverrideItems().contains(name) {
-                removeLowDataOverrides(names: [name])
-            }
-            do {
-                // record starttime
-                let startTime = Date()
-                if try downloadInstallerItem(pkginfo, installInfo: installInfo) {
-                    // Record the download speed for the InstallResults output.
-                    downloadSeconds = Date().timeIntervalSince(startTime)
-                } else {
-                    // item was in cache and unchanged
-                }
-            } catch let FetchError.fileSystem(description) {
-                display.warning("Can't install \(manifestItemName) because \(description).")
-                processedItem["installed"] = false
-                processedItem["note"] = description
-                if let installerItemLocation = pkginfo["installer_item_location"] as? String {
-                    processedItem["partial_installer_item"] = baseName(installerItemLocation)
-                }
-                processedItem["version_to_install"] = version
-                appendToProcessedManagedInstalls(processedItem)
-                return false
-            } catch {
-                // download unsuccessful
-                if let installerItemLocation = pkginfo["installer_item_location"] as? String {
-                    processedItem["partial_installer_item"] = baseName(installerItemLocation)
-                }
-                if let err = error as? FetchError {
-                    switch err {
-                    case .verification:
-                        display.warning("Can't install \(manifestItemName) because the integrity check failed.")
-                        processedItem["note"] = "Integrity check failed"
-                        processedItem["partial_installer_item"] = nil
-                    case let .fileSystem(description):
-                        display.warning("Can't install \(manifestItemName) because \(description).")
-                        processedItem["note"] = description
-                    case let .connection(errorCode, description),
-                         let .download(errorCode, description),
-                         let .http(errorCode, description):
-                        display.warning("Download of \(manifestItemName) failed: error \(errorCode): \(description)")
-                        processedItem["note"] = "Download failed: \(description)"
-                    }
-                } else {
-                    display.warning("Can't install \(manifestItemName) because \(error.localizedDescription)")
-                    processedItem["note"] = error.localizedDescription
-                }
-                processedItem["version_to_install"] = version
-                appendToProcessedManagedInstalls(processedItem)
-                return false
-            }
-            // download succeeded or cached item is current
-            if let installerItemLocation = pkginfo["installer_item_location"] as? String {
-                filename = baseName(installerItemLocation)
-            }
-            if installerItemSize >= 1024, downloadSeconds > 0 {
-                let downloadSpeed = Int(Double(installerItemSize) / downloadSeconds)
-                processedItem["download_kbytes_per_sec"] = downloadSpeed
-                display.detail("\(filename) downloaded at \(downloadSpeed) KB/sec")
-            }
-        }
-        processedItem["installer_item"] = filename
-        // we will ignore the unattended_install key if the item needs a
-        // restart or logout...
-        if (pkginfo["unattended_install"] as? Bool ?? false) || (pkginfo["forced_install"] as? Bool ?? false) {
-            let restartAction = pkginfo["RestartAction"] as? String ?? "None"
-            if restartAction != "None" {
-                display.warning("Ignoring unattended_install key for \(name) because RestartAction is \(restartAction).")
-            } else {
-                processedItem["unattended_install"] = true
-            }
+            appendToProcessedManagedInstalls(processedItem)
+            return false
         }
 
-        // optional keys to copy if they exist
-        var optionalKeys = [
-            "force_install_after_date",
-            "additional_startosinstall_options",
-            "allow_untrusted",
-            "installer_choices_xml",
-            "installer_environment",
-            "adobe_install_info",
-            "RestartAction",
-            "installer_type",
-            "adobe_package_name",
-            "package_path",
-            "blocking_applications",
-            "installs",
-            "requires",
-            "update_for",
-            "payloads",
-            "preinstall_script",
-            "postinstall_script",
-            "items_to_copy", // used w/ copy_from_dmg
-            "apple_item",
-            "category",
-            "developer",
-            "icon_name",
-            "PayloadIdentifier",
-            "icon_hash",
-            "OnDemand",
-            "precache",
-            "display_name_staged", // used w/ stage_os_installer
-            "description_staged",
-            "installed_size_staged",
-        ]
-
+        // For optional installs where no version is installed yet
+        // we do not enforce force_install_after_date
+        var enforceForceInstallDate = true
         if isOptionalInstall {
-            let someVersionInstalled = await someVersionInstalled(pkginfo)
-            if !someVersionInstalled {
-                // For optional installs where no version is installed yet
-                // we do not enforce force_install_after_date
-                optionalKeys = optionalKeys.filter {
-                    $0 != "force_install_after_date"
-                }
-            }
+            enforceForceInstallDate = await someVersionInstalled(pkginfo)
         }
-
-        for key in optionalKeys {
-            processedItem[key] = pkginfo[key]
-        }
-        copyAssistedQuitMetadata(from: pkginfo, to: &processedItem)
-
-        if pkginfo["apple_item"] == nil {
-            // admin did not explicitly mark this item; let's determine if
-            // it's from Apple
-            if isAppleItem(pkginfo) {
-                munkiLog("Marking \(name) as an apple_item - this will block Apple SUS updates")
-                processedItem["apple_item"] = true
-            }
-        }
+        copyInstallMetadata(from: pkginfo, to: &processedItem, enforceForceInstallDate: enforceForceInstallDate)
 
         appendToProcessedManagedInstalls(processedItem)
 
-        // now look for update_for items
-        var updateList = [String]()
-        if !includedVersion.isEmpty {
-            // a specific version was specified in the manifest
-            // so look only for updates for this specific version
-            updateList = lookForUpdatesForName(
-                manifestItemNameWithoutVersion,
-                version: includedVersion,
-                catalogList: catalogList
-            )
-        } else {
-            // didn't specify a specific version, so
-            // now look for all updates for this item
-            updateList = lookForUpdatesFor(
-                manifestItemNameWithoutVersion,
-                catalogList: catalogList
-            )
-            // now append any updates specifically
-            // for the version to be installed
-            updateList += lookForUpdatesForName(
-                manifestItemNameWithoutVersion,
-                version: version,
-                catalogList: catalogList
-            )
-        }
-        // if we have any update items, process them
+        // now look for update_for items and process them
+        let updateList = updatesForPendingInstall(
+            manifestItemNameWithoutVersion,
+            version: version,
+            requestedVersion: includedVersion,
+            catalogList: catalogList
+        )
         for updateItem in updateList {
             _ = await processInstall(
                 updateItem,
                 catalogList: catalogList,
-                installInfo: &installInfo
+                installInfo: &installInfo,
+                downloads: downloads
             )
         }
     } else {
         // same or higher version installed
         processedItem["installed"] = true
 
-        if !dependenciesMet {
+        if requirements != .met {
             display.warning("Could not resolve all dependencies for \(manifestItemName), but no install or update needed.")
         }
 
@@ -621,40 +695,21 @@ func processInstall(
         appendToProcessedManagedInstalls(processedItem)
         display.detail("\(manifestItemNameWithoutVersion) version \(version) (or newer) is already installed.")
 
-        // now look for update_for items
-        var updateList = [String]()
-        let installedVersion = processedItem["installed_version"] as? String ?? ""
-        if includedVersion.isEmpty {
-            // no specific version is specified;
-            // the item is already installed;
-            // now look for updates for this item
-            updateList = lookForUpdatesFor(name, catalogList: catalogList)
-            // and also any for this specific version
-            if !installedVersion.hasPrefix("(newer than") {
-                updateList += lookForUpdatesForName(
-                    name,
-                    version: installedVersion,
-                    catalogList: catalogList
-                )
-            }
-        } else if compareVersions(includedVersion, installedVersion) == .same {
-            // manifest specifies a specific version.
-            // if that's what's installed, look for any updates
-            // specific to this version
-            updateList = lookForUpdatesForName(
-                name,
-                version: includedVersion,
-                catalogList: catalogList
-            )
-        }
-        // if we have any update items, process them
+        // now look for update_for items and process them
+        let updateList = updatesForInstalledItem(
+            name,
+            installedVersion: processedItem["installed_version"] as? String ?? "",
+            requestedVersion: includedVersion,
+            catalogList: catalogList
+        )
         for updateItem in updateList {
             _ = await processInstall(
                 updateItem,
                 catalogList: catalogList,
                 installInfo: &installInfo,
                 isManagedUpdate: isManagedUpdate,
-                isOptionalInstall: isOptionalInstall
+                isOptionalInstall: isOptionalInstall,
+                downloads: downloads
             )
         }
     }
