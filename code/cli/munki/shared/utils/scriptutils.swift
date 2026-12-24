@@ -37,11 +37,12 @@ func createExecutableFile(
 }
 
 /// Runs a script, processes its output
-class ScriptRunner: AsyncProcessRunner {
+class ScriptRunner: ProcessRunner {
     private var remainingOutput = ""
     private var remainingError = ""
 
-    func linesAndRemainderOf(_ str: String) -> ([String], String) {
+    /// Unlike the superclass, treats any kind of newline as the end of a line
+    override func linesAndRemainderOf(_ str: String) -> ([String], String) {
         var lines = str.trailingNewlineTrimmed.split(
             omittingEmptySubsequences: false,
             whereSeparator: \.isNewline

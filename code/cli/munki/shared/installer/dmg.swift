@@ -98,8 +98,8 @@ func validateSourceAndDestination(mountpoint: String, item: PlistDict) -> (Bool,
     return (true, sourceItemPath, fullDestinationPath)
 }
 
-/// Subclass of AsyncProcessRunner that handles the progress output from /usr/bin/ditto
-class DittoRunner: AsyncProcessRunner {
+/// Subclass of ProcessRunner that handles the progress output from /usr/bin/ditto
+class DittoRunner: ProcessRunner {
     var remainingErrorOutput = ""
     var totalBytesCopied = 0
     var sourceItemSize = 1
@@ -109,17 +109,6 @@ class DittoRunner: AsyncProcessRunner {
         let arguments = ["-V", "--noqtn", sourcePath, destinationPath]
         sourceItemSize = getSize(sourcePath)
         super.init(tool, arguments: arguments)
-    }
-
-    func linesAndRemainderOf(_ str: String) -> ([String], String) {
-        var lines = str.components(separatedBy: "\n")
-        var remainder = ""
-        if lines.count > 0, !str.hasSuffix("\n") {
-            // last line of string did not end with a newline; might be a partial
-            remainder = lines.last ?? ""
-            lines.removeLast()
-        }
-        return (lines, remainder)
     }
 
     /// ditto -V progress output goes to stderr(!)
