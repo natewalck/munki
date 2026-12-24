@@ -204,6 +204,19 @@ struct receiptDatabaseTests {
         #expect(try getPathsToRemove(pkgKeys: keys).count == 3000)
     }
 
+    @Test func oneWriterCanAddSeveralPackages() throws {
+        let db = try ScratchReceiptDB()
+        let writer = try ReceiptDBWriter(dbPath: db.path)
+        for (pkgid, files) in [("com.example.pkgA", ["opt", "opt/a"]), ("com.example.pkgB", ["opt", "opt/b"])] {
+            try writer.add(PkgData(pkgid: pkgid, version: "1.0", ppath: "", files: files))
+        }
+        try writer.close()
+        #expect(try db.count("SELECT COUNT(*) FROM paths") == 3)
+        #expect(try db.count("SELECT COUNT(*) FROM pkgs_paths") == 4)
+        let keys = try getPkgKeysFromPkgDB(pkgids: ["com.example.pkgB"])
+        #expect(try getPathsToRemove(pkgKeys: keys) == ["opt/b"])
+    }
+
     @Test func databaseUsesWriteAheadLogging() throws {
         let db = try ScratchReceiptDB()
         try db.add("com.example.pkgA", files: ["a"])

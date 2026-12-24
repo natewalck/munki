@@ -50,12 +50,12 @@ struct ItemReference: Hashable, Sendable {
         (name, version) = nameAndVersion(reference, onlySplitOnHyphens: true)
     }
 
-    /// Returns the items listed in a manifest, including those in its conditional_items
+    /// Returns the items listed in a manifest, including those in its conditional_items,
+    /// which can be nested to any depth
     static func all(inManifest manifest: PlistDict) -> [ItemReference] {
+        let items = manifestItemKeys.flatMap { manifest[$0] as? [String] ?? [] }.map { ItemReference($0) }
         let conditionalItems = manifest["conditional_items"] as? [PlistDict] ?? []
-        return ([manifest] + conditionalItems).flatMap { dict in
-            manifestItemKeys.flatMap { dict[$0] as? [String] ?? [] }
-        }.map { ItemReference($0) }
+        return items + conditionalItems.flatMap { all(inManifest: $0) }
     }
 }
 

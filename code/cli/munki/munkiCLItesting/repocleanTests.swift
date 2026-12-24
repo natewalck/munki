@@ -57,6 +57,15 @@ struct repocleanTests {
         #expect(versionsToDelete(inventory) == ["3.0"])
     }
 
+    /// Clients follow conditional_items to any depth
+    @Test func keepsVersionsNamedInNestedConditions() throws {
+        let inner: PlistDict = ["managed_installs": ["Foo-1.0"]]
+        let middle: PlistDict = ["conditional_items": [inner], "optional_installs": ["Foo-2.0"]]
+        let manifest: PlistDict = ["conditional_items": [["conditional_items": [middle]]]]
+        let inventory = try inventory(manifest: manifest, [foo("1.0"), foo("2.0"), foo("3.0"), foo("4.0"), foo("5.0")])
+        #expect(versionsToDelete(inventory) == ["3.0"])
+    }
+
     @Test(arguments: [true, false])
     func keepsVersionsRequiredByOtherItems(asString: Bool) throws {
         let requires: Any = asString ? "Foo-1.0" : ["Foo-1.0"]
