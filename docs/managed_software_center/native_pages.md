@@ -9,6 +9,8 @@ My Items is a native SwiftUI page. It does not use HTML templates: `myitems_temp
 | `myitems` | The My Items page, except its footer |
 | `footer` | The footer of native pages. HTML pages still use `footer_template.html` |
 
+Pages start below the window's toolbar, and the footer stays at the bottom of the window when a page is short.
+
 If an entry has no blocks that can be shown, Managed Software Center uses the built-in layout and writes a message to its debug log.
 
 ## Example
@@ -29,7 +31,6 @@ A page with a help link above a one-column list:
                 <key>text</key><string>${my_items_header_label}</string>
                 <key>font_size</key><integer>28</integer>
                 <key>font_weight</key><string>bold</string>
-                <key>padding_top</key><integer>28</integer>
             </dict>
             <dict>
                 <key>type</key><string>link</string>

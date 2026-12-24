@@ -65,6 +65,8 @@ struct NativePageView: View {
                                      item: model.content.page,
                                      model: model,
                                      pageWidth: geometry.size.width)
+                    // keeps the footer at the bottom of the window on short pages
+                    Spacer(minLength: 20)
                     VStack(spacing: 0) {
                         LayoutBlocksView(blocks: model.content.footer.blocks,
                                          item: model.content.page,
@@ -74,7 +76,7 @@ struct NativePageView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .padding(.horizontal, 40)
-                .frame(maxWidth: 1600)
+                .frame(maxWidth: 1600, minHeight: geometry.size.height)
                 .frame(maxWidth: .infinity)
             }
         }
@@ -269,7 +271,7 @@ private struct PillButton: View {
                 Capsule().fill(isEnabled ? style.backgroundColor?.color ?? PillButton.defaultBackground : .clear)
             )
             .overlay(
-                Capsule().strokeBorder(Color.secondary.opacity(isEnabled ? 0 : 0.5), lineWidth: 0.5)
+                Capsule().strokeBorder(Color.secondary.opacity(isEnabled ? 0 : 0.5), lineWidth: 1)
             )
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Capsule())
@@ -318,6 +320,11 @@ private struct LayoutImage: View {
 private final class LayoutImageCache {
     static let shared = LayoutImageCache()
 
+    /// NSImage is only marked as Sendable since macOS 14. Ours never change once loaded.
+    private struct LoadedImage: @unchecked Sendable {
+        let image: NSImage
+    }
+
     // NSCache is safe to use from any thread
     private let cache = NSCache<NSString, NSImage>()
 
@@ -330,21 +337,21 @@ private final class LayoutImageCache {
             return nil
         }
         let cache = self.cache
-        return await Task.detached(priority: .userInitiated) { () -> NSImage? in
+        return await Task.detached(priority: .userInitiated) { () -> LoadedImage? in
             // resolve symlinks, since the date of a link itself doesn't change
             let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
             let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
             let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
             let key = "\(url.path)|\(modified)|\(maxDimension)" as NSString
             if let image = cache.object(forKey: key) {
-                return image
+                return LoadedImage(image: image)
             }
             guard let image = LayoutImageCache.loadImage(at: url, maxDimension: maxDimension) else {
                 return nil
             }
             cache.setObject(image, forKey: key)
-            return image
-        }.value
+            return LoadedImage(image: image)
+        }.value?.image
     }
 
     private static func loadImage(at url: URL, maxDimension: Double) -> NSImage? {

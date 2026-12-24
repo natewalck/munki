@@ -17,11 +17,16 @@ private let pendingStatuses = [
 ]
 private let busyStatuses = ["downloading", "preparing-removal", "installing", "removing"]
 private let removalStatuses = ["will-be-removed", "removal-requested"]
+/// Statuses shown in the warning color, as they are on the HTML pages
+private let highlightedStatuses = pendingStatuses + [
+    "downloading", "preparing-removal", "update-available",
+    "install-error", "removal-error", "unavailable",
+]
 
 private let defaultMyItemsLayout: [String: Any] = [
     "blocks": [
         ["type": "text", "text": "${my_items_header_label}",
-         "font_size": 32, "font_weight": "bold", "padding_top": 28, "padding_bottom": 8],
+         "font_size": 32, "font_weight": "bold", "padding_bottom": 8],
         ["type": "divider"],
         ["type": "list", "blocks": [defaultMyItemsRow], "empty_blocks": [
             ["type": "text", "text": "${primary_results_text}", "alignment": "center",
@@ -38,7 +43,7 @@ private let defaultMyItemsRow: [String: Any] = [
             ["type": "image", "source": "${icon}", "width": 90, "height": 90],
         ] as [[String: Any]]],
         ["type": "column", "blocks": [
-            ["type": "column", "height": 105, "spacing": 1, "blocks": defaultMyItemsDetails],
+            ["type": "column", "height": 108, "spacing": 1, "blocks": defaultMyItemsDetails],
             ["type": "divider"],
         ] as [[String: Any]]],
     ] as [[String: Any]],
@@ -48,7 +53,7 @@ private let defaultMyItemsDetails: [[String: Any]] = [
     ["type": "link", "text": "${display_name}", "url": "${detail_link}",
      "font_size": 15, "line_limit": 1, "padding_top": 4],
     ["type": "text", "text": "${developer}", "font_size": 12, "color": "secondary", "line_limit": 1],
-    ["type": "row", "spacing": 4, "blocks": [
+    ["type": "row", "spacing": 3, "blocks": [
         ["type": "text", "text": "${version_label}", "font_size": 12, "color": "warning",
          "line_limit": 1, "show_for_status": removalStatuses],
         ["type": "text", "text": "${version_label}", "font_size": 12, "color": "secondary",
@@ -57,11 +62,13 @@ private let defaultMyItemsDetails: [[String: Any]] = [
          "color": "secondary", "line_limit": 1],
     ] as [[String: Any]]],
     ["type": "row", "spacing": 4, "blocks": [
+        ["type": "text", "text": "${status_text}", "font_size": 12, "color": "warning",
+         "line_limit": 1, "show_for_status": highlightedStatuses],
         ["type": "text", "text": "${status_text}", "font_size": 12, "color": "secondary",
-         "line_limit": 1],
+         "line_limit": 1, "hide_for_status": highlightedStatuses],
         ["type": "link", "url": "munki://updates", "label": "${UpdatesLabel}",
          "show_for_status": pendingStatuses, "blocks": [
-             ["type": "image", "source": "static/FollowLink.png", "width": 12, "height": 12],
+             ["type": "image", "source": "static/FollowLink.png", "width": 12, "height": 12, "padding_top": 2],
          ] as [[String: Any]]],
         ["type": "spinner", "show_for_status": busyStatuses],
     ] as [[String: Any]]],
@@ -72,9 +79,11 @@ private let defaultMyItemsDetails: [[String: Any]] = [
 private let defaultFooterLayout: [String: Any] = [
     "blocks": [
         ["type": "divider"],
-        ["type": "row", "spacing": 14, "padding_top": 9, "padding_bottom": 9, "blocks": [
+        ["type": "row", "spacing": 5, "padding_top": 9, "padding_bottom": 9, "blocks": [
             ["type": "link", "text": "${SoftwareLabel}", "url": "munki://category-all", "font_size": 10],
+            ["type": "text", "text": "|", "font_size": 10],
             ["type": "link", "text": "${CategoriesLabel}", "url": "munki://categories", "font_size": 10],
+            ["type": "text", "text": "|", "font_size": 10],
             ["type": "link", "text": "${UpdatesLabel}", "url": "munki://updates", "font_size": 10],
         ] as [[String: Any]]],
     ] as [[String: Any]],
