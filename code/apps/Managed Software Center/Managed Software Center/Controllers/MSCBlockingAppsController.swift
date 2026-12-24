@@ -7,24 +7,8 @@
 //
 
 import Cocoa
+import SwiftUI
 import UniformTypeIdentifiers
-
-/// A flipped NSClipView that positions content from top to bottom.
-/// Used in scroll views to ensure content aligns to the top rather than the bottom.
-private class FlippedClipView: NSClipView {
-    override var isFlipped: Bool { true }
-}
-
-/// A struct to track UI elements that correspond to blocking apps
-private struct BlockingAppRowData {
-    var displayName: String
-    var rowView: NSView?
-    var spinner: NSProgressIndicator?
-    var manualQuitField: NSTextField?
-    var forceQuitButton: NSButton?
-    var forceQuitButtonWidthConstraint: NSLayoutConstraint?
-    var quitInitiatedTime: Date?
-}
 
 private struct AppToReopen {
     let path: String
@@ -58,16 +42,12 @@ class MSCBlockingAppsController: NSObject {
     private var sheet: NSWindow?
     private var appsToQuit: [(displayName: String, path: String)] = []
     private var nonBlockedItemsPending = false
-    private var quitAppsButton: NSButton?
-    private var updateOtherItemsButton: NSButton?
+    private var model: BlockingAppsModel?
     private var monitorTimer: Timer?
     private var appsToCheck: [String] = []
     private var currentUser: String = ""
 
-    // UI elements for dynamic updates
-    private var blockingAppsStackView: NSStackView?
     private var closedApps: Set<String> = [] // paths of closed apps
-    private var appRowDataForPath: [String: BlockingAppRowData] = [:]
 
     private var repoIcons: [String: String] = [:] // keyed by app name
 
@@ -90,16 +70,7 @@ class MSCBlockingAppsController: NSObject {
     private var nonBundleExecutablePaths: Set<String> = []
 
     // Reopen apps after update
-    private var reopenCheckbox: NSButton?
     private var appsToReopenAfterUpdate: [AppToReopen] = []
-
-    // Layout constants
-    private var sheetWidth: CGFloat = 320 // can grow
-    private let rowHeight: CGFloat = 32
-    private let stackViewSpacing: CGFloat = 4
-    private let iconSize: CGFloat = 32
-    private let maxVisibleRows = 6
-    private let sheetMargin: CGFloat = 24
 
     // MARK: - Initialization
 
@@ -280,7 +251,6 @@ class MSCBlockingAppsController: NSObject {
 
         appsToQuit = uniqueApps
         closedApps = []
-        appRowDataForPath = [:]
 
         // Check if all blocking apps are being removed (uninstalled)
         // If so, we shouldn't offer to reopen them
@@ -289,7 +259,26 @@ class MSCBlockingAppsController: NSObject {
         }
 
         // Create and configure the sheet
-        let sheetWindow = createSheet(for: uniqueApps, hideReopenCheckbox: allAppsBeingRemoved)
+        let model = BlockingAppsModel(
+            apps: uniqueApps.sorted {
+                $0.displayName.lowercased() < $1.displayName.lowercased()
+            }.map { app in
+                BlockingAppsModel.App(
+                    displayName: app.displayName,
+                    path: app.path,
+                    icon: icon(forAppAt: app.path),
+                    state: manualQuitAppPaths.contains(app.path) ? .needsManualQuit : .running
+                )
+            },
+            offersToReopen: !allAppsBeingRemoved,
+            offersToUpdateOthers: pythonishBool(munkiPref("MSCOfferToUpdateOthers")),
+            canUpdateOthers: nonBlockedItemsPending
+        )
+        model.perform = { [weak self] action in
+            self?.handle(action)
+        }
+        self.model = model
+        let sheetWindow = createSheet(model: model)
 
         sheet = sheetWindow
 
@@ -316,7 +305,7 @@ class MSCBlockingAppsController: NSObject {
 
         // Save apps to reopen if checkbox is checked, visible, and user didn't cancel
         // Exclude apps that are being removed as they won't exist after the update
-        if canContinue, reopenCheckbox?.state == .on, reopenCheckbox?.isHidden == false {
+        if canContinue, model.offersToReopen, model.reopensApps {
             appsToReopenAfterUpdate = closedApps.compactMap { appPath in
                 guard !appsBeingRemovedPaths.contains(appPath),
                       !nonBundleExecutablePaths.contains(appPath)
@@ -360,387 +349,59 @@ class MSCBlockingAppsController: NSObject {
     }
 
     /// Creates a sheet that lists blocking applications, and allows users to quit them
-    private func createSheet(
-        for apps: [(displayName: String, path: String)],
-        hideReopenCheckbox: Bool = false
-    ) -> NSWindow {
-        let mainStackView = NSStackView()
-        mainStackView.orientation = .vertical
-        mainStackView.alignment = .centerX
-        mainStackView.translatesAutoresizingMaskIntoConstraints = false
-
-        let visibleAppRows = CGFloat(min(apps.count, maxVisibleRows))
-        let appStackViewHeight = visibleAppRows * (rowHeight + stackViewSpacing)
-        let sheetHeight: CGFloat = 360 // rough value to start; will adjust later
+    private func createSheet(model: BlockingAppsModel) -> NSWindow {
         let sheetWindow = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: sheetWidth, height: sheetHeight),
+            contentRect: .zero,
             styleMask: [.titled, .docModalWindow],
             backing: .buffered,
             defer: true
         )
-
-        let contentView = NSView(frame: NSRect(x: 0, y: 0, width: sheetWidth, height: sheetHeight))
-
-        // Title label
-        let titleLabel = NSTextField(
-            wrappingLabelWithString: MSCLocalizedString(
-                "Conflicting applications running",
-                comment: "Blocking Apps Running title"
-            )
-        )
-        titleLabel.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        mainStackView.addArrangedSubview(titleLabel)
-
-        // Message label
-        let messageLabel = NSTextField(
-            wrappingLabelWithString: MSCLocalizedString(
-                "You must quit these applications before proceeding with installation or removal:",
-                comment: "Blocking Apps Running detail for auto-quit sheet"
-            )
-        )
-        messageLabel.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-        messageLabel.textColor = .secondaryLabelColor
-        messageLabel.translatesAutoresizingMaskIntoConstraints = false
-        mainStackView.addArrangedSubview(messageLabel)
-
-        if !hideReopenCheckbox {
-            // Reopen apps checkbox (hidden if all apps are being removed)
-            let checkbox = NSButton(checkboxWithTitle: MSCLocalizedString(
-                "Reopen applications after update",
-                comment: "Reopen apps after update checkbox"
-            ), target: nil, action: nil)
-            checkbox.translatesAutoresizingMaskIntoConstraints = false
-            checkbox.state = .on
-            mainStackView.addArrangedSubview(checkbox)
-            mainStackView.setCustomSpacing(16, after: checkbox)
-            reopenCheckbox = checkbox
-        }
-
-        // Quit Apps button
-        let quitButton = NSButton(
-            title: MSCLocalizedString("Quit Apps and Update", comment: "Quit Apps and Update button title"),
-            target: self, action: #selector(quitApps(_:))
-        )
-        quitButton.translatesAutoresizingMaskIntoConstraints = false
-        quitButton.bezelStyle = .rounded
-        quitButton.controlSize = .large
-        quitButton.keyEquivalent = "\r"
-        mainStackView.addArrangedSubview(quitButton)
-        quitAppsButton = quitButton
-
-        // Update others button
-        if pythonishBool(munkiPref("MSCOfferToUpdateOthers")) {
-            let updateOthersButton = NSButton(
-                title: MSCLocalizedString("Skip and Update Others", comment: "Skip and Update Others button title"),
-                target: self, action: #selector(updateOthers(_:))
-            )
-            updateOthersButton.translatesAutoresizingMaskIntoConstraints = false
-            updateOthersButton.bezelStyle = .rounded
-            updateOthersButton.controlSize = .large
-            updateOthersButton.isEnabled = nonBlockedItemsPending
-            mainStackView.addArrangedSubview(updateOthersButton)
-            updateOtherItemsButton = updateOthersButton
-        }
-
-        // Cancel button
-        let cancelButton = NSButton(
-            title: MSCLocalizedString("Cancel", comment: "Cancel button title/short action text"),
-            target: self, action: #selector(cancelSheet(_:))
-        )
-        cancelButton.translatesAutoresizingMaskIntoConstraints = false
-        cancelButton.bezelStyle = .rounded
-        cancelButton.controlSize = .large
-        cancelButton.keyEquivalent = "\u{1B}"
-        mainStackView.addArrangedSubview(cancelButton)
-
-        let actionButtonWidth = if let updateOtherItemsButton {
-            max(
-                quitButton.intrinsicContentSize.width,
-                updateOtherItemsButton.intrinsicContentSize.width,
-                228
-            )
-        } else {
-            max(
-                quitButton.intrinsicContentSize.width,
-                228
-            )
-        }
-
-        NSLayoutConstraint.activate([
-            cancelButton.widthAnchor.constraint(
-                equalToConstant: actionButtonWidth),
-            quitButton.widthAnchor.constraint(
-                equalToConstant: actionButtonWidth),
-        ])
-
-        if let updateOtherItemsButton {
-            NSLayoutConstraint.activate([
-                updateOtherItemsButton.widthAnchor.constraint(
-                    equalToConstant: actionButtonWidth),
-            ])
-        }
-
-        let checkboxWidth = if let reopenCheckbox {
-            reopenCheckbox.intrinsicContentSize.width
-        } else {
-            CGFloat(0)
-        }
-
-        let adjustedSheetWidth = max(
-            sheetWidth,
-            actionButtonWidth + 2 * sheetMargin,
-            checkboxWidth + 2 * sheetMargin
-        )
-
-        if adjustedSheetWidth > sheetWidth {
-            var frame = sheetWindow.frame
-            frame.size.width = adjustedSheetWidth
-            sheetWindow.setFrame(frame, display: true)
-            sheetWidth = adjustedSheetWidth
-        }
-
-        // Create stack view for blocking app rows
-        let blockingStackView = createBlockingAppsStackView(
-            apps: apps,
-            width: sheetWidth - 2 * sheetMargin
-        )
-        blockingAppsStackView = blockingStackView
-
-        // Create scroll view for blocking apps
-        let blockingScrollView = NSScrollView()
-        blockingScrollView.translatesAutoresizingMaskIntoConstraints = false
-        blockingScrollView.contentView = FlippedClipView()
-        blockingScrollView.drawsBackground = false
-        if apps.count > maxVisibleRows {
-            blockingScrollView.hasVerticalScroller = true
-            blockingScrollView.borderType = .lineBorder
-            blockingScrollView.autohidesScrollers = true
-        } else {
-            blockingScrollView.hasVerticalScroller = false
-            blockingScrollView.verticalScrollElasticity = .none
-            blockingScrollView.borderType = .noBorder
-        }
-        blockingScrollView.hasHorizontalScroller = false
-        blockingScrollView.horizontalScrollElasticity = .none
-        blockingScrollView.automaticallyAdjustsContentInsets = false
-        blockingScrollView.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 4, right: 0)
-        blockingScrollView.wantsLayer = true
-        blockingScrollView.layer?.cornerRadius = 6
-        blockingScrollView.layer?.masksToBounds = true
-        blockingScrollView.layer?.borderWidth = 1
-        blockingScrollView.layer?.borderColor = NSColor.separatorColor.cgColor
-        blockingScrollView.documentView = blockingStackView
-        mainStackView.insertArrangedSubview(blockingScrollView, at: 2)
-
-        contentView.addSubview(mainStackView)
-        NSLayoutConstraint.activate([
-            titleLabel.widthAnchor.constraint(equalToConstant: sheetWidth - 2 * sheetMargin),
-            messageLabel.widthAnchor.constraint(equalToConstant: sheetWidth - 2 * sheetMargin),
-            blockingScrollView.widthAnchor.constraint(equalToConstant: sheetWidth - 2 * sheetMargin),
-            blockingScrollView.heightAnchor.constraint(equalToConstant: appStackViewHeight + 8),
-            mainStackView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: sheetMargin),
-            mainStackView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -16),
-            mainStackView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: sheetMargin),
-            mainStackView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -sheetMargin),
-        ])
-        if let reopenCheckbox {
-            NSLayoutConstraint.activate([
-                reopenCheckbox.widthAnchor.constraint(equalToConstant: sheetWidth - 2 * sheetMargin),
-            ])
-        }
+        let contentView = NSHostingView(rootView: BlockingAppsSheet(model: model))
         sheetWindow.contentView = contentView
-
-        // adjust window size to match current content
-        sheetWindow.setContentSize(mainStackView.intrinsicContentSize)
-
+        sheetWindow.setContentSize(contentView.fittingSize)
         return sheetWindow
     }
 
-    /// Create the list of blocking apps
-    private func createBlockingAppsStackView(
-        apps: [(displayName: String, path: String)],
-        width: CGFloat
-    ) -> NSStackView {
-        appRowDataForPath.removeAll()
-        let stackView = NSStackView()
-        stackView.orientation = .vertical
-        stackView.alignment = .leading
-        stackView.spacing = stackViewSpacing
-        stackView.translatesAutoresizingMaskIntoConstraints = false
-
-        let spinnerSize: CGFloat = 16
-
-        let sortedApps = apps.sorted {
-            $0.displayName.lowercased() < $1.displayName.lowercased()
+    private func icon(forAppAt path: String) -> NSImage? {
+        if !path.isEmpty {
+            if FileManager.default.fileExists(atPath: path) {
+                // grab icon from app bundle if possible
+                return NSWorkspace.shared.icon(forFile: path)
+            }
+            // use the icon from the repo
+            let appName = (path as NSString).lastPathComponent
+            if let iconPath = repoIcons[appName] {
+                let fullIconPath = NSString.path(withComponents: [html_dir(), iconPath])
+                if let icon = NSImage(contentsOf: URL(fileURLWithPath: fullIconPath)) {
+                    return icon
+                }
+            }
         }
-        for app in sortedApps {
-            let rowView = NSView()
-            rowView.translatesAutoresizingMaskIntoConstraints = false
+        // if no icon, use generic icon
+        let utType = path.hasSuffix(".app") ? UTType.applicationBundle : UTType.unixExecutable
+        return NSWorkspace.shared.icon(for: utType)
+    }
 
-            let isManualQuit = manualQuitAppPaths.contains(app.path)
-
-            // App icon
-            let iconView = NSImageView()
-            iconView.translatesAutoresizingMaskIntoConstraints = false
-            iconView.imageScaling = .scaleProportionallyUpOrDown
-            if !app.path.isEmpty {
-                if FileManager.default.fileExists(atPath: app.path) {
-                    // grab icon from app bundle if possible
-                    iconView.image = NSWorkspace.shared.icon(forFile: app.path)
-                } else {
-                    // use the icon from the repo
-                    let appName = (app.path as NSString).lastPathComponent
-                    if let iconPath = repoIcons[appName] {
-                        let fullIconPath = NSString.path(withComponents: [html_dir(), iconPath])
-                        iconView.image = NSImage(contentsOf: URL(fileURLWithPath: fullIconPath))
-                    }
-                }
-            }
-            // if no icon, use generic icon
-            if iconView.image == nil {
-                let utType: UTType?
-                if app.path.hasSuffix(".app") {
-                    utType = UTType(filenameExtension: "app")
-                } else {
-                    utType = UTType.unixExecutable
-                }
-                if let utType {
-                    iconView.image = NSWorkspace.shared.icon(for: utType)
-                }
-            }
-            // if we can't get an icon via UTType
-            if iconView.image == nil {
-                iconView.image = NSImage(contentsOf: URL(
-                    fileURLWithPath: "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns")
-                )
-            }
-
-            // App name label
-            let nameLabel = NSTextField(labelWithString: app.displayName)
-            nameLabel.translatesAutoresizingMaskIntoConstraints = false
-            nameLabel.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-            nameLabel.lineBreakMode = .byTruncatingTail
-
-            rowView.addSubview(iconView)
-            rowView.addSubview(nameLabel)
-
-            let manualQuitLabel = createManualQuitLabel()
-            rowView.addSubview(manualQuitLabel)
-
-            if isManualQuit {
-                // Show "Manual quit required" label for apps that can't be quit by us
-                manualQuitLabel.isHidden = false
-            }
-
-            let forceQuitButton = createForceQuitButton(for: app.path)
-            rowView.addSubview(forceQuitButton)
-            let forceQuitButtonWidthConstraint = forceQuitButton.widthAnchor.constraint(
-                equalToConstant: 0)
-
-            // Progress spinner (hidden by default) for apps that can be quit by us
-            let spinner = NSProgressIndicator()
-            spinner.translatesAutoresizingMaskIntoConstraints = false
-            spinner.style = .spinning
-            spinner.controlSize = .small
-            spinner.isHidden = true
-            spinner.isDisplayedWhenStopped = false
-            rowView.addSubview(spinner)
-
-            // record things for later use
-            if !app.path.isEmpty {
-                appRowDataForPath[app.path] = BlockingAppRowData(
-                    displayName: app.displayName,
-                    rowView: rowView,
-                    spinner: spinner,
-                    manualQuitField: manualQuitLabel,
-                    forceQuitButton: forceQuitButton,
-                    forceQuitButtonWidthConstraint: forceQuitButtonWidthConstraint
-                )
-            }
-
-            // Layout constraints
-            NSLayoutConstraint.activate([
-                // row
-                rowView.heightAnchor.constraint(equalToConstant: rowHeight),
-                rowView.widthAnchor.constraint(equalToConstant: width - 8),
-
-                // icon
-                iconView.leadingAnchor.constraint(
-                    equalTo: rowView.leadingAnchor, constant: 4
-                ),
-                iconView.centerYAnchor.constraint(
-                    equalTo: rowView.centerYAnchor
-                ),
-                iconView.widthAnchor.constraint(equalToConstant: iconSize),
-                iconView.heightAnchor.constraint(equalToConstant: iconSize),
-
-                // name
-                nameLabel.leadingAnchor.constraint(
-                    equalTo: iconView.trailingAnchor, constant: 8
-                ),
-                nameLabel.trailingAnchor.constraint(
-                    lessThanOrEqualTo: forceQuitButton.leadingAnchor,
-                    constant: -8
-                ),
-                nameLabel.centerYAnchor.constraint(
-                    equalTo: rowView.centerYAnchor
-                ),
-
-                // manual quit text
-                manualQuitLabel.leadingAnchor.constraint(
-                    equalTo: iconView.trailingAnchor, constant: 8
-                ),
-                manualQuitLabel.trailingAnchor.constraint(
-                    lessThanOrEqualTo: spinner.leadingAnchor, constant: -8
-                ),
-                manualQuitLabel.topAnchor.constraint(
-                    equalTo: nameLabel.bottomAnchor),
-
-                // force quit button
-                forceQuitButton.trailingAnchor.constraint(
-                    equalTo: rowView.trailingAnchor, constant: -4
-                ),
-                forceQuitButton.centerYAnchor.constraint(
-                    equalTo: rowView.centerYAnchor
-                ),
-                forceQuitButtonWidthConstraint,
-
-                // progress spinner
-                spinner.trailingAnchor.constraint(
-                    equalTo: rowView.trailingAnchor, constant: -4
-                ),
-                spinner.centerYAnchor.constraint(equalTo: rowView.centerYAnchor),
-                spinner.widthAnchor.constraint(equalToConstant: spinnerSize),
-                spinner.heightAnchor.constraint(equalToConstant: spinnerSize),
-            ])
-
-            stackView.addArrangedSubview(rowView)
+    private func handle(_ action: BlockingAppsModel.Action) {
+        switch action {
+        case .quitApps: quitApps()
+        case .updateOthers: endSheet(returnCode: .OK)
+        case .cancel: endSheet(returnCode: .cancel)
+        case let .forceQuit(app): confirmForceQuit(of: app)
         }
+    }
 
-        return stackView
+    private func endSheet(returnCode: NSApplication.ModalResponse) {
+        guard let sheet, let parentWindow else { return }
+        parentWindow.endSheet(sheet, returnCode: returnCode)
     }
 
     /// Removes a closed app from the list of blocking apps and adds it to a list of closed apps
     private func moveAppToClosedApps(path: String) {
-        guard !closedApps.contains(path),
-              let rowView = appRowDataForPath[path]?.rowView,
-              let blockingStack = blockingAppsStackView
-        else {
-            return
-        }
-
-        // Mark as closed
-        closedApps.insert(path)
-
-        // Remove from blocking apps stack view
-        blockingStack.removeArrangedSubview(rowView)
-        rowView.removeFromSuperview()
-
+        guard closedApps.insert(path).inserted else { return }
+        model?.apps.removeAll { $0.path == path }
         // we now have at least one item we can update
-        if let updateOtherItemsButton {
-            updateOtherItemsButton.isEnabled = true
-        }
+        model?.canUpdateOthers = true
     }
 
     private func startMonitoring(mainWindow: NSWindow) {
@@ -748,7 +409,7 @@ class MSCBlockingAppsController: NSObject {
         let currentUserCopy = currentUser
 
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self, weak mainWindow] timer in
-            guard let self, let mainWindow else {
+            guard let self, mainWindow != nil else {
                 timer.invalidate()
                 return
             }
@@ -791,30 +452,22 @@ class MSCBlockingAppsController: NSObject {
                 if !app.path.isEmpty, !isAppStillRunning(app.path), !closedApps.contains(app.path) {
                     msc_debug_log("Moving app to closed apps: \(app.displayName) at \(app.path)")
                     moveAppToClosedApps(path: app.path)
-                    if pythonishBool(munkiPref("MSCOfferToUpdateOthers")),
-                       let updateOthersButton = updateOtherItemsButton
-                    {
-                        updateOthersButton.isHidden = false
-                    }
                 }
+            }
 
-                // Check if app has exceeded force quit delay and is still running
-                if let quitTime = appRowDataForPath[app.path]?.quitInitiatedTime,
-                   now.timeIntervalSince(quitTime) >= self.forceQuitDelay,
-                   isAppStillRunning(app.path),
-                   !self.closedApps.contains(app.path)
+            // Check if an app has exceeded the force quit delay and is still running
+            for app in model?.apps ?? [] {
+                if case let .quitting(quitTime) = app.state,
+                   now.timeIntervalSince(quitTime) >= forceQuitDelay
                 {
-                    // Show force quit button for this app
-                    showForceQuitButton(for: app.path)
+                    offerToForceQuit(app)
                 }
             }
 
             if myStillRunning.isEmpty {
                 // All apps have been closed
                 timer.invalidate()
-                if let sheetWindow = sheet {
-                    mainWindow.endSheet(sheetWindow, returnCode: .OK)
-                }
+                endSheet(returnCode: .OK)
             }
         }
 
@@ -823,74 +476,9 @@ class MSCBlockingAppsController: NSObject {
         monitorTimer = timer
     }
 
-    private func createManualQuitLabel() -> NSTextField {
-        let manualQuitLabel = NSTextField(labelWithString: MSCLocalizedString(
-            "Manual quit required",
-            comment: "Manual quit required label"
-        ))
-        manualQuitLabel.translatesAutoresizingMaskIntoConstraints = false
-        manualQuitLabel.font = NSFont.systemFont(ofSize: 10)
-        manualQuitLabel.textColor = .systemOrange
-        manualQuitLabel.alignment = .right
-        manualQuitLabel.isHidden = true
-
-        return manualQuitLabel
-    }
-
-    private func showManualQuitLabel(for appPath: String) {
-        guard let manualQuitLabel = appRowDataForPath[appPath]?.manualQuitField
-        else {
-            return
-        }
-        manualQuitLabel.isHidden = false
-    }
-
-    private func createForceQuitButton(for appPath: String) -> NSButton {
-        // Create the Force Quit button
-        let forceQuitButton = NSButton(
-            title: MSCLocalizedString(
-                "Force Quit", comment: "Force Quit button title"
-            ),
-            target: self,
-            action: #selector(forceQuitButtonClicked(_:))
-        )
-        forceQuitButton.translatesAutoresizingMaskIntoConstraints = false
-        forceQuitButton.bezelStyle = .rounded
-        forceQuitButton.controlSize = .small
-        forceQuitButton.font = NSFont.systemFont(ofSize: 10)
-        forceQuitButton.isHidden = true
-
-        // Store the app path in the button's identifier for later retrieval
-        forceQuitButton.identifier = NSUserInterfaceItemIdentifier(appPath)
-
-        return forceQuitButton
-    }
-
-    private func showForceQuitButton(for appPath: String) {
-        guard let appRowData = appRowDataForPath[appPath],
-              let spinner = appRowData.spinner,
-              let forceQuitButton = appRowData.forceQuitButton,
-              let widthConstraint = appRowData.forceQuitButtonWidthConstraint
-        else {
-            return
-        }
-        // Hide and stop the spinner
-        spinner.stopAnimation(nil)
-        spinner.isHidden = true
-
-        // Check if MSCOfferToForceQuitBlockingApps is enabled
-        let offerToForceQuitEnabled = pythonishBool(munkiPref("MSCOfferToForceQuitBlockingApps"))
-        if !offerToForceQuitEnabled {
-            // Show "Manual quit required" label instead of Force Quit button
-            showManualQuitLabel(for: appPath)
-            return
-        }
-        forceQuitButton.isHidden = false
-        NSLayoutConstraint.deactivate([widthConstraint])
-        NSLayoutConstraint.activate([
-            forceQuitButton.widthAnchor.constraint(
-                equalToConstant: forceQuitButton.intrinsicContentSize.width),
-        ])
+    private func offerToForceQuit(_ app: BlockingAppsModel.App) {
+        let isAllowed = pythonishBool(munkiPref("MSCOfferToForceQuitBlockingApps"))
+        model?.setState(isAllowed ? .offeringForceQuit : .needsManualQuit, forPath: app.path)
     }
 
     /// Returns all running applications that match the given app bundle path.
@@ -930,13 +518,8 @@ class MSCBlockingAppsController: NSObject {
         }
     }
 
-    @objc private func forceQuitButtonClicked(_ sender: NSButton) {
-        guard let appPath = sender.identifier?.rawValue,
-              let appInfo = appsToQuit.first(where: { $0.path == appPath }),
-              let mainWindow = parentWindow
-        else {
-            return
-        }
+    private func confirmForceQuit(of app: BlockingAppsModel.App) {
+        guard let mainWindow = parentWindow else { return }
 
         // Show confirmation alert
         let alert = NSAlert()
@@ -948,14 +531,14 @@ class MSCBlockingAppsController: NSObject {
             "Are you sure you want to force quit \"%@\"? Any unsaved changes may be lost.",
             comment: "Force Quit confirmation message"
         )
-        alert.informativeText = String(format: formatString, appInfo.displayName)
+        alert.informativeText = String(format: formatString, app.displayName)
         alert.alertStyle = .warning
         alert.addButton(withTitle: MSCLocalizedString("Force Quit", comment: "Force Quit button title"))
         alert.addButton(withTitle: MSCLocalizedString("Cancel", comment: "Cancel button title/short action text"))
 
         alert.beginSheetModal(for: sheet ?? mainWindow) { [weak self] response in
             if response == .alertFirstButtonReturn {
-                self?.performForceQuit(for: appPath)
+                self?.performForceQuit(for: app.path)
             }
         }
     }
@@ -973,34 +556,22 @@ class MSCBlockingAppsController: NSObject {
             }
         }
 
-        // Hide the force quit button and show spinner while we wait for it to close
-        if var appRowData = appRowDataForPath[appPath],
-           let button = appRowData.forceQuitButton,
-           let spinner = appRowData.spinner
-        {
-            button.isHidden = true
-            spinner.isHidden = false
-            spinner.startAnimation(nil)
-            // Reset the quit initiation time so we don't immediately show the force quit button again
-            appRowData.quitInitiatedTime = Date()
-            appRowDataForPath[appPath] = appRowData
-        }
+        // Show the spinner while we wait for it to close. The new time means that we don't
+        // immediately offer to force quit it again.
+        model?.setState(.quitting(since: Date()), forPath: appPath)
     }
 
     private func cleanup() {
         sheet = nil
-        appRowDataForPath = [:]
+        model = nil
         appsToQuit = []
-        quitAppsButton = nil
         monitorTimer = nil
         appsToCheck = []
-        blockingAppsStackView = nil
         closedApps = []
         manualQuitAppPaths = []
         appQuitScripts = [:]
         appsBeingRemovedPaths = []
         nonBundleExecutablePaths = []
-        reopenCheckbox = nil
         // Note: appsToReopenAfterUpdate is intentionally NOT cleared here
         // so the caller can access it after the sheet is dismissed
     }
@@ -1052,32 +623,9 @@ class MSCBlockingAppsController: NSObject {
 
     // MARK: - Actions
 
-    /// Action when clicking the Update others button;
-    /// closes the sheet and allows update to continue
-    @objc private func updateOthers(_: Any?) {
-        guard let sheetWindow = sheet,
-              let mainWindow = parentWindow
-        else {
-            return
-        }
-        mainWindow.endSheet(sheetWindow, returnCode: .OK)
-    }
-
-    /// Action when clicking Cancel button;
-    /// closes the sheet and does not allow the update to continue
-    @objc private func cancelSheet(_: Any?) {
-        guard let sheetWindow = sheet,
-              let mainWindow = parentWindow
-        else {
-            return
-        }
-        mainWindow.endSheet(sheetWindow, returnCode: .cancel)
-    }
-
-    /// Action when clicking Quit Apps button;
     /// Begins attempts to quit the blocking apps
-    @objc private func quitApps(_: Any?) {
-        quitAppsButton?.isEnabled = false
+    private func quitApps() {
+        model?.hasTriedToQuit = true
 
         for app in appsToQuit {
             guard !app.path.isEmpty else { continue }
@@ -1088,18 +636,9 @@ class MSCBlockingAppsController: NSObject {
                 continue
             }
 
-            // Only show spinner for apps that haven't been closed yet
+            // Only quit apps that haven't been closed yet
             if !closedApps.contains(app.path) {
-                if let spinner = appRowDataForPath[app.path]?.spinner {
-                    spinner.isHidden = false
-                    spinner.startAnimation(nil)
-                }
-
-                // Record quit initiation time for force quit tracking
-                if var appRowData = appRowDataForPath[app.path] {
-                    appRowData.quitInitiatedTime = Date()
-                    appRowDataForPath[app.path] = appRowData
-                }
+                model?.setState(.quitting(since: Date()), forPath: app.path)
 
                 // Check for custom quit script
                 if let quitScript = appQuitScripts[app.path] {

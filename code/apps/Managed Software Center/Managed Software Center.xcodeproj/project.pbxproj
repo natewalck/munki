@@ -86,6 +86,7 @@
 		B8E1A0012F1C000100000501 /* HoursSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E1A0012F1C000100000500 /* HoursSelector.swift */; };
 		B8E1A0012F1C000100000602 /* LogFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E1A0012F1C000100000600 /* LogFileTests.swift */; };
 		B8E1A0012F1C000100000702 /* NotificationHoursTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E1A0012F1C000100000700 /* NotificationHoursTests.swift */; };
+		B8E1A0012F1C000100000801 /* BlockingAppsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E1A0012F1C000100000800 /* BlockingAppsSheet.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -234,6 +235,7 @@
 		B8E1A0012F1C000100000500 /* HoursSelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoursSelector.swift; sourceTree = "<group>"; };
 		B8E1A0012F1C000100000600 /* LogFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogFileTests.swift; sourceTree = "<group>"; };
 		B8E1A0012F1C000100000700 /* NotificationHoursTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationHoursTests.swift; sourceTree = "<group>"; };
+		B8E1A0012F1C000100000800 /* BlockingAppsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockingAppsSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -306,6 +308,7 @@
 				B8E1A0012F1C000100000200 /* LogWindow.swift */,
 				B8E1A0012F1C000100000300 /* NotificationHours.swift */,
 				B8E1A0012F1C000100000400 /* SettingsWindow.swift */,
+				B8E1A0012F1C000100000800 /* BlockingAppsSheet.swift */,
 				B8E1A0012F1C000100000500 /* HoursSelector.swift */,
 				8428C7F12E0DB23200D83D41 /* XIBs */,
 				C0E2599D210AD8CD00C3A3D9 /* Socket.swift */,
@@ -594,6 +597,7 @@
 				B8E1A0012F1C000100000201 /* LogWindow.swift in Sources */,
 				B8E1A0012F1C000100000301 /* NotificationHours.swift in Sources */,
 				B8E1A0012F1C000100000401 /* SettingsWindow.swift in Sources */,
+				B8E1A0012F1C000100000801 /* BlockingAppsSheet.swift in Sources */,
 				B8E1A0012F1C000100000501 /* HoursSelector.swift in Sources */,
 				8428C7EA2E0CB59200D83D41 /* MainWindowController+Toolbar.swift in Sources */,
 				C0FD710A20D485A80018A002 /* HtmlFilter.swift in Sources */,
