@@ -73,8 +73,6 @@ func buildPage(_ filename: String) throws {
         try buildListPage(filter: value)
     case "developer":
         try buildListPage(developer: value)
-    case "myitems":
-        try buildMyItemsPage()
     case "updates":
         try buildUpdatesPage()
     case "updatedetail":
@@ -582,43 +580,6 @@ func buildCategoryItemsHTML() -> String {
         }
     }
     return item_html
-}
-
-func buildMyItemsPage() throws {
-    // Builds "My Items" page, which shows all current optional items the user has chosen
-    let page = GenericItem()
-    page["my_items_header_label"] = MSCLocalizedString(
-        "My Items", comment: "My Items label")
-    page["myitems_rows"] = buildMyItemsRows()
-    
-    let additional_templates = BaseItem(["footer": getRawTemplate("footer_template.html")])
-    try generatePage(named: "myitems.html",
-                     fromTemplate: "myitems_template.html",
-                     usingItem: page,
-                     additionalTemplates: additional_templates)
-}
-
-func buildMyItemsRows() -> String {
-    // Returns HTML for the items on the 'My Items' page
-    var myitems_rows = ""
-    let item_list = getMyItemsList()
-    if !item_list.isEmpty {
-        myitems_rows = buildItemListHTML(item_list,
-                                         template: "myitems_item_template.html")
-    } else {
-        let status_results_template = getTemplate("no_results_template.html")
-        let alert = BaseItem()
-        alert["primary_results_text"] = MSCLocalizedString(
-            "You have no selected software.",
-            comment: "No Installed Software primary text")
-        let select_software_msg = MSCLocalizedString(
-            "Select software to install.",
-            comment: "No Installed Software secondary text")
-        alert["secondary_results_text"] = (
-            "<a href=\"munki://category-all.html\">\(select_software_msg)</a>" )
-        myitems_rows = status_results_template.substitute(alert)
-    }
-    return myitems_rows
 }
 
 func buildUpdatesPage() throws {

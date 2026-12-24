@@ -40,6 +40,12 @@ extension MainWindowController: WKNavigationDelegate {
                 // if this is a MSC page, generate it!
                 if url.deletingLastPathComponent().path == htmlDir {
                     let filename = url.lastPathComponent
+                    if isMyItemsPage(filename) {
+                        // not a web page
+                        decisionHandler(.cancel)
+                        showMyItemsPage()
+                        return
+                    }
                     do {
                         try buildPage(filename)
                     } catch {
@@ -106,8 +112,6 @@ extension MainWindowController: WKNavigationDelegate {
             highlightSidebarItemByPage(MunkiURL.software.rawValue)
         } else if pagename == "categories.html" || pagename.hasPrefix("category-") {
             highlightSidebarItemByPage(MunkiURL.categories.rawValue)
-        } else if pagename == "myitems.html" {
-            highlightSidebarItemByPage(MunkiURL.myItems.rawValue)
         } else if pagename == "updates.html" || pagename.hasPrefix("updatedetail-") {
             highlightSidebarItemByPage(MunkiURL.updates.rawValue)
         } else {
@@ -116,19 +120,15 @@ extension MainWindowController: WKNavigationDelegate {
         }
     }
     
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        webPageDidAppear()
+    }
+    
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // react to end of displaying a new page
         pageLoadProgress?.stopAnimation(self)
         clearCache()
-        let allowNavigateBack = webView.canGoBack
-        let page_url = webView.url
-        let onSidebarPage = page_url != nil ? sidebarHasItemWithURL(page_url!) != -1 : false
-        navigateBackMenuItem.isEnabled = (allowNavigateBack && !onSidebarPage)
-        if !navigateBackMenuItem.isEnabled {
-            hideNavigationToolbarItem()
-        } else {
-            showNavigationToolbarItem()
-        }
+        updateNavigateBackControls()
     }
     
     func webView(_ webView: WKWebView,
@@ -137,6 +137,7 @@ extension MainWindowController: WKNavigationDelegate {
         // Stop progress spinner and log error
         pageLoadProgress?.stopAnimation(self)
         msc_debug_log("Committed load error: \(error)")
+        webPageDidFail(withError: error)
     }
     
     func webView(_ webView: WKWebView,
@@ -145,6 +146,7 @@ extension MainWindowController: WKNavigationDelegate {
         // Stop progress spinner and log
         pageLoadProgress?.stopAnimation(self)
         msc_debug_log("Provisional load error: \(error)")
+        webPageDidFail(withError: error)
         do {
             let files = try FileManager.default.contentsOfDirectory(atPath: htmlDir)
             msc_debug_log("Files in html_dir: \(files)")

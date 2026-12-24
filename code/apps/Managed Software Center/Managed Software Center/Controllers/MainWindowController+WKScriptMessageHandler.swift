@@ -26,11 +26,6 @@ extension MainWindowController: WKScriptMessageHandler {
                 openSoftwareUpdatePrefsPane()
             }
         }
-        if message.name == "myItemsButtonClicked" {
-            if let item_name = message.body as? String {
-                myItemsActionButtonClicked(item_name)
-            }
-        }
         if message.name == "actionButtonClicked" {
             if let item_name = message.body as? String {
                 actionButtonClicked(item_name)
@@ -158,59 +153,6 @@ extension MainWindowController: WKScriptMessageHandler {
         // low-data-deferred update; confirm, then record the override
         msc_debug_log("User clicked Download anyway for \(item_name)")
         alert_controller.confirmDownloadAnyway(item_name)
-    }
-    
-    func myItemsActionButtonClicked(_ item_name: String) {
-        // this method is called from JavaScript when the user clicks
-        // the Install/Remove/Cancel button in the My Items view
-        if let item = optionalItem(forName: item_name) {
-            if (item.status == .installed &&
-                    item["preuninstall_alert"] != nil) {
-                displayPreInstallUninstallAlert(item["preuninstall_alert"] as? PlistDict ?? PlistDict(),
-                                                action: myItemsActionButtonPerformAction,
-                                                item: item_name)
-            } else {
-                myItemsActionButtonPerformAction(item_name)
-            }
-        } else {
-            msc_debug_log("Unexpected error: Can't find item for \(item_name)")
-        }
-    }
-    
-    func myItemsActionButtonPerformAction(_ item_name: String) {
-        // perform action needed when user clicks
-        // the Install/Remove/Cancel button in the My Items view
-        guard let item = optionalItem(forName: item_name) else {
-            msc_debug_log(
-                "User clicked MyItems action button for \(item_name)")
-            msc_debug_log("Could not find item for \(item_name)")
-            return
-        }
-        let prior_status = item.status
-        if !update_status_for_item(item) {
-            // there was a problem, can't continue
-            return
-        }
-        displayUpdateCount()
-        let current_status = item.status
-        if current_status == .notInstalled {
-            // we removed item from list of things to install
-            // now remove from display
-            webView.evaluateJavaScript("removeElementByID('\(item_name)_myitems_table_row')")
-        } else {
-            setInnerHTML(item["myitem_action_text"] as? String ?? "", elementID: "\(item_name)_action_button_text")
-            setInnerHTML(item["myitem_status_text"] as? String ?? "", elementID: "\(item_name)_status_text")
-            webView.evaluateJavaScript("document.getElementById('\(item_name)_status_text')).className = 'status \(item.raw_status)'")
-        }
-        if current_status == .installRequested || current_status == .removalRequested {
-            _alertedUserToOutstandingUpdates = false
-            if !_update_in_progress {
-                updateNow()
-            }
-        } else if prior_status?.isScheduled == true {
-            // cancelled a pending install or removal; should run an updatecheck
-            checkForUpdates(suppress_apple_update_check: true)
-        }
     }
     
     func actionButtonClicked(_ item_name: String) {
