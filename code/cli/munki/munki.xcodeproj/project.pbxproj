@@ -256,6 +256,8 @@
 		C0684DE12DBFDD6C0091E774 /* reports.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07074DE2C33B9A000B86310 /* reports.swift */; };
 		C0684DE22DBFDD930091E774 /* fetch.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792D22C6BC81B008CBC22 /* fetch.swift */; };
 		C0684DE32DBFDD930091E774 /* gurl.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07AED6E2C67DF6B00DE6119 /* gurl.swift */; };
+		C0D0A0022FE1000000000001 /* downloadthrottle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0022FE1000000000002 /* downloadthrottle.swift */; };
+		C0D0A0012FE1000000000001 /* gurlsessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0012FE1000000000002 /* gurlsessions.swift */; };
 		C0684DE42DBFDD930091E774 /* urls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792D82C6EC09C008CBC22 /* urls.swift */; };
 		C0684DE52DBFDD930091E774 /* sslerrors.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07AED712C67F77000DE6119 /* sslerrors.swift */; };
 		C0684DE62DBFDD930091E774 /* clientcerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0EEC9A62DA7335900F92942 /* clientcerts.swift */; };
@@ -332,6 +334,8 @@
 		C0684E872DC7E2470091E774 /* fetch.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792D22C6BC81B008CBC22 /* fetch.swift */; };
 		C0684E882DC7E2470091E774 /* urls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792D82C6EC09C008CBC22 /* urls.swift */; };
 		C0684E892DC7E2470091E774 /* gurl.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07AED6E2C67DF6B00DE6119 /* gurl.swift */; };
+		C0D0A0022FE1000000000003 /* downloadthrottle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0022FE1000000000002 /* downloadthrottle.swift */; };
+		C0D0A0012FE1000000000003 /* gurlsessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0012FE1000000000002 /* gurlsessions.swift */; };
 		C0684E8A2DC7E2470091E774 /* clientcerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0EEC9A62DA7335900F92942 /* clientcerts.swift */; };
 		C0684E8B2DC7E2630091E774 /* xattr.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D9C2992C607D390019A067 /* xattr.swift */; };
 		C0684E8C2DC7E2890091E774 /* LaunchdJob.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D9C2562C5D391C0019A067 /* LaunchdJob.swift */; };
@@ -405,7 +409,11 @@
 		C07AED6B2C66F56C00DE6119 /* manifests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07AED6A2C66F56C00DE6119 /* manifests.swift */; };
 		C07AED6C2C66F56C00DE6119 /* manifests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07AED6A2C66F56C00DE6119 /* manifests.swift */; };
 		C07AED6F2C67DF6B00DE6119 /* gurl.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07AED6E2C67DF6B00DE6119 /* gurl.swift */; };
+		C0D0A0022FE1000000000004 /* downloadthrottle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0022FE1000000000002 /* downloadthrottle.swift */; };
+		C0D0A0012FE1000000000004 /* gurlsessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0012FE1000000000002 /* gurlsessions.swift */; };
 		C07AED702C67DF6B00DE6119 /* gurl.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07AED6E2C67DF6B00DE6119 /* gurl.swift */; };
+		C0D0A0022FE1000000000005 /* downloadthrottle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0022FE1000000000002 /* downloadthrottle.swift */; };
+		C0D0A0012FE1000000000005 /* gurlsessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0012FE1000000000002 /* gurlsessions.swift */; };
 		C07AED722C67F77000DE6119 /* sslerrors.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07AED712C67F77000DE6119 /* sslerrors.swift */; };
 		C07AED732C67F77000DE6119 /* sslerrors.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07AED712C67F77000DE6119 /* sslerrors.swift */; };
 		C0848D1A2C94D1840008B463 /* iconimporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0848D192C94D1840008B463 /* iconimporter.swift */; };
@@ -455,6 +463,8 @@
 		C0AD96332F3E58D80029A293 /* downloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD961C2F3E58D80029A293 /* downloadTests.swift */; };
 		C0AD96342F3E58D80029A293 /* factsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD961D2F3E58D80029A293 /* factsTests.swift */; };
 		C0AD96352F3E58D80029A293 /* fetchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD961E2F3E58D80029A293 /* fetchTests.swift */; };
+		C0D0A0042FE1000000000001 /* gurlTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0042FE1000000000002 /* gurlTests.swift */; };
+		C0D0A0032FE1000000000001 /* downloadthrottleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0032FE1000000000002 /* downloadthrottleTests.swift */; };
 		C0AD96362F3E58D80029A293 /* fileUtilsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD961F2F3E58D80029A293 /* fileUtilsTests.swift */; };
 		C0AD96372F3E58D80029A293 /* installationstateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD96202F3E58D80029A293 /* installationstateTests.swift */; };
 		C0AD96382F3E58D80029A293 /* keychainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD96212F3E58D80029A293 /* keychainTests.swift */; };
@@ -910,6 +920,8 @@
 		C07AED652C66D0A000DE6119 /* facts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = facts.swift; sourceTree = "<group>"; };
 		C07AED6A2C66F56C00DE6119 /* manifests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = manifests.swift; sourceTree = "<group>"; };
 		C07AED6E2C67DF6B00DE6119 /* gurl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = gurl.swift; sourceTree = "<group>"; };
+		C0D0A0022FE1000000000002 /* downloadthrottle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = downloadthrottle.swift; sourceTree = "<group>"; };
+		C0D0A0012FE1000000000002 /* gurlsessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = gurlsessions.swift; sourceTree = "<group>"; };
 		C07AED712C67F77000DE6119 /* sslerrors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = sslerrors.swift; sourceTree = "<group>"; };
 		C0848D172C94D1840008B463 /* iconimporter */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = iconimporter; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0848D192C94D1840008B463 /* iconimporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iconimporter.swift; sourceTree = "<group>"; };
@@ -937,6 +949,8 @@
 		C0AD961C2F3E58D80029A293 /* downloadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = downloadTests.swift; sourceTree = "<group>"; };
 		C0AD961D2F3E58D80029A293 /* factsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = factsTests.swift; sourceTree = "<group>"; };
 		C0AD961E2F3E58D80029A293 /* fetchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fetchTests.swift; sourceTree = "<group>"; };
+		C0D0A0042FE1000000000002 /* gurlTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = gurlTests.swift; sourceTree = "<group>"; };
+		C0D0A0032FE1000000000002 /* downloadthrottleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = downloadthrottleTests.swift; sourceTree = "<group>"; };
 		C0AD961F2F3E58D80029A293 /* fileUtilsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fileUtilsTests.swift; sourceTree = "<group>"; };
 		C0AD96202F3E58D80029A293 /* installationstateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = installationstateTests.swift; sourceTree = "<group>"; };
 		C0AD96212F3E58D80029A293 /* keychainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = keychainTests.swift; sourceTree = "<group>"; };
@@ -1431,6 +1445,8 @@
 				C0EEC9A62DA7335900F92942 /* clientcerts.swift */,
 				C01792D22C6BC81B008CBC22 /* fetch.swift */,
 				C07AED6E2C67DF6B00DE6119 /* gurl.swift */,
+				C0D0A0022FE1000000000002 /* downloadthrottle.swift */,
+				C0D0A0012FE1000000000002 /* gurlsessions.swift */,
 				C058EF7A2DCF9F6E002775E0 /* middleware */,
 				C07AED712C67F77000DE6119 /* sslerrors.swift */,
 				C01792D82C6EC09C008CBC22 /* urls.swift */,
@@ -1516,6 +1532,8 @@
 				C0AD961C2F3E58D80029A293 /* downloadTests.swift */,
 				C0AD961D2F3E58D80029A293 /* factsTests.swift */,
 				C0AD961E2F3E58D80029A293 /* fetchTests.swift */,
+				C0D0A0042FE1000000000002 /* gurlTests.swift */,
+				C0D0A0032FE1000000000002 /* downloadthrottleTests.swift */,
 				C0AD961F2F3E58D80029A293 /* fileUtilsTests.swift */,
 				C0AD96202F3E58D80029A293 /* installationstateTests.swift */,
 				C0AD96212F3E58D80029A293 /* keychainTests.swift */,
@@ -2302,6 +2320,8 @@
 				C0684DE22DBFDD930091E774 /* fetch.swift in Sources */,
 				C0684DEA2DBFDF0D0091E774 /* munkihash.swift in Sources */,
 				C0684DE32DBFDD930091E774 /* gurl.swift in Sources */,
+				C0D0A0022FE1000000000001 /* downloadthrottle.swift in Sources */,
+				C0D0A0012FE1000000000001 /* gurlsessions.swift in Sources */,
 				C0EC07502EF4AFB40051894F /* stringutils.swift in Sources */,
 				C0684DE92DBFDEFF0091E774 /* xattr.swift in Sources */,
 				C0684DE42DBFDD930091E774 /* urls.swift in Sources */,
@@ -2378,6 +2398,8 @@
 				C0AD96332F3E58D80029A293 /* downloadTests.swift in Sources */,
 				C0AD96342F3E58D80029A293 /* factsTests.swift in Sources */,
 				C0AD96352F3E58D80029A293 /* fetchTests.swift in Sources */,
+				C0D0A0042FE1000000000001 /* gurlTests.swift in Sources */,
+				C0D0A0032FE1000000000001 /* downloadthrottleTests.swift in Sources */,
 				C0AD96362F3E58D80029A293 /* fileUtilsTests.swift in Sources */,
 				C0AD96372F3E58D80029A293 /* installationstateTests.swift in Sources */,
 				C0AD96382F3E58D80029A293 /* keychainTests.swift in Sources */,
@@ -2402,6 +2424,8 @@
 				C058EF702DCE9B67002775E0 /* pkginfolib.swift in Sources */,
 				C0684E9E2DC7E59B0091E774 /* stoprequested.swift in Sources */,
 				C0684E892DC7E2470091E774 /* gurl.swift in Sources */,
+				C0D0A0022FE1000000000003 /* downloadthrottle.swift in Sources */,
+				C0D0A0012FE1000000000003 /* gurlsessions.swift in Sources */,
 				C0684E8A2DC7E2470091E774 /* clientcerts.swift in Sources */,
 				C058EF9D2DCFA4B2002775E0 /* MiddlewareFactory.swift in Sources */,
 				C0684EA92DC83B9A0091E774 /* appleupdates.swift in Sources */,
@@ -2520,6 +2544,8 @@
 				C06C21342C8793720023E9D9 /* bootstrapping.swift in Sources */,
 				C030A9BF2C409738007F0B34 /* iconutils.swift in Sources */,
 				C07AED6F2C67DF6B00DE6119 /* gurl.swift in Sources */,
+				C0D0A0022FE1000000000004 /* downloadthrottle.swift in Sources */,
+				C0D0A0012FE1000000000004 /* gurlsessions.swift in Sources */,
 				C07AED632C66CFBD00DE6119 /* appinventory.swift in Sources */,
 				C01792DF2C73B1D3008CBC22 /* analyze.swift in Sources */,
 				C043ED232C483EEE0047C025 /* rmpkgs.swift in Sources */,
@@ -2548,6 +2574,8 @@
 				C030A9C02C409738007F0B34 /* iconutils.swift in Sources */,
 				C06C213B2C88CA1F0023E9D9 /* UNIXProcessInfo.swift in Sources */,
 				C07AED702C67DF6B00DE6119 /* gurl.swift in Sources */,
+				C0D0A0022FE1000000000005 /* downloadthrottle.swift in Sources */,
+				C0D0A0012FE1000000000005 /* gurlsessions.swift in Sources */,
 				C0011CAD2C7A64F30004ED70 /* Predicates.m in Sources */,
 				C01792DD2C6FFAC6008CBC22 /* catalogs.swift in Sources */,
 				D3E1A0062F90000000DE0001 /* deployment.swift in Sources */,

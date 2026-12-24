@@ -1,0 +1,312 @@
+//
+//  gurlTests.swift
+//  munkiCLItesting
+//
+
+import Foundation
+import Testing
+
+/// A minimal HTTP server that serves the same content for every path.
+/// Supports open-ended Range requests and persistent connections.
+private final class TestHTTPServer {
+    private let content: Data
+    private let etag: String
+    private let listener: Int32
+    private let lock = NSLock()
+    private var connections = [Int32]()
+    private var requests = [String]()
+    let port: UInt16
+
+    var connectionCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return connections.count
+    }
+
+    var receivedRequests: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return requests
+    }
+
+    init(content: Data, etag: String = "\"1\"") throws {
+        self.content = content
+        self.etag = etag
+        #if canImport(Darwin)
+            listener = socket(AF_INET, SOCK_STREAM, 0)
+        #else
+            listener = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        #endif
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let listener = listener
+        let result = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(listener, $0, length) == 0 && listen(listener, 16) == 0
+                    && getsockname(listener, $0, &length) == 0
+            }
+        }
+        try #require(result)
+        port = UInt16(bigEndian: address.sin_port)
+        Thread.detachNewThread { [self] in
+            while true {
+                let connection = accept(listener, nil, nil)
+                if connection < 0 { return }
+                #if canImport(Darwin)
+                    var on: Int32 = 1
+                    setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+                #endif
+                lock.lock()
+                connections.append(connection)
+                lock.unlock()
+                Thread.detachNewThread { [self] in serve(connection) }
+            }
+        }
+    }
+
+    func stop() {
+        shutdown(listener, Int32(SHUT_RDWR))
+        close(listener)
+        lock.lock()
+        defer { lock.unlock() }
+        for connection in connections {
+            shutdown(connection, Int32(SHUT_RDWR))
+        }
+    }
+
+    private func serve(_ connection: Int32) {
+        defer { close(connection) }
+        var received = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while true {
+            while let end = received.range(of: Data("\r\n\r\n".utf8)) {
+                let request = String(decoding: received[..<end.lowerBound], as: UTF8.self)
+                received = Data(received[end.upperBound...])
+                lock.lock()
+                requests.append(request)
+                lock.unlock()
+                if !send(responseTo(request), to: connection) { return }
+            }
+            let count = recv(connection, &buffer, buffer.count, 0)
+            if count <= 0 { return }
+            received.append(contentsOf: buffer[0 ..< count])
+        }
+    }
+
+    private func responseTo(_ request: String) -> Data {
+        var status = "200 OK"
+        var body = content
+        for line in request.lowercased().components(separatedBy: "\r\n") where line.hasPrefix("range: bytes=") {
+            let start = Int(line.dropFirst("range: bytes=".count).dropLast()) ?? 0
+            status = "206 Partial Content"
+            body = content.subdata(in: start ..< content.count)
+        }
+        return Data("HTTP/1.1 \(status)\r\nContent-Length: \(body.count)\r\nETag: \(etag)\r\n\r\n".utf8) + body
+    }
+
+    private func send(_ data: Data, to connection: Int32) -> Bool {
+        return data.withUnsafeBytes { bytes in
+            var offset = 0
+            while offset < bytes.count {
+                #if canImport(Darwin)
+                    let flags: Int32 = 0
+                #else
+                    let flags = Int32(MSG_NOSIGNAL)
+                #endif
+                #if canImport(Darwin)
+                    let sent = Darwin.send(connection, bytes.baseAddress! + offset, bytes.count - offset, flags)
+                #else
+                    let sent = Glibc.send(connection, bytes.baseAddress! + offset, bytes.count - offset, flags)
+                #endif
+                if sent <= 0 { return false }
+                offset += sent
+            }
+            return true
+        }
+    }
+}
+
+@Suite(.serialized)
+final class gurlTests {
+    private let directory: String
+
+    init() throws {
+        directory = NSTemporaryDirectory() + "gurlTests-" + UUID().uuidString
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(atPath: directory)
+    }
+
+    private func path(_ name: String) -> String {
+        return (directory as NSString).appendingPathComponent(name)
+    }
+
+    private func randomData(_ count: Int) -> Data {
+        var generator = SystemRandomNumberGenerator()
+        return Data((0 ..< count).map { _ in UInt8.random(in: 0 ... 255, using: &generator) })
+    }
+
+    private func options(_ server: TestHTTPServer, _ name: String) -> GurlOptions {
+        return GurlOptions(
+            url: "http://127.0.0.1:\(server.port)/\(name)",
+            destinationPath: path(name),
+            ignoreSystemProxy: true,
+            log: { _ in }
+        )
+    }
+
+    @discardableResult
+    private func finish(_ gurl: Gurl) -> GurlProgress {
+        var progress = GurlProgress()
+        while !progress.done {
+            progress = gurl.waitForProgress(after: progress)
+        }
+        return progress
+    }
+
+    /// The hash calculated while downloading matches the file
+    @Test func hashesWhileDownloading() throws {
+        let content = randomData(3_000_000)
+        let server = try TestHTTPServer(content: content)
+        defer { server.stop() }
+        var options = options(server, "a.pkg")
+        options.calculateHash = true
+        let gurl = Gurl(options: options)
+        gurl.start()
+        let progress = finish(gurl)
+        #expect(gurl.error == nil)
+        #expect(progress.status == 200)
+        #expect(progress.percentComplete == 100)
+        #expect(FileManager.default.contents(atPath: path("a.pkg")) == content)
+        #expect(gurl.sha256 == sha256hash(data: content))
+    }
+
+    /// No hash unless asked for
+    @Test func doesNotHashByDefault() throws {
+        let server = try TestHTTPServer(content: Data("hello".utf8))
+        defer { server.stop() }
+        let gurl = Gurl(options: options(server, "a.pkg"))
+        gurl.start()
+        finish(gurl)
+        #expect(gurl.error == nil)
+        #expect(gurl.sha256 == nil)
+    }
+
+    /// Prepares a partial download, as an interrupted earlier run leaves it
+    private func writePartial(_ content: Data, count: Int, etag: String, gurl: Gurl) throws {
+        try content.prefix(count).write(to: URL(fileURLWithPath: gurl.options.destinationPath))
+        gurl.storeHeaders(["etag": etag, "expected-length": String(content.count)])
+    }
+
+    /// The hash of a resumed download covers the part we already had
+    @Test func hashesResumedDownload() throws {
+        let content = randomData(500_000)
+        let server = try TestHTTPServer(content: content)
+        defer { server.stop() }
+        var options = options(server, "a.pkg")
+        options.calculateHash = true
+        options.canResume = true
+        let gurl = Gurl(options: options)
+        try writePartial(content, count: 200_000, etag: "\"1\"", gurl: gurl)
+        gurl.start()
+        let progress = finish(gurl)
+        #expect(progress.status == 206)
+        #expect(FileManager.default.contents(atPath: path("a.pkg")) == content)
+        #expect(gurl.sha256 == sha256hash(data: content))
+    }
+
+    /// If the file on the server has changed we start over, and the hash must
+    /// not include the old partial file
+    @Test func restartsWhenServerFileChanged() throws {
+        let content = randomData(500_000)
+        let server = try TestHTTPServer(content: content, etag: "\"2\"")
+        defer { server.stop() }
+        var options = options(server, "a.pkg")
+        options.calculateHash = true
+        options.canResume = true
+        let gurl = Gurl(options: options)
+        try writePartial(randomData(500_000), count: 200_000, etag: "\"1\"", gurl: gurl)
+        gurl.start()
+        let progress = finish(gurl)
+        #expect(gurl.error == nil)
+        #expect(progress.status == 200)
+        #expect(FileManager.default.contents(atPath: path("a.pkg")) == content)
+        #expect(gurl.sha256 == sha256hash(data: content))
+    }
+
+    /// Requests made one after the other share a connection
+    @Test func reusesConnections() throws {
+        let server = try TestHTTPServer(content: Data("hello".utf8))
+        defer { server.stop() }
+        for name in ["a", "b", "c"] {
+            let gurl = Gurl(options: options(server, name))
+            gurl.start()
+            finish(gurl)
+            #expect(gurl.error == nil)
+        }
+        #expect(server.receivedRequests.count == 3)
+        #expect(server.connectionCount == 1)
+    }
+
+    /// After a reset, for example because the client certificate has become
+    /// available, we don't use the old connection
+    @Test func resetOpensNewConnection() throws {
+        let server = try TestHTTPServer(content: Data("hello".utf8))
+        defer { server.stop() }
+        for name in ["a", "b"] {
+            let gurl = Gurl(options: options(server, name))
+            gurl.start()
+            finish(gurl)
+            #expect(gurl.error == nil)
+            GurlSessions.shared.reset()
+        }
+        #expect(server.connectionCount == 2)
+    }
+
+    /// Simultaneous downloads together stay at or below the limit
+    @Test func throttleLimitsTotalOfAllDownloads() throws {
+        let content = randomData(400 * 1024)
+        let server = try TestHTTPServer(content: content)
+        defer { server.stop() }
+        let throttle = try #require(DownloadThrottle(kBytesPerSecond: 400))
+        let started = Date()
+        let gurls = ["a", "b"].map { name in
+            var options = options(server, name)
+            options.throttle = throttle
+            options.calculateHash = true
+            return Gurl(options: options)
+        }
+        gurls.forEach { $0.start() }
+        gurls.forEach { finish($0) }
+        let elapsed = Date().timeIntervalSince(started)
+        // 800 KB at 400 KB/sec, less 0.25 seconds of credit
+        #expect(elapsed > 1.7)
+        #expect(elapsed < 4)
+        for gurl in gurls {
+            #expect(gurl.error == nil)
+            #expect(gurl.sha256 == sha256hash(data: content))
+        }
+    }
+
+    /// The limit must slow down what the server sends, and not only what we
+    /// write to disk
+    @Test func throttleSlowsDownServer() throws {
+        let content = randomData(1024 * 1024) + Data(count: 63 * 1024 * 1024)
+        let server = try TestHTTPServer(content: content)
+        defer { server.stop() }
+        var options = options(server, "a.pkg")
+        options.throttle = DownloadThrottle(kBytesPerSecond: 512)
+        let gurl = Gurl(options: options)
+        gurl.start()
+        Thread.sleep(forTimeInterval: 3)
+        let received = gurl.waitForProgress(after: GurlProgress()).percentComplete
+        gurl.cancel()
+        finish(gurl)
+        // 1.5 MB is allowed by now. The rest is what may be in flight when we pause.
+        #expect(received < 25)
+    }
+}
