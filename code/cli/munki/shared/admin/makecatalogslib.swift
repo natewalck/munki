@@ -24,7 +24,7 @@ enum MakeCatalogsError: Error {
     case CatalogWriteError(description: String)
 }
 
-struct MakeCatalogOptions {
+struct MakeCatalogOptions: Sendable {
     var skipPkgCheck: Bool = false
     var force: Bool = false
     var verbose: Bool = false
@@ -33,289 +33,103 @@ struct MakeCatalogOptions {
 
 /// Struct that handles building catalogs
 struct CatalogsMaker {
-    var repo: Repo
-    var options: MakeCatalogOptions
-    var pkgsinfoList: [String]
-    var pkgsList: [String]
-    var catalogs: [String: [PlistDict]]
-    var errors: [String]
-    var warnings: [String]
+    let repo: Repo
+    let options: MakeCatalogOptions
+    let pkgsinfoList: [String]
+    let pkgsList: [String]
+    private(set) var errors = [String]()
+    private(set) var warnings = [String]()
+    /// The encoded items in each catalog, by catalog name
+    private var catalogs = [String: [Result<Data, PlistError>]]()
 
     init(repo: Repo,
          options: MakeCatalogOptions = MakeCatalogOptions()) async throws
     {
         self.repo = repo
         self.options = options
-        catalogs = [String: [PlistDict]]()
-        errors = [String]()
-        warnings = [String]()
-        pkgsinfoList = [String]()
-        pkgsList = [String]()
-        try await getPkgsinfoList()
-        try await getPkgsList()
+        pkgsinfoList = try await Self.list("pkgsinfo", in: repo)
+        pkgsList = try await Self.list("pkgs", in: repo)
     }
 
-    /// Returns a list of pkginfo identifiers
-    mutating func getPkgsinfoList() async throws {
+    /// Returns a list of identifiers for the items of this kind
+    private static func list(_ kind: String, in repo: Repo) async throws -> [String] {
         do {
-            pkgsinfoList = try await repo.list("pkgsinfo")
+            return try await repo.list(kind)
         } catch is MunkiError {
             throw MakeCatalogsError.PkginfoAccessError(
-                description: "Error getting list of pkgsinfo items"
+                description: "Error getting list of \(kind) items"
             )
         }
     }
 
-    /// Returns a list of pkg identifiers
-    mutating func getPkgsList() async throws {
+    /// Assembles all pkginfo files into catalogs.
+    /// User calling this needs to be able to write to the repo/catalogs directory.
+    /// Anything that went wrong is in `errors` and `warnings` afterwards.
+    mutating func makecatalogs() async {
         do {
-            pkgsList = try await repo.list("pkgs")
-        } catch is MunkiError {
-            throw MakeCatalogsError.PkginfoAccessError(
-                description: "Error getting list of pkgs items"
-            )
+            let encoder = try CatalogEncoder()
+            await processPkgsinfo(encoder: encoder)
+            // clean up old catalogs no longer needed
+            await cleanupCatalogs()
+            await writeCatalogs(encoder: encoder)
+        } catch {
+            errors.append("Could not serialize catalogs: \(error.localizedDescription)")
+        }
+        await writeIconHashes()
+    }
+
+    /// Processes pkginfo files and updates catalogs, errors and warnings
+    private mutating func processPkgsinfo(encoder: CatalogEncoder) async {
+        catalogs["all"] = []
+        let builder = CatalogEntryBuilder(
+            repo: repo,
+            options: options,
+            pkgs: RepoPkgsIndex(pkgsList),
+            encoder: encoder
+        )
+        let names = pkgsinfoList
+        await forEachInOrder(count: names.count, width: maxConcurrentReads(repo)) { index in
+            await builder.entry(forPkginfoNamed: names[index])
+        } consume: { entry in
+            add(entry)
+        }
+        warnAboutSimilarCatalogNames()
+    }
+
+    /// Adds an entry to the relevant catalogs
+    private mutating func add(_ entry: CatalogEntry) {
+        for message in entry.messages {
+            print(message)
+        }
+        warnings += entry.warnings
+        errors += entry.errors
+        guard let encodedItem = entry.encodedItem else { return }
+        for catalog in ["all"] + entry.catalogs {
+            catalogs[catalog, default: []].append(encodedItem)
         }
     }
 
-    /// Builds a dictionary containing hashes for all our repo icons
-    mutating func hashIcons() async -> [String: String] {
-        if options.verbose {
-            print("Getting list of icons...")
-        }
-        var iconHashes = [String: String]()
-        if var iconList = try? await repo.list("icons") {
-            // remove plist of hashes from the list
-            if let index = iconList.firstIndex(of: "_icon_hashes.plist") {
-                iconList.remove(at: index)
-            }
-            for icon in iconList {
-                if options.verbose {
-                    print("Hashing \(icon)...")
-                }
-                do {
-                    // try to use sha256hash(file:) first as it's more
-                    // memory efficient
-                    if let filepath = repo.pathFor("icons/" + icon) {
-                        iconHashes[icon] = sha256hash(file: filepath)
-                    } else {
-                        let icondata = try await repo.get("icons/" + icon)
-                        iconHashes[icon] = sha256hash(data: icondata)
-                    }
-                } catch let error as MunkiError {
-                    errors.append("Error reading icons/\(icon): \(error.description)")
-                } catch {
-                    errors.append("Unexpected error reading icons/\(icon): \(error)")
-                }
-            }
-        }
-        return iconHashes
-    }
-
-    /// Returns a case-insensitive match for installer_item from pkgsList, if any
-    func caseInsensitivePkgsListContains(_ installer_item: String) -> String? {
-        for repo_pkg in pkgsList {
-            if installer_item.lowercased() == repo_pkg.lowercased() {
-                return repo_pkg
-            }
-        }
-        return nil
-    }
-
-    /// Returns true if referenced installer items are present, false otherwise. Updates list of errors.
-    mutating func verify(_ identifier: String, _ pkginfo: PlistDict) async -> Bool {
-        if let downloadOnLowData = pkginfo["download_on_low_data"] as? String,
-           !["auto", "always", "never"].contains(downloadOnLowData)
-        {
-            warnings.append(
-                "WARNING: \(identifier) has an invalid download_on_low_data value: \(downloadOnLowData). Valid values are auto, always, never."
-            )
-        }
-        if let installer_type = pkginfo["installer_type"] as? String {
-            if ["nopkg", "apple_update_metadata"].contains(installer_type) {
-                // no associated installer item (pkg) for these types
-                return true
-            }
-        }
-        if !((pkginfo["PackageCompleteURL"] as? String ?? "").isEmpty) {
-            // installer item may be on a different server
-            return true
-        }
-        if !((pkginfo["PackageURL"] as? String ?? "").isEmpty) {
-            // installer item may be on a different server
-            return true
-        }
-
-        // Build path to installer item
-        let installeritemlocation = pkginfo["installer_item_location"] as? String ?? ""
-        if installeritemlocation.isEmpty {
-            warnings.append(
-                "WARNING: empty or invalid installer_item_location in \(identifier)"
-            )
-            return false
-        }
-
-        // Check if the installer item actually exists
-        if !(pkgsList.contains(installeritemlocation)) {
-            // didn't find it in the pkgsList; let's look case-insensitive
-            if let match = caseInsensitivePkgsListContains(installeritemlocation) {
-                warnings.append(
-                    "WARNING: \(identifier) refers to installer item: \(installeritemlocation). The pathname of the item in the repo has different case: \(match). This may cause issues depending on the case-sensitivity of the underlying filesystem."
-                )
-            } else {
-                warnings.append(
-                    "WARNING: \(identifier) refers to missing installer item: \(installeritemlocation)"
-                )
-                return false
-            }
-        } else {
-            // If the --check-hashes argument is present, double-check the hashes match
-            if options.checkHashes {
-                if let expectedHash = pkginfo["installer_item_hash"] as? String {
-                    if options.verbose {
-                        print("Verifying hash match for \(installeritemlocation)...")
-                    }
-                    do {
-                        // Get the actual installer hash
-                        let actualHash: String
-                        if let filepath = repo.pathFor("pkgs/" + installeritemlocation) {
-                            actualHash = sha256hash(file: filepath)
-                        } else {
-                            let pkgData = try await repo.get("pkgs/" + installeritemlocation)
-                            actualHash = sha256hash(data: pkgData)
-                        }
-
-                        if actualHash != expectedHash {
-                            warnings.append("WARNING: \(identifier) installer_item_hash (\(expectedHash)) does not match actual file hash (\(actualHash))")
-                            return false
-                        }
-                    } catch let error as MunkiError {
-                        warnings.append("WARNING: error reading \(installeritemlocation) to verify hash for \(identifier): \(error.description)")
-                        return false
-                    } catch {
-                        warnings.append("WARNING: Unexpected error reading \(installeritemlocation) to verify hash for \(identifier): \(error)")
-                        return false
-                    }
-                }
-            }
-        }
-
-        // uninstaller checking
-        if let uninstalleritemlocation = pkginfo["uninstaller_item_location"] as? String {
-            if uninstalleritemlocation.isEmpty {
-                warnings.append(
-                    "WARNING: empty or invalid uninstaller_item_location in \(identifier)"
-                )
-                return false
-            }
-            // Check if the uninstaller item actually exists
-            if !(pkgsList.contains(uninstalleritemlocation)) {
-                // didn't find it in the pkgsList; let's look case-insensitive
-                if let match = caseInsensitivePkgsListContains(uninstalleritemlocation) {
-                    warnings.append(
-                        "WARNING: \(identifier) refers to uninstaller item: \(uninstalleritemlocation). The pathname of the item in the repo has different case: \(match). This may cause issues depending on the case-sensitivity of the underlying filesystem."
-                    )
-                } else {
-                    warnings.append(
-                        "WARNING: \(identifier) refers to missing uninstaller item: \(uninstalleritemlocation)"
-                    )
-                    return false
-                }
-            }
-        }
-        // if we get here we passed all the checks
-        return true
-    }
-
-    /// Processes pkginfo files and updates catalogs and errors instance variables
-    mutating func processPkgsinfo() async {
-        catalogs["all"] = [PlistDict]()
-        // Walk through the pkginfo files
-        for pkginfoName in pkgsinfoList {
-            // Try to read the pkginfo file
-            var pkginfo = PlistDict()
-            let pkginfoIdentifier = "pkgsinfo/" + pkginfoName
-            do {
-                let data = try await repo.get(pkginfoIdentifier)
-                pkginfo = try readPlist(fromData: data) as? PlistDict ?? PlistDict()
-            } catch {
-                errors.append("Unexpected error reading \(pkginfoIdentifier): \(error)")
-                continue
-            }
-            if !(pkginfo.keys.contains("name")) {
-                warnings.append("WARNING: \(pkginfoIdentifier) is missing name key")
-                continue
-            }
-            // don't copy admin notes to catalogs
-            if pkginfo.keys.contains("notes") {
-                pkginfo["notes"] = nil
-            }
-            // strip out any keys that start with "_"
-            for key in pkginfo.keys {
-                if key.hasPrefix("_") {
-                    pkginfo[key] = nil
-                }
-            }
-            // checked even with --skip-pkg-check, which is about installer items
-            for warning in deploymentWarnings(pkginfo["deployment"]) {
-                warnings.append("WARNING: \(pkginfoIdentifier) \(warning)")
-            }
-            // sanity checking
-            if !options.skipPkgCheck {
-                let verified = await verify(pkginfoIdentifier, pkginfo)
-                if !verified, !options.force {
-                    // Skip this pkginfo unless we're running with force flag
-                    continue
-                }
-            }
-            // append the pkginfo to the relevant catalogs
-            catalogs["all"]?.append(pkginfo)
-            if let catalog_list = pkginfo["catalogs"] as? [String] {
-                if catalog_list.isEmpty {
-                    warnings.append("WARNING: \(pkginfoIdentifier) has an empty catalogs array!")
-                } else {
-                    for catalog in catalog_list {
-                        if !catalogs.keys.contains(catalog) {
-                            catalogs[catalog] = [PlistDict]()
-                        }
-                        catalogs[catalog]?.append(pkginfo)
-                        if options.verbose {
-                            print("Adding \(pkginfoIdentifier) to \(catalog)...")
-                        }
-                    }
-                }
-            } else {
-                warnings.append("WARNING: \(pkginfoIdentifier) has no catalogs array!")
-            }
-        }
-        // look for catalog names that differ only in case
-        var duplicateCatalogs = [String]()
-        for name in catalogs.keys {
-            let filtered_lowercase_names = catalogs.keys.filter { $0 != name }.map { $0.lowercased() }
-            if filtered_lowercase_names.contains(name.lowercased()) {
-                duplicateCatalogs.append(name)
-            }
-        }
-        if !duplicateCatalogs.isEmpty {
+    /// Looks for catalog names that differ only in case
+    private mutating func warnAboutSimilarCatalogNames() {
+        let namesByLowercasedName = Dictionary(grouping: catalogs.keys) { $0.lowercased() }
+        let similarNames = namesByLowercasedName.values.filter { $0.count > 1 }.flatMap { $0 }.sorted()
+        if !similarNames.isEmpty {
             warnings.append(
                 "WARNING: There are catalogs with names that differ only by case. " +
                     "This may cause issues depending on the case-sensitivity of the " +
-                    "underlying filesystem: \(duplicateCatalogs)"
+                    "underlying filesystem: \(similarNames)"
             )
         }
     }
 
     /// Clear out old catalogs
-    mutating func cleanupCatalogs() async {
+    private mutating func cleanupCatalogs() async {
         do {
-            let catalogList = try await repo.list("catalogs")
-            for catalogName in catalogList {
-                if !(catalogs.keys.contains(catalogName)) {
-                    let catalogIdentifier = "catalogs/" + catalogName
-                    do {
-                        try await repo.delete(catalogIdentifier)
-                    } catch {
-                        errors.append("Could not delete catalog \(catalogName): \(error)")
-                    }
+            for catalogName in try await repo.list("catalogs") where catalogs[catalogName] == nil {
+                do {
+                    try await repo.delete("catalogs/" + catalogName)
+                } catch {
+                    errors.append("Could not delete catalog \(catalogName): \(error)")
                 }
             }
         } catch {
@@ -323,58 +137,91 @@ struct CatalogsMaker {
         }
     }
 
-    /// Assembles all pkginfo files into catalogs.
-    /// User calling this needs to be able to write to the repo/catalogs directory.
-    /// Returns a list of any errors it encountered
-    mutating func makecatalogs() async {
-        // process pkgsinfo items
-        await processPkgsinfo()
-
-        // clean up old catalogs no longer needed
-        await cleanupCatalogs()
-
-        // write the new catalogs
-        for key in catalogs.keys {
-            // always write the "all" catalog; all others only if they are not empty
-            if !(catalogs[key]?.isEmpty ?? true) || key == "all" {
-                let catalogIdentifier = "catalogs/" + key
-                do {
-                    if let value = catalogs[key] {
-                        let data = try plistToData(value)
-                        try await repo.put(catalogIdentifier, content: data)
-                        if options.verbose {
-                            print("Created \(catalogIdentifier)...")
-                        }
-                    }
-                } catch let PlistError.writeError(description) {
-                    errors.append("Could not serialize catalog \(key): \(description)")
-                } catch let error as MunkiError {
-                    errors.append("Failed to create catalog \(key): \(error.description)")
-                } catch {
-                    errors.append("Unexpected error creating catalog \(key): \(error)")
-                }
-            }
-        }
-
-        // make icon hashes
-        let iconHashes = await hashIcons()
-        // create icon_hashes resource
-        if !iconHashes.isEmpty {
-            let iconHashesIdentifier = "icons/_icon_hashes.plist"
+    /// Writes the new catalogs to the repo
+    private mutating func writeCatalogs(encoder: CatalogEncoder) async {
+        for (name, encodedItems) in catalogs.sorted(by: { $0.key < $1.key }) {
+            let catalogIdentifier = "catalogs/" + name
             do {
-                let iconHashesData = try plistToData(iconHashes)
-                try await repo.put(iconHashesIdentifier, content: iconHashesData)
+                let items = try encodedItems.map { try $0.get() }
+                try await repo.put(catalogIdentifier, content: encoder.catalog(fromEncodedItems: items))
                 if options.verbose {
-                    print("Created \(iconHashesIdentifier)...")
+                    print("Created \(catalogIdentifier)...")
                 }
             } catch let PlistError.writeError(description) {
-                errors.append("Could not serialize icon hashes: \(description)")
+                errors.append("Could not serialize catalog \(name): \(description)")
             } catch let error as MunkiError {
-                errors.append("Failed to create \(iconHashesIdentifier): \(error.description)")
+                errors.append("Failed to create catalog \(name): \(error.description)")
             } catch {
-                errors.append("Unexpected error creating \(iconHashesIdentifier): \(error)")
+                errors.append("Unexpected error creating catalog \(name): \(error)")
             }
         }
-        return
+    }
+
+    /// Writes the hashes of our repo icons to the repo
+    private mutating func writeIconHashes() async {
+        let iconHashes = await hashIcons()
+        if iconHashes.isEmpty {
+            return
+        }
+        let iconHashesIdentifier = "icons/_icon_hashes.plist"
+        do {
+            try await repo.put(iconHashesIdentifier, content: plistToData(iconHashes))
+            if options.verbose {
+                print("Created \(iconHashesIdentifier)...")
+            }
+        } catch let PlistError.writeError(description) {
+            errors.append("Could not serialize icon hashes: \(description)")
+        } catch let error as MunkiError {
+            errors.append("Failed to create \(iconHashesIdentifier): \(error.description)")
+        } catch {
+            errors.append("Unexpected error creating \(iconHashesIdentifier): \(error)")
+        }
+    }
+
+    /// Builds a dictionary containing hashes for all our repo icons
+    private mutating func hashIcons() async -> [String: String] {
+        if options.verbose {
+            print("Getting list of icons...")
+        }
+        guard var iconList = try? await repo.list("icons") else {
+            return [:]
+        }
+        // remove plist of hashes from the list
+        if let index = iconList.firstIndex(of: "_icon_hashes.plist") {
+            iconList.remove(at: index)
+        }
+
+        let icons = iconList
+        let hasher = IconHasher(repo: repo)
+        var iconHashes = [String: String]()
+        await forEachInOrder(count: icons.count, width: maxConcurrentReads(repo)) { index in
+            await (icon: icons[index], result: hasher.hash(icon: icons[index]))
+        } consume: { icon, result in
+            if options.verbose {
+                print("Hashing \(icon)...")
+            }
+            switch result {
+            case let .success(hash):
+                iconHashes[icon] = hash
+            case let .failure(error as MunkiError):
+                errors.append("Error reading icons/\(icon): \(error.description)")
+            case let .failure(error):
+                errors.append("Unexpected error reading icons/\(icon): \(error)")
+            }
+        }
+        return iconHashes
+    }
+}
+
+/// `@unchecked Sendable` for the same reason as CatalogEntryBuilder
+private struct IconHasher: @unchecked Sendable {
+    let repo: Repo
+
+    func hash(icon: String) async -> Result<String, Error> {
+        do {
+            return try await .success(repoItemHash(repo, "icons/" + icon))
+        } catch {
+            return .failure(error)
+        }
     }
 }
