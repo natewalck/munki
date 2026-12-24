@@ -59,9 +59,69 @@ struct NativePageState {
 }
 
 /// Takes keyboard focus like the web view does. Otherwise the search field would get it
-/// when a page appears.
+/// when a page appears. SwiftUI doesn't scroll with the keyboard, so this does.
 private final class NativePageHostingView: NSHostingView<NativePageView> {
+    /// Has the same place in the window's Tab order as the page
+    weak var webView: NSView?
+
     override var acceptsFirstResponder: Bool { return true }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        super.mouseDown(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if !moveFocus(with: event), !scroll(with: event) {
+            super.keyDown(with: event)
+        }
+    }
+
+    /// Tab leaves the page, unless it goes through the page's buttons.
+    private func moveFocus(with event: NSEvent) -> Bool {
+        guard let webView, !NSApp.isFullKeyboardAccessEnabled else { return false }
+        switch event.specialKey {
+        case .tab?: window?.selectKeyView(following: webView)
+        case .backTab?: window?.selectKeyView(preceding: webView)
+        default: return false
+        }
+        return true
+    }
+
+    /// The same keys and distances as in a web page
+    private func scroll(with event: NSEvent) -> Bool {
+        guard let scrollView = firstScrollView(in: self),
+              let documentHeight = scrollView.documentView?.frame.height
+        else { return false }
+        let visibleHeight = scrollView.contentView.bounds.height
+        let page = max(visibleHeight * 0.8, visibleHeight - 40)
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let distance: CGFloat
+        switch (event.specialKey, modifiers) {
+        case (.upArrow?, []): distance = -40
+        case (.downArrow?, []): distance = 40
+        case (.pageUp?, []), (.upArrow?, .option): distance = -page
+        case (.pageDown?, []), (.downArrow?, .option): distance = page
+        case (.home?, []), (.upArrow?, .command): distance = -documentHeight
+        case (.end?, []), (.downArrow?, .command): distance = documentHeight
+        default:
+            // Space presses the button that has focus, if buttons can have it
+            guard event.charactersIgnoringModifiers == " ", modifiers.isSubset(of: .shift),
+                  !NSApp.isFullKeyboardAccessEnabled
+            else { return false }
+            distance = modifiers == .shift ? -page : page
+        }
+        var bounds = scrollView.contentView.bounds
+        bounds.origin.y += distance
+        scrollView.contentView.scroll(to: scrollView.contentView.constrainBoundsRect(bounds).origin)
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        return true
+    }
+
+    private func firstScrollView(in view: NSView) -> NSScrollView? {
+        if let scrollView = view as? NSScrollView { return scrollView }
+        return view.subviews.lazy.compactMap { self.firstScrollView(in: $0) }.first
+    }
 }
 
 extension MainWindowController {
@@ -135,6 +195,7 @@ extension MainWindowController {
     private func insertView(for page: NativePage) {
         guard let model = page.model, let superview = webView.superview else { return }
         let view = NativePageHostingView(rootView: NativePageView(model: model))
+        view.webView = webView
         view.translatesAutoresizingMaskIntoConstraints = false
         superview.addSubview(view, positioned: .above, relativeTo: webView)
         // same position as the web view
