@@ -88,7 +88,7 @@ class NativePage {
             showcase: hasShowcase ? sharedLayout("showcase", defaultLayout: defaultShowcaseLayout) : nil,
             layout: isFound ? nativeLayout(forPage: layoutName, defaultLayout: defaultLayout)
                 : nativeLayout(forPage: "notfound", defaultLayout: notFoundLayout),
-            footer: hasFooter ? sharedLayout("footer", defaultLayout: defaultFooterLayout) : nil,
+            footer: hasFooter || !isFound ? sharedLayout("footer", defaultLayout: defaultFooterLayout) : nil,
             revision: (model?.content.revision ?? 0) + 1
         )
         let placeholders = content.placeholders

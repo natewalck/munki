@@ -43,6 +43,8 @@ struct FormattedTextTests {
         ("<unknown>kept</unknown>", "kept"),
         ("Not closed <b", "Not closed <b"),
         ("One<img src=\"a.png\">two", "One\n[a.png]\ntwo"),
+        ("<img src=\"a.png\"><br>One", "[a.png]\nOne"),
+        ("<img src=\"a.png\"><br><br>One", "[a.png]\n\nOne"),
     ])
     func textOfHTML(html: String, expected: String) {
         #expect(text(html) == expected)

@@ -78,6 +78,9 @@ struct NativeLayoutTests {
         #expect(wide.count(forPageWidth: 1279) == 2)
         #expect(wide.count(forPageWidth: 1280) == 3)
         #expect(wide.spacing == 40)
+        #expect(LayoutColumns(["column_spacing": 1e300]).spacing == 0)
+        #expect(LayoutColumns(["column_spacing": Double.nan]).spacing == 0)
+        #expect(LayoutColumns(["column_spacing": -5]).spacing == 0)
         // never less than one
         #expect(LayoutColumns(["column_breakpoints": [600]]).count(forPageWidth: 500) == 1)
         #expect(LayoutColumns(["columns": 0]) == LayoutColumns([:]))

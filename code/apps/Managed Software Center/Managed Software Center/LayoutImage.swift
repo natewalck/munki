@@ -48,6 +48,7 @@ struct InlineImage: View {
                 let size = displaySize(of: loadedImage)
                 Image(nsImage: loadedImage)
                     .resizable()
+                    .interpolation(.high)
                     .aspectRatio(size, contentMode: .fit)
                     .frame(maxWidth: size.width, maxHeight: size.height, alignment: .leading)
                     .accessibilityLabel(image.label)
