@@ -160,7 +160,7 @@ func processSelfServeManifest(mainManifest: PlistDict, mainManifestName: String,
     updateSelfServeManifest()
 
     // process any default installs (adding to selfservice as needed)
-    _ = try await processManifest(
+    try await processManifest(
         mainManifest,
         forKey: "default_installs",
         installInfo: &installInfo,
@@ -254,6 +254,346 @@ enum UpdateCheckResult: Int {
     case updatesAvailable = 1
 }
 
+/// The manifest an update check starts from
+struct MainManifest {
+    let name: String
+    let contents: PlistDict
+    let catalogs: [String]
+}
+
+/// Gets the manifest for this machine, or reads the one at localManifestPath.
+/// Returns nil after displaying an error if there isn't a usable one.
+private func getMainManifest(clientID: String?, localManifestPath: String?) -> MainManifest? {
+    var path = ""
+    var name = ""
+    if let localManifestPath {
+        path = localManifestPath
+        name = pathBaseName(localManifestPath)
+    } else {
+        do {
+            (path, name) = try getPrimaryManifest(alternateIdentifier: clientID)
+        } catch {
+            display.error("Could not retrieve managed install primary manifest: \(error.localizedDescription)")
+            return nil
+        }
+    }
+    return readMainManifest(path: path, name: name)
+}
+
+/// Reads a manifest and checks that it has catalogs.
+/// Returns nil after displaying an error if it can't be used.
+func readMainManifest(path: String, name: String) -> MainManifest? {
+    guard let contents = manifestData(path) else {
+        display.error("Could not get manifest data from main manifest \(path)")
+        return nil
+    }
+    guard let catalogs = contents["catalogs"] as? [String],
+          !catalogs.isEmpty
+    else {
+        display.error("Main manifest \(path) does not have a list of catalogs")
+        return nil
+    }
+    return MainManifest(name: name, contents: contents, catalogs: catalogs)
+}
+
+/// Returns the installinfo record that an update check fills in
+private func emptyInstallInfo() -> PlistDict {
+    return [
+        "featured_items": [String](),
+        "managed_installs": [PlistDict](),
+        "managed_updates": [String](),
+        "optional_installs": [PlistDict](),
+        "optional_uninstalls": [PlistDict](),
+        "problem_items": [PlistDict](),
+        "processed_installs": [String](),
+        "processed_uninstalls": [String](),
+        "removals": [PlistDict](),
+    ]
+}
+
+/// Processes every section of the main manifest, and the LocalOnlyManifest.
+/// Returns false if we were asked to stop before the end.
+private func processSections(of manifest: MainManifest, installInfo: inout PlistDict) async throws -> Bool {
+    // check managed_installs
+    display.detail("**Checking for installs**")
+    try await processSectionWithDownloads("managed_installs", of: manifest, installInfo: &installInfo)
+    if stopRequested() {
+        return false
+    }
+
+    if display.munkistatusoutput {
+        // reset progress indicator and detail field
+        munkiStatusMessage("Checking for additional changes...")
+        munkiStatusPercent(-1)
+        munkiStatusDetail("")
+    }
+
+    // check managed_uninstalls
+    display.detail("**Checking for removals**")
+    try await processSection("managed_uninstalls", of: manifest, installInfo: &installInfo)
+    if stopRequested() {
+        return false
+    }
+
+    // now check for implicit removals
+    guard await processImplicitRemovals(catalogList: manifest.catalogs, installInfo: &installInfo) else {
+        return false
+    }
+
+    // process managed_updates
+    display.detail("**Checking for managed updates**")
+    try await processSectionWithDownloads("managed_updates", of: manifest, installInfo: &installInfo)
+    if stopRequested() {
+        return false
+    }
+
+    // process LocalOnlyManifest (if defined and present)
+    try await processLocalOnlyManifest(catalogList: manifest.catalogs, installInfo: &installInfo)
+    if stopRequested() {
+        return false
+    }
+
+    // build the lists for Managed Software Center. optional_uninstalls must come
+    // before optional_installs so that processOptionalInstall can skip items
+    // already in optional_uninstalls
+    for section in ["optional_uninstalls", "optional_installs", "featured_items"] {
+        try await processSection(section, of: manifest, installInfo: &installInfo)
+        if stopRequested() {
+            return false
+        }
+    }
+    return true
+}
+
+/// Processes a section of the main manifest
+private func processSection(
+    _ section: String,
+    of manifest: MainManifest,
+    installInfo: inout PlistDict
+) async throws {
+    try await processManifest(
+        manifest.contents,
+        forKey: section,
+        installInfo: &installInfo,
+        manifestName: manifest.name
+    )
+}
+
+/// Processes a section of the main manifest whose items may need to be downloaded
+private func processSectionWithDownloads(
+    _ section: String,
+    of manifest: MainManifest,
+    installInfo: inout PlistDict
+) async throws {
+    try await processWithParallelDownloads(installInfo: &installInfo) { installInfo, downloads in
+        try await processManifest(
+            manifest.contents,
+            forKey: section,
+            installInfo: &installInfo,
+            manifestName: manifest.name,
+            downloads: downloads
+        )
+    }
+}
+
+/// Removes autoremove items that are no longer in a manifest.
+/// Returns false if we were asked to stop.
+private func processImplicitRemovals(catalogList: [String], installInfo: inout PlistDict) async -> Bool {
+    let autoremovalItems = getAutoRemovalItems(installInfo: installInfo, catalogList: catalogList)
+    if autoremovalItems.isEmpty {
+        return true
+    }
+    display.detail("**Checking for implicit removals**")
+    for item in autoremovalItems {
+        if stopRequested() {
+            return false
+        }
+        _ = await processRemoval(item, catalogList: catalogList, installInfo: &installInfo)
+    }
+    return true
+}
+
+/// Returns the featured items that aren't available as optional installs
+func featuredItemsNotInOptionalInstalls(_ installInfo: PlistDict) -> Set<String> {
+    let featuredItems = installInfo["featured_items"] as? [String] ?? []
+    let optionalInstalls = installInfo["optional_installs"] as? [PlistDict] ?? []
+    return Set(featuredItems).subtracting(optionalInstalls.compactMap { $0["name"] as? String })
+}
+
+/// What an update check found out about the items to install and remove
+struct CheckedItems {
+    /// every managed install, with startosinstall items last
+    let managedInstalls: [PlistDict]
+    /// names of managed installs that are already installed
+    let installedItems: [String]
+    /// managed installs that are not installed, but have no installer item
+    let problemItems: [PlistDict]
+    /// every removal
+    let removals: [PlistDict]
+    /// names of removals that are already removed (or were never installed)
+    let removedItems: [String]
+    let hasStartOSInstallItems: Bool
+
+    init(_ installInfo: PlistDict) {
+        let installs = installInfo["managed_installs"] as? [PlistDict] ?? []
+        installedItems = installs.filter {
+            $0["installed"] as? Bool ?? false
+        }.map {
+            $0["name"] as? String ?? ""
+        }
+        problemItems = installs.filter {
+            ($0["installed"] as? Bool ?? true) == false &&
+                ($0["installer_item"] as? String ?? "").isEmpty
+        }
+
+        let isStartOSInstall = { (item: PlistDict) in
+            item["install_type"] as? String == "startosinstall"
+        }
+        managedInstalls = installs.filter { !isStartOSInstall($0) } + installs.filter(isStartOSInstall)
+        hasStartOSInstallItems = installs.contains(where: isStartOSInstall)
+
+        removals = installInfo["removals"] as? [PlistDict] ?? []
+        removedItems = removals.filter {
+            ($0["installed"] as? Bool ?? true) == false
+        }.map {
+            $0["name"] as? String ?? ""
+        }
+    }
+
+    /// managed installs that need action
+    var itemsToInstall: [PlistDict] {
+        managedInstalls.filter { $0["installer_item"] != nil }
+    }
+
+    /// removals that need action
+    var itemsToRemove: [PlistDict] {
+        removals.filter { $0["installed"] as? Bool ?? false }
+    }
+}
+
+/// Reports what we found, then reduces the lists in installInfo to the items
+/// that need action
+private func reportAndFilterItems(in installInfo: inout PlistDict) {
+    let items = CheckedItems(installInfo)
+
+    // clean up any old managed_uninstalls in the SelfServeManifest
+    cleanUpSelfServeManagedUninstalls(items.removals)
+
+    if items.hasStartOSInstallItems {
+        display.warning("There are startosinstall items in managed_installs. This type of install is no longer supported.")
+    }
+
+    // record detail before we throw it away...
+    let report = Report.shared
+    report.record(items.managedInstalls, to: "ManagedInstalls")
+    report.record(items.installedItems, to: "InstalledItems")
+    report.record(items.problemItems, to: "ProblemInstalls")
+    report.record(items.removedItems, to: "RemovedItems")
+    for (key, reportKey) in [
+        ("processed_installs", "managed_installs_list"),
+        ("processed_uninstalls", "managed_uninstalls_list"),
+        ("managed_updates", "managed_updates_list"),
+    ] {
+        report.record(installInfo[key] as? [String] ?? [], to: reportKey)
+    }
+
+    installInfo["managed_installs"] = items.itemsToInstall
+    installInfo["removals"] = items.itemsToRemove
+    installInfo["problem_items"] = items.problemItems
+
+    // record the filtered lists
+    report.record(items.itemsToInstall, to: "ItemsToInstall")
+    report.record(items.itemsToRemove, to: "ItemsToRemove")
+}
+
+/// Records the facts and the deployment decisions that this check was based on
+private func reportConditionsAndDeployments(catalogs: [String]) async {
+    // record info object for conditional item comparisons
+    var conditions = await predicateInfoObject()
+    conditions["applications"] = nil
+    conditions["catalogs"] = catalogs
+    Report.shared.record(conditions, to: "Conditions")
+
+    // record what deployments decided for this machine
+    let deployments = deploymentReportEntries()
+    if !deployments.isEmpty {
+        Report.shared.record(deployments, to: "Deployments")
+    }
+    if let override = currentDeployPercentOverride() {
+        Report.shared.record(["value": override.value, "source": override.source], to: "DeployPercentOverride")
+    }
+}
+
+/// Writes InstallInfo.plist, which has the metadata our installer needs,
+/// unless what is there is already the same
+func writeInstallInfo(_ installInfo: PlistDict, toFile path: String) throws {
+    if pathExists(path) {
+        var oldInstallInfo = PlistDict()
+        do {
+            oldInstallInfo = try readPlist(fromFile: path) as? PlistDict ?? PlistDict()
+        } catch {
+            display.error("Could not read InstallInfo.plist. Deleting...")
+            try? FileManager.default.removeItem(atPath: path)
+        }
+        if (installInfo as NSDictionary).isEqual(to: oldInstallInfo as NSDictionary) {
+            display.detail("No change in InstallInfo.")
+            return
+        }
+    }
+    try writePlist(installInfo, toFile: path)
+}
+
+/// Reports the pending items from an earlier run, for when we can't get new ones
+private func reportItemsFromLastInstallInfo() {
+    let installInfoPath = managedInstallsDir(subpath: "InstallInfo.plist")
+    let lastInstallInfo = (try? readPlist(fromFile: installInfoPath)) as? PlistDict ?? PlistDict()
+    Report.shared.record(lastInstallInfo["managed_installs"] as? [PlistDict] ?? [], to: "ItemsToInstall")
+    Report.shared.record(lastInstallInfo["removals"] as? [PlistDict] ?? [], to: "ItemsToRemove")
+}
+
+/// Finds out what needs to be installed and removed, and writes it to InstallInfo.plist.
+/// Returns false if we were asked to stop before the end.
+private func updateInstallInfo(_ installInfo: inout PlistDict, from manifest: MainManifest) async throws -> Bool {
+    guard try await processSections(of: manifest, installInfo: &installInfo) else {
+        return false
+    }
+
+    for item in featuredItemsNotInOptionalInstalls(installInfo) {
+        display.warning("\(item) is in the list of featured_items, but is not in the list of optional_installs. Will be ignored.")
+    }
+
+    // verify available license seats for optional installs
+    if let optionalInstalls = installInfo["optional_installs"] as? [PlistDict],
+       !optionalInstalls.isEmpty
+    {
+        installInfo["optional_installs"] = updateAvailableLicenseSeats(optionalInstalls)
+    }
+
+    // now process any self-serve choices
+    try await processSelfServeManifest(
+        mainManifest: manifest.contents, mainManifestName: manifest.name, installInfo: &installInfo
+    )
+
+    reportAndFilterItems(in: &installInfo)
+
+    // download display icons for optional installs
+    // and active installs/removals
+    downloadIconsForActiveItems(installInfo)
+
+    // get any custom client resources
+    downloadClientResources()
+
+    await reportConditionsAndDeployments(catalogs: manifest.catalogs)
+
+    // Clean up some directories
+    cleanUpCatalogs()
+    cleanUpManifests()
+    cleanUpDownloadCache(installInfo)
+
+    try writeInstallInfo(installInfo, toFile: managedInstallsDir(subpath: "InstallInfo.plist"))
+    return true
+}
+
 /// Checks for available new or updated managed software, downloading installer items if needed.
 /// Returns UpdateCheckResult.
 func checkForUpdates(clientID: String? = nil, localManifestPath: String? = nil) async throws -> UpdateCheckResult {
@@ -264,7 +604,10 @@ func checkForUpdates(clientID: String? = nil, localManifestPath: String? = nil) 
     logDeployPercentOverride()
 
     // initialize our Munki keychain if we are using custom certs or CAs
-    let dummyKeychainObj = MunkiKeychain()
+    let keychain = MunkiKeychain()
+    // Swift may release an unused value early, which would remove the keychain
+    // from the search list while we still need it
+    defer { withExtendedLifetime(keychain) {} }
     // don't reuse connections that were opened before the keychain was available
     GurlSessions.shared.reset()
 
@@ -279,30 +622,7 @@ func checkForUpdates(clientID: String? = nil, localManifestPath: String? = nil) 
         munkiStatusDetail("")
     }
 
-    var success = true
-
-    var mainManifestPath = ""
-    var mainManifestName = ""
-    if let localManifestPath {
-        mainManifestPath = localManifestPath
-        mainManifestName = pathBaseName(localManifestPath)
-    } else {
-        do {
-            (mainManifestPath, mainManifestName) = try getPrimaryManifest(alternateIdentifier: clientID)
-        } catch let err {
-            display.error("Could not retrieve managed install primary manifest: \(err.localizedDescription)")
-            return .finishedWithErrors
-        }
-    }
-
-    guard let mainManifest = manifestData(mainManifestPath) else {
-        display.error("Could not get manifest data from main manifest \(mainManifestPath)")
-        return .finishedWithErrors
-    }
-    guard let mainManifestCatalogsList = mainManifest["catalogs"] as? [String],
-          !mainManifestCatalogsList.isEmpty
-    else {
-        display.error("Main manifest \(mainManifestPath) does not have a list of catalogs")
+    guard let mainManifest = getMainManifest(clientID: clientID, localManifestPath: localManifestPath) else {
         return .finishedWithErrors
     }
 
@@ -314,23 +634,11 @@ func checkForUpdates(clientID: String? = nil, localManifestPath: String? = nil) 
     stopPrecachingAgent()
 
     // prevent idle sleep only if we are on AC power
-    var caffeinator: Caffeinator? = nil
-    if onACPower() {
-        caffeinator = Caffeinator(reason: "managedsoftwareupdate is checking for new software")
-    }
-
-    // initialize our installinfo record
-    var installInfo: PlistDict = [
-        "featured_items": [String](),
-        "managed_installs": [PlistDict](),
-        "managed_updates": [String](),
-        "optional_installs": [PlistDict](),
-        "optional_uninstalls": [PlistDict](),
-        "problem_items": [PlistDict](),
-        "processed_installs": [String](),
-        "processed_uninstalls": [String](),
-        "removals": [PlistDict](),
-    ]
+    let caffeinator = onACPower()
+        ? Caffeinator(reason: "managedsoftwareupdate is checking for new software")
+        : nil
+    // Swift may release an unused value early, which would allow sleep again
+    defer { withExtendedLifetime(caffeinator) {} }
 
     // remove any staged os installer info we have; we'll check and
     // recreate if still valid
@@ -340,283 +648,21 @@ func checkForUpdates(clientID: String? = nil, localManifestPath: String? = nil) 
     // process installs, so deferral decisions honour them for every item
     updateLowDataOverrides()
 
+    var installInfo = emptyInstallInfo()
+    var success = true
     do {
-        // check managed_installs
-        display.detail("**Checking for installs**")
-        try await processWithParallelDownloads(installInfo: &installInfo) { installInfo, downloads in
-            try await processManifest(
-                mainManifest,
-                forKey: "managed_installs",
-                installInfo: &installInfo,
-                manifestName: mainManifestName,
-                downloads: downloads
-            )
-        }
-        if stopRequested() {
+        guard try await updateInstallInfo(&installInfo, from: mainManifest) else {
             return .noUpdatesAvailable
         }
-
-        if display.munkistatusoutput {
-            // reset progress indicator and detail field
-            munkiStatusMessage("Checking for additional changes...")
-            munkiStatusPercent(-1)
-            munkiStatusDetail("")
-        }
-
-        // check managed_uninstalls
-        display.detail("**Checking for removals**")
-        _ = try await processManifest(
-            mainManifest,
-            forKey: "managed_uninstalls",
-            installInfo: &installInfo,
-            manifestName: mainManifestName
-        )
-        if stopRequested() {
-            return .noUpdatesAvailable
-        }
-
-        // now check for implicit removals
-        // use catalogs from main manifest
-        let autoremovalItems = getAutoRemovalItems(installInfo: installInfo, catalogList: mainManifestCatalogsList)
-        if !autoremovalItems.isEmpty {
-            display.detail("**Checking for implicit removals**")
-            for item in autoremovalItems {
-                if stopRequested() {
-                    return .noUpdatesAvailable
-                }
-                _ = await processRemoval(
-                    item,
-                    catalogList: mainManifestCatalogsList,
-                    installInfo: &installInfo
-                )
-            }
-        }
-
-        // process managed_updates
-        display.detail("**Checking for managed updates**")
-        try await processWithParallelDownloads(installInfo: &installInfo) { installInfo, downloads in
-            try await processManifest(
-                mainManifest,
-                forKey: "managed_updates",
-                installInfo: &installInfo,
-                manifestName: mainManifestName,
-                downloads: downloads
-            )
-        }
-        if stopRequested() {
-            return .noUpdatesAvailable
-        }
-
-        // process LocalOnlyManifest (if defined and present)
-        try await processLocalOnlyManifest(
-            catalogList: mainManifestCatalogsList, installInfo: &installInfo
-        )
-        if stopRequested() {
-            return .noUpdatesAvailable
-        }
-
-        // build list of optional uninstalls (must run before optional_installs
-        // so that processOptionalInstall can skip items already in optional_uninstalls)
-        _ = try await processManifest(
-            mainManifest,
-            forKey: "optional_uninstalls",
-            installInfo: &installInfo,
-            manifestName: mainManifestName
-        )
-        if stopRequested() {
-            return .noUpdatesAvailable
-        }
-
-        // build list of optional installs
-        _ = try await processManifest(
-            mainManifest,
-            forKey: "optional_installs",
-            installInfo: &installInfo,
-            manifestName: mainManifestName
-        )
-        if stopRequested() {
-            return .noUpdatesAvailable
-        }
-
-        // build list of featured installs
-        _ = try await processManifest(
-            mainManifest,
-            forKey: "featured_items",
-            installInfo: &installInfo,
-            manifestName: mainManifestName
-        )
-        if stopRequested() {
-            return .noUpdatesAvailable
-        }
-        let inFeaturedItems = Set(installInfo["featured_items"] as? [String] ?? [])
-        let inOptionalInstalls = Set(
-            (installInfo["optional_installs"] as? [PlistDict] ?? []).map {
-                $0["name"] as? String ?? ""
-            }.filter {
-                !$0.isEmpty
-            }
-        )
-        for item in inFeaturedItems.subtracting(inOptionalInstalls) {
-            display.warning("\(item) is in the list of featured_items, but is not in the list of optional_installs. Will be ignored.")
-        }
-
-        // verify available license seats for optional installs
-        if let optionalInstalls = installInfo["optional_installs"] as? [PlistDict],
-           !optionalInstalls.isEmpty
-        {
-            installInfo["optional_installs"] = updateAvailableLicenseSeats(optionalInstalls)
-        }
-
-        // now process any self-serve choices
-        try await processSelfServeManifest(
-            mainManifest: mainManifest, mainManifestName: mainManifestName, installInfo: &installInfo
-        )
-
-        // filter managed_installs to get items already installed
-        var managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
-        let installedItems = managedInstalls.filter {
-            $0["installed"] as? Bool ?? false
-        }.map {
-            $0["name"] as? String ?? ""
-        }
-        // filter managed_installs to get problem items:
-        // not installed, but no installer item
-        let problemItems = managedInstalls.filter {
-            ($0["installed"] as? Bool ?? true) == false &&
-                ($0["installer_item"] as? String ?? "").isEmpty
-        }
-        // filter removals to get items already removed
-        // (or never installed)
-        let removals = installInfo["removals"] as? [PlistDict] ?? []
-        let removedItems = removals.filter {
-            ($0["installed"] as? Bool ?? true) == false
-        }.map {
-            $0["name"] as? String ?? ""
-        }
-
-        // clean up any old managed_uninstalls in the SelfServeManifest
-        cleanUpSelfServeManagedUninstalls(removals)
-
-        // sort startosinstall items to the end of managed_installs
-        let nonStartOSInstallItems = managedInstalls.filter {
-            ($0["install_type"] as? String ?? "") != "startosinstall"
-        }
-        let startOSInstallItems = managedInstalls.filter {
-            ($0["install_type"] as? String ?? "") == "startosinstall"
-        }
-        managedInstalls = nonStartOSInstallItems + startOSInstallItems
-        installInfo["managed_installs"] = managedInstalls
-
-        if startOSInstallItems.count > 0 {
-            display.warning("There are startosinstall items in managed_installs. This type of install is no longer supported.")
-        }
-
-        // record detail before we throw it away...
-        Report.shared.record(managedInstalls, to: "ManagedInstalls")
-        Report.shared.record(installedItems, to: "InstalledItems")
-        Report.shared.record(problemItems, to: "ProblemInstalls")
-        Report.shared.record(removedItems, to: "RemovedItems")
-        Report.shared.record(
-            installInfo["processed_installs"] as? [String] ?? [],
-            to: "managed_installs_list"
-        )
-        Report.shared.record(
-            installInfo["processed_uninstalls"] as? [String] ?? [],
-            to: "managed_uninstalls_list"
-        )
-        Report.shared.record(
-            installInfo["managed_updates"] as? [String] ?? [],
-            to: "managed_updates_list"
-        )
-
-        // now filter the managed_installs and removals lists
-        // so they have only items that need action
-        installInfo["managed_installs"] = managedInstalls.filter {
-            $0["installer_item"] != nil
-        }
-        installInfo["removals"] = removals.filter {
-            ($0["installed"] as? Bool ?? false)
-        }
-        installInfo["problem_items"] = problemItems
-
-        // record the filtered lists
-        Report.shared.record(
-            installInfo["managed_installs"] as? [PlistDict] ?? [],
-            to: "ItemsToInstall"
-        )
-        Report.shared.record(
-            installInfo["removals"] as? [PlistDict] ?? [],
-            to: "ItemsToRemove"
-        )
-
-        // download display icons for optional installs
-        // and active installs/removals
-        downloadIconsForActiveItems(installInfo)
-
-        // get any custom client resources
-        downloadClientResources()
-
-        // record info object for conditional item comparisons
-        var conditions = await predicateInfoObject()
-        conditions["applications"] = nil
-        conditions["catalogs"] = mainManifestCatalogsList
-        Report.shared.record(conditions, to: "Conditions")
-
-        // record what deployments decided for this machine
-        let deployments = deploymentReportEntries()
-        if !deployments.isEmpty {
-            Report.shared.record(deployments, to: "Deployments")
-        }
-        if let override = currentDeployPercentOverride() {
-            Report.shared.record(["value": override.value, "source": override.source], to: "DeployPercentOverride")
-        }
-
-        // Clean up some directories
-        cleanUpCatalogs()
-        cleanUpManifests()
-        cleanUpDownloadCache(installInfo)
-
-        // write out installList so our installer has the metadata needed
-        // for proper installs
-        var installInfoChanged = true
-        let installInfoPath = managedInstallsDir(subpath: "InstallInfo.plist")
-        var oldInstallInfo = PlistDict()
-        if pathExists(installInfoPath) {
-            do {
-                oldInstallInfo = try readPlist(fromFile: installInfoPath) as? PlistDict ?? PlistDict()
-            } catch {
-                display.error("Could not read InstallInfo.plist. Deleting...")
-                try? FileManager.default.removeItem(atPath: installInfoPath)
-            }
-            if (installInfo as NSDictionary).isEqual(to: oldInstallInfo as NSDictionary) {
-                installInfoChanged = false
-                display.detail("No change in InstallInfo.")
-            }
-        }
-        if installInfoChanged {
-            try writePlist(installInfo, toFile: installInfoPath)
-        }
-
-    } catch _ as ManifestError {
+    } catch is ManifestError {
         // we had an error with a manifest
         // See if we have a valid InstallInfo from an earlier run
         success = false
-        let installInfoPath = managedInstallsDir(subpath: "InstallInfo.plist")
-        var installInfo = PlistDict()
-        if let lastInstallInfo = (try? readPlist(fromFile: installInfoPath)) as? PlistDict {
-            installInfo = lastInstallInfo
-        }
-        let managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
-        let removals = installInfo["removals"] as? [PlistDict] ?? []
-        Report.shared.record(managedInstalls, to: "ItemsToInstall")
-        Report.shared.record(removals, to: "ItemsToRemove")
+        reportItemsFromLastInstallInfo()
     }
 
     Report.shared.save()
     munkiLog("###    End managed software check    ###")
-
-    var updateCount = (installInfo["managed_installs"] as? [PlistDict] ?? []).count
-    updateCount += (installInfo["removals"] as? [PlistDict] ?? []).count
 
     // start our precaching agent
     // note -- this must happen _after_ InstallInfo.plist gets written to disk.
@@ -625,8 +671,8 @@ func checkForUpdates(clientID: String? = nil, localManifestPath: String? = nil) 
     if !success {
         return .finishedWithErrors
     }
-    if updateCount > 0 {
-        return .updatesAvailable
+    let updateCount = ["managed_installs", "removals"].reduce(0) { count, key in
+        count + (installInfo[key] as? [PlistDict] ?? []).count
     }
-    return .noUpdatesAvailable
+    return updateCount > 0 ? .updatesAvailable : .noUpdatesAvailable
 }
