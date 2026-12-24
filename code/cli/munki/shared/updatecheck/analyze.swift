@@ -186,6 +186,22 @@ func shouldDeferDownloadForLowData(
     }
 }
 
+/// What processInstall() needs to know and do about downloads. The defaults do the
+/// real work; tests substitute their own.
+struct InstallDownloads {
+    /// Returns true if the item was downloaded, false if it was already cached.
+    var download: (_ pkginfo: PlistDict, _ installInfo: PlistDict) throws -> Bool = {
+        try downloadInstallerItem($0, installInfo: $1)
+    }
+
+    var isCached: (_ location: String) -> Bool = { pathExists(getDownloadCachePath($0)) }
+    var lowDataConnection: () -> Bool = { onLowDataConnection() }
+    var maxSizeOverLowDataConnection: () -> Int = { pref("MaxSizeOverLowDataConnection") as? Int ?? -1 }
+    var allowLowDataOverride: () -> Bool = { pref("AllowLowDataOverride") as? Bool ?? true }
+    var lowDataOverrides: () -> [String] = { lowDataOverrideItems() }
+    var removeLowDataOverride: (_ name: String) -> Void = { removeLowDataOverrides(names: [$0]) }
+}
+
 /// Processes a manifest item for install. Determines if it needs to be
 /// installed, and if so, if any items it is dependent on need to
 /// be installed first.  Installation detail is added to
@@ -199,7 +215,8 @@ func processInstall(
     installInfo: inout PlistDict,
     isManagedUpdate: Bool = false,
     isOptionalInstall: Bool = false,
-    lowDataExempt: Bool = false
+    lowDataExempt: Bool = false,
+    downloads: InstallDownloads = InstallDownloads()
 ) async -> Bool {
     /// helper function
     func appendToProcessedManagedInstalls(_ item: PlistDict) {
@@ -313,8 +330,7 @@ func processInstall(
     // user "Download anyway" override does the same: choosing to download an
     // item over a low data connection must also pull the items it requires,
     // otherwise the parent can never install (its dependencies stay deferred).
-    let allowLowDataOverride = pref("AllowLowDataOverride") as? Bool ?? true
-    let hasLowDataOverride = allowLowDataOverride && lowDataOverrideItems().contains(name)
+    let hasLowDataOverride = downloads.allowLowDataOverride() && downloads.lowDataOverrides().contains(name)
     let lowDataExemptForDependencies = lowDataExempt || forceInstallDeadlinePassed(pkginfo) || hasLowDataOverride
     var someDepDeferredForLowData = false
     var someDepFailedOtherwise = false
@@ -326,7 +342,8 @@ func processInstall(
             installInfo: &installInfo,
             isManagedUpdate: isManagedUpdate,
             isOptionalInstall: isOptionalInstall,
-            lowDataExempt: lowDataExemptForDependencies
+            lowDataExempt: lowDataExemptForDependencies,
+            downloads: downloads
         )
         if !success {
             dependenciesMet = false
@@ -397,14 +414,13 @@ func processInstall(
             let installerLocation = pkginfo["installer_item_location"] as? String ?? ""
             // ponytail: presence check, not a hash check; a partial cache would
             // still resume on low data. Full-cache is the case that matters here.
-            let alreadyCached = !installerLocation.isEmpty && pathExists(getDownloadCachePath(installerLocation))
-            let maxSizeOverLowDataConnection = pref("MaxSizeOverLowDataConnection") as? Int ?? -1
+            let alreadyCached = !installerLocation.isEmpty && downloads.isCached(installerLocation)
             if !lowDataExempt, !alreadyCached,
                shouldDeferDownloadForLowData(
                    pkginfo,
                    installerItemSize: installerItemSize,
-                   onLowDataConnection: onLowDataConnection(),
-                   maxSizeOverLowDataConnection: maxSizeOverLowDataConnection
+                   onLowDataConnection: downloads.lowDataConnection(),
+                   maxSizeOverLowDataConnection: downloads.maxSizeOverLowDataConnection()
                )
             {
                 if hasLowDataOverride {
@@ -421,13 +437,13 @@ func processInstall(
             // We're downloading this item, so a one-time low-data override (if
             // any) has served its purpose; consume it now so it can't later
             // authorize a newer version over low data.
-            if lowDataOverrideItems().contains(name) {
-                removeLowDataOverrides(names: [name])
+            if downloads.lowDataOverrides().contains(name) {
+                downloads.removeLowDataOverride(name)
             }
             do {
                 // record starttime
                 let startTime = Date()
-                if try downloadInstallerItem(pkginfo, installInfo: installInfo) {
+                if try downloads.download(pkginfo, installInfo) {
                     // Record the download speed for the InstallResults output.
                     downloadSeconds = Date().timeIntervalSince(startTime)
                 } else {
@@ -583,7 +599,8 @@ func processInstall(
             _ = await processInstall(
                 updateItem,
                 catalogList: catalogList,
-                installInfo: &installInfo
+                installInfo: &installInfo,
+                downloads: downloads
             )
         }
     } else {
@@ -654,7 +671,8 @@ func processInstall(
                 catalogList: catalogList,
                 installInfo: &installInfo,
                 isManagedUpdate: isManagedUpdate,
-                isOptionalInstall: isOptionalInstall
+                isOptionalInstall: isOptionalInstall,
+                downloads: downloads
             )
         }
     }
