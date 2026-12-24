@@ -81,10 +81,13 @@ extension manifestsTests {
         private func remove(
             _ name: String,
             from catalogs: [String] = both,
-            installInfo: PlistDict = [:]
+            installInfo: PlistDict = [:],
+            download: RemovalDownload = { _, _ in throw FetchError.download(errorCode: -1, description: "unexpected") }
         ) async -> (Bool, PlistDict) {
             var installInfo = installInfo
-            let result = await processRemoval(name, catalogList: catalogs, installInfo: &installInfo)
+            let result = await processRemoval(
+                name, catalogList: catalogs, installInfo: &installInfo, download: download
+            )
             return (result, installInfo)
         }
 
@@ -249,6 +252,28 @@ extension manifestsTests {
             let record = removals(installInfo).first
             #expect(record?["uninstall_method"] as? String == "remove_copied_items")
             #expect(record?["items_to_remove"] as? [[String: String]] == copied)
+        }
+
+        @Test func uninstallPackageIsDownloaded() async {
+            let uninstaller: PlistDict = [
+                "uninstall_method": "uninstall_package",
+                "uninstaller_item_location": "apps/RemoveFirefox.pkg",
+            ]
+            seedCatalogs([item("Firefox", "1.0", uninstaller), item("Fonts", "1.0", uninstaller.merging(["requires": ["Firefox"]]) { _, new in new })])
+            var downloaded = [String]()
+            let (result, installInfo) = await remove("Firefox") { pkginfo, _ in
+                downloaded.append(pkginfo["name"] as? String ?? "")
+                return true
+            }
+            #expect(result)
+            #expect(downloaded == ["Fonts", "Firefox"])
+            #expect(removals(installInfo).map { $0["uninstaller_item"] as? String } == ["RemoveFirefox.pkg", "RemoveFirefox.pkg"])
+
+            for error in [FetchError.verification, FetchError.download(errorCode: -1, description: "no space")] {
+                let (failed, unchanged) = await remove("Firefox", from: [first]) { _, _ in throw error }
+                #expect(!failed)
+                #expect(removals(unchanged).isEmpty)
+            }
         }
 
         @Test func localExecutable() async {

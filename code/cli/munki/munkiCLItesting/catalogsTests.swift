@@ -191,9 +191,9 @@ extension manifestsTests {
             Receipts.shared.receipts = installedPkgs
             let result = await analyzeInstalledPkgs()
             return Analysis(
-                installed: Set(result["installed_names"] as? [String] ?? []),
-                receipts: (result["receipts_for_name"] as? [String: [String]] ?? [:]).mapValues(Set.init),
-                references: (result["pkg_references"] as? [String: [String]] ?? [:]).mapValues(Set.init)
+                installed: result.installedNames,
+                receipts: result.receiptsForName.mapValues(Set.init),
+                references: result.pkgReferences.mapValues(Set.init)
             )
         }
 

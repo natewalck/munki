@@ -25,10 +25,15 @@ private let display = DisplayAndLog.main
 class Catalogs {
     static let shared = Catalogs()
 
-    var db: [String: PlistDict]
+    var db: [String: CatalogDB] {
+        didSet { installedPkgs = nil }
+    }
+
+    /// the last result of analyzeInstalledPkgs(), and the receipts it was based on
+    fileprivate var installedPkgs: (receipts: [String: String], analysis: InstalledPkgsAnalysis)?
 
     private init() {
-        db = [String: PlistDict]()
+        db = [String: CatalogDB]()
     }
 
     func list() -> [String] {
@@ -36,11 +41,11 @@ class Catalogs {
         return Array(db.keys)
     }
 
-    func set(_ key: String, to value: PlistDict?) {
+    func set(_ key: String, to value: CatalogDB?) {
         db[key] = value
     }
 
-    func get(_ key: String) -> PlistDict? {
+    func get(_ key: String) -> CatalogDB? {
         return db[key]
     }
 }
@@ -162,132 +167,51 @@ func evaluateDeployment(
     return (message, reportEntry)
 }
 
-typealias CatalogDBTable = [String: [String: [Int]]]
+/// The items in a catalog, with indexes to look them up quickly
+struct CatalogDB {
+    let items: [PlistDict]
+    /// positions in items, by name and then by version
+    fileprivate(set) var named = [String: [String: [Int]]]()
+    /// names of the items that are updates, by what they are an update_for
+    fileprivate(set) var updaterNames = [String: [String]]()
+    /// names of the items to remove if nothing needs them
+    fileprivate(set) var autoremoveNames = [String]()
+}
 
-/// Creates a dict we use like a database to query the catalogs for info
-func makeCatalogDB(_ catalogItems: [PlistDict]) -> PlistDict {
-    var nameTable = CatalogDBTable()
-    var pkgidTable = CatalogDBTable()
-
+/// Indexes the items in a catalog
+func makeCatalogDB(_ catalogItems: [PlistDict]) -> CatalogDB {
+    var catalogDB = CatalogDB(items: catalogItems)
     for (index, item) in catalogItems.enumerated() {
-        guard var name = item["name"] as? String,
-              var version = item["version"] as? String
-        else {
+        let itemName = item["name"] as? String
+        if let updateFor = item["update_for"] {
+            // fix possible admin errors where 'update_for' is a string instead of a list of strings
+            let targets = (updateFor as? String).map { [$0] } ?? updateFor as? [String] ?? []
+            for target in targets {
+                catalogDB.updaterNames[target, default: []].append(itemName ?? "")
+            }
+        }
+        if let itemName, !itemName.isEmpty, item["autoremove"] as? Bool ?? false {
+            catalogDB.autoremoveNames.append(itemName)
+        }
+
+        guard let itemName, let itemVersion = item["version"] as? String else {
             display.warning("Bad pkginfo: \(item)")
             continue
         }
-        // normalize the version
-        version = trimVersionString(version)
-        // unicode normalize the name
-        name = (name as NSString).precomposedStringWithCanonicalMapping
-
-        // build indexes for items by name and version
-        if nameTable[name] == nil {
-            nameTable[name] = [String: [Int]]()
-        }
-        if nameTable[name]?[version] == nil {
-            nameTable[name]?[version] = [Int]()
-        }
-        nameTable[name]?[version]?.append(index)
-
-        // build 'table' of receipts
-        for receipt in item["receipts"] as? [PlistDict] ?? [] {
-            if let pkgid = receipt["packageid"] as? String,
-               let vers = receipt["version"] as? String
-            {
-                if pkgidTable[pkgid] == nil {
-                    pkgidTable[pkgid] = [String: [Int]]()
-                }
-                if pkgidTable[pkgid]?[vers] == nil {
-                    pkgidTable[pkgid]?[vers] = [Int]()
-                }
-                pkgidTable[pkgid]?[vers]?.append(index)
-            }
-        }
+        // normalize the version, and unicode normalize the name
+        let version = trimVersionString(itemVersion)
+        let name = (itemName as NSString).precomposedStringWithCanonicalMapping
+        catalogDB.named[name, default: [:]][version, default: []].append(index)
     }
-
-    // build a list of update items
-    var updaters = catalogItems.filter {
-        $0["update_for"] != nil
-    }
-
-    // now fix possible admin errors where 'update_for' is a string instead
-    // of a list of strings
-    for (index, update) in updaters.enumerated() {
-        if let updateFor = update["update_for"] as? String {
-            // whoops it's a string instead of a list of strings
-            // let's fix it
-            updaters[index]["update_for"] = [updateFor]
-        }
-    }
-
-    // build a list of autoremove items
-    var autoremoveItems = catalogItems.filter {
-        $0["autoremove"] as? Bool ?? false
-    }.map {
-        $0["name"] as? String ?? ""
-    }.filter {
-        !$0.isEmpty
-    }
-    // now convert to a Set and back to get a list of unique items
-    autoremoveItems = Array(Set(autoremoveItems))
-
-    // now assemble the entire thing
-    var pkgdb = PlistDict()
-    pkgdb["named"] = nameTable // [String:[String:[Int]]]
-    pkgdb["receipts"] = pkgidTable // [String:[String:[Int]]]
-    pkgdb["updaters"] = updaters // [PlistDict]
-    pkgdb["autoremoveitems"] = autoremoveItems // [String]
-    pkgdb["items"] = catalogItems // [PlistDict]
-
-    return pkgdb
+    catalogDB.updaterNames = catalogDB.updaterNames.mapValues(unique)
+    catalogDB.autoremoveNames = unique(catalogDB.autoremoveNames)
+    return catalogDB
 }
 
-/// Adds packageids from each catalogitem to two dictionaries.
-/// One maps itemnames to receipt pkgids, the other maps receipt pkgids
-/// to itemnames
-func addPackageIDs(
-    _ catalogItems: [PlistDict],
-    itemNameToPkgID: inout [String: [String: [String]]],
-    pkgidToItemName: inout [String: [String: [String]]]
-) {
-    for item in catalogItems {
-        guard let name = item["name"] as? String else {
-            continue
-        }
-        if let receipts = item["receipts"] as? [PlistDict] {
-            if itemNameToPkgID[name] == nil {
-                itemNameToPkgID[name] = [String: [String]]()
-            }
-            for receipt in receipts {
-                guard let pkgid = receipt["packageid"] as? String,
-                      let version = receipt["version"] as? String
-                else {
-                    continue
-                }
-                if itemNameToPkgID[name]?[pkgid] == nil {
-                    itemNameToPkgID[name]?[pkgid] = [String]()
-                }
-                if let versions = itemNameToPkgID[name]?[pkgid],
-                   !versions.contains(version)
-                {
-                    itemNameToPkgID[name]?[pkgid]?.append(version)
-                }
-
-                if pkgidToItemName[pkgid] == nil {
-                    pkgidToItemName[pkgid] = [String: [String]]()
-                }
-                if pkgidToItemName[pkgid]?[name] == nil {
-                    pkgidToItemName[pkgid]?[name] = [String]()
-                }
-                if let versions = pkgidToItemName[pkgid]?[name],
-                   !versions.contains(version)
-                {
-                    pkgidToItemName[pkgid]?[name]?.append(version)
-                }
-            }
-        }
-    }
+/// Returns the names without duplicates, in their original order
+private func unique(_ names: [String]) -> [String] {
+    var seen = Set<String>()
+    return names.filter { seen.insert($0).inserted }
 }
 
 /// Searches the catalogs in a list for all items matching a given name.
@@ -300,36 +224,26 @@ func getAllItemsWithName(_ name: String, catalogList: [String]) -> [PlistDict] {
     let itemName = nameAndVersion(name, onlySplitOnHyphens: true).0
 
     display.debug1("Looking for all items matching: \(name)")
+    // PlistDict (aka [String: Any]) is not hashable, so we compare encoded representations
+    var addedItems = Set<Data>()
     for catalogName in catalogList {
-        if let catalogDB = Catalogs.shared.get(catalogName),
-           let items = catalogDB["items"] as? [PlistDict],
-           let nameTable = catalogDB["named"] as? CatalogDBTable,
-           let versionsDict = nameTable[itemName]
-        {
-            for (version, indexes) in versionsDict {
-                if version == "latest" {
-                    continue
-                }
-                for index in indexes {
-                    do {
-                        let item = items[index]
-                        // need to compare encoded representations because
-                        // PlistDict (aka [String: Any] is not hashable
-                        let itemEncoded = try plistToData(item)
-                        let alreadyAddedItem = try itemList.contains(
-                            where: { try plistToData($0) == itemEncoded }
-                        )
-                        if !alreadyAddedItem {
-                            let version = item["version"] as? String ?? "<unknown>"
-                            display.debug1("Adding item \(itemName), version \(version) from catalog \(catalogName)...")
-                            itemList.append(item)
-                        }
-                    } catch {
-                        // error converting an item to plistData. Really unlikely,
-                        // but if it happens we just don't add the item and continue on
-                    }
-                }
+        guard let catalogDB = Catalogs.shared.get(catalogName),
+              let versionsDict = catalogDB.named[itemName]
+        else {
+            continue
+        }
+        for index in versionsDict.filter({ $0.key != "latest" }).values.joined() {
+            let item = catalogDB.items[index]
+            // an item that can't be encoded is really unlikely, but if it happens
+            // we just don't add it
+            guard let itemEncoded = try? plistToData(item),
+                  addedItems.insert(itemEncoded).inserted
+            else {
+                continue
             }
+            let version = item["version"] as? String ?? "<unknown>"
+            display.debug1("Adding item \(itemName), version \(version) from catalog \(catalogName)...")
+            itemList.append(item)
         }
     }
 
@@ -348,35 +262,14 @@ func getAllItemsWithName(_ name: String, catalogList: [String]) -> [PlistDict] {
 /// Then filters against the removals list, which contains all the removals
 /// that have already been processed.
 func getAutoRemovalItems(installInfo: PlistDict, catalogList: [String]) -> [String] {
-    var autoremovalNames = [String]()
-    for catalogName in catalogList {
-        if let catalogDB = Catalogs.shared.get(catalogName),
-           let moreAutoremovalNames = catalogDB["autoremoveitems"] as? [String]
-        {
-            autoremovalNames += moreAutoremovalNames
-        }
-    }
-
-    var processedInstallsNames = [String]()
-    if let processedInstalls = installInfo["processed_installs"] as? [String] {
-        processedInstallsNames = processedInstalls.map {
-            nameAndVersion($0, onlySplitOnHyphens: true).0
-        }
-    }
-    var managedInstallsNames = [String]()
-    if let managedInstalls = installInfo["managed_installs"] as? [PlistDict] {
-        managedInstallsNames = managedInstalls.map {
-            $0["name"] as? String ?? ""
-        }
-    }
-    let processedUninstallsNames = installInfo["processed_uninstalls"] as? [String] ?? []
-    autoremovalNames = autoremovalNames.filter {
-        !processedInstallsNames.contains($0) &&
-            !managedInstallsNames.contains($0) &&
-            !processedUninstallsNames.contains($0)
-    }
-
-    return autoremovalNames
+    let processedInstalls = installInfo["processed_installs"] as? [String] ?? []
+    let managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
+    let processedNames = Set(processedInstalls.map { nameAndVersion($0, onlySplitOnHyphens: true).0 })
+        .union(managedInstalls.map { $0["name"] as? String ?? "" })
+        .union(installInfo["processed_uninstalls"] as? [String] ?? [])
+    return catalogList
+        .flatMap { Catalogs.shared.get($0)?.autoremoveNames ?? [] }
+        .filter { !processedNames.contains($0) }
 }
 
 /// Looks for updates for a given manifest item that is either
@@ -388,24 +281,9 @@ func getAutoRemovalItems(installInfo: PlistDict, catalogList: [String]) -> [Stri
 /// Returns a list of item names that are updates for manifestItem.
 func lookForUpdatesFor(_ manifestItem: String, catalogList: [String]) -> [String] {
     display.debug1("Looking for updates for: \(manifestItem)")
-    // get a list of catalog items that are updates for other items
-    var updateList = [String]()
-    for catalogName in catalogList {
-        if let catalogDB = Catalogs.shared.get(catalogName),
-           let updaters = catalogDB["updaters"] as? [PlistDict]
-        {
-            let updateItems = updaters.filter {
-                ($0["update_for"] as? [String] ?? []).contains(manifestItem)
-            }.map {
-                $0["name"] as? String ?? ""
-            }
-            if !updateItems.isEmpty {
-                updateList += updateItems
-            }
-        }
-    }
-    // make sure the list has only unique items
-    updateList = Array(Set(updateList))
+    let updateList = unique(catalogList.flatMap {
+        Catalogs.shared.get($0)?.updaterNames[manifestItem] ?? []
+    })
 
     if !updateList.isEmpty {
         display.debug1("Found \(updateList.count) update(s): \(updateList.joined(separator: ", "))")
@@ -428,7 +306,7 @@ func lookForUpdatesForName(_ manifestname: String,
     updateList += lookForUpdatesFor(altNameAndVersion, catalogList: catalogList)
 
     // make sure the list has only unique items
-    return Array(Set(updateList))
+    return unique(updateList)
 }
 
 /// Attempts to find the best match in itemDict for version
@@ -455,137 +333,105 @@ func bestVersionMatch(version: String, itemDict: [String: [String]]) -> String? 
     return nil
 }
 
-/// Analyze catalog data and installed packages in an attempt to determine what is installed.
-func analyzeInstalledPkgs() async -> PlistDict {
-    var itemNameToPkgID = [String: [String: [String]]]()
-    var pkgidToItemName = [String: [String: [String]]]()
-    for catalogName in Catalogs.shared.list() {
-        if let catalogDB = Catalogs.shared.get(catalogName),
-           let catalogItems = catalogDB["items"] as? [PlistDict]
-        {
-            addPackageIDs(
-                catalogItems,
-                itemNameToPkgID: &itemNameToPkgID,
-                pkgidToItemName: &pkgidToItemName
-            )
+/// What we know about installed items from their package receipts
+struct InstalledPkgsAnalysis {
+    /// the installed packages for each item name, including items that are only partly installed
+    fileprivate(set) var receiptsForName = [String: [String]]()
+    /// names of the items we think are installed
+    fileprivate(set) var installedNames = Set<String>()
+    /// names of the installed items that each installed package belongs to
+    fileprivate(set) var pkgReferences = [String: [String]]()
+
+    /// Records that an item is installed, and that its packages belong to it
+    fileprivate mutating func addInstalledItem(_ name: String) {
+        guard installedNames.insert(name).inserted else { return }
+        for pkgid in receiptsForName[name] ?? [] {
+            pkgReferences[pkgid, default: []].append(name)
         }
     }
-    // itemNameToPkgID now contains all receipts (pkgids) we know about
-    // from items in all available catalogs
+}
 
+/// Analyze catalog data and installed packages in an attempt to determine what is installed.
+/// The result is kept until the catalogs or receipts change, since we may need it for each
+/// item we remove.
+func analyzeInstalledPkgs() async -> InstalledPkgsAnalysis {
     let installedPkgs = await getInstalledPackages()
+    if let previous = Catalogs.shared.installedPkgs, previous.receipts == installedPkgs {
+        return previous.analysis
+    }
+    let catalogItems = Catalogs.shared.list().sorted().flatMap { Catalogs.shared.get($0)?.items ?? [] }
+    let analysis = analyzeInstalledPkgs(installedPkgs, catalogItems: catalogItems)
+    Catalogs.shared.installedPkgs = (installedPkgs, analysis)
+    return analysis
+}
 
-    var installed = [String]()
-    var partiallyInstalled = [String]()
-    var installedPkgsMatchedToName = [String: [String]]()
-    for (name, pkgidVersDict) in itemNameToPkgID {
-        // name is a pkgino name/manifest item name
-        var foundPkgCount = 0
-        for pkgid in pkgidVersDict.keys {
-            if installedPkgs.keys.contains(pkgid) {
-                foundPkgCount += 1
-                if installedPkgsMatchedToName[name] == nil {
-                    installedPkgsMatchedToName[name] = [String]()
-                }
-                installedPkgsMatchedToName[name]?.append(pkgid)
-            }
+private func analyzeInstalledPkgs(
+    _ installedPkgs: [String: String],
+    catalogItems: [PlistDict]
+) -> InstalledPkgsAnalysis {
+    // all receipts (pkgids) we know about, for each item name
+    var pkgidsForName = [String: [String]]()
+    // the versions of each receipt, by the names of the items that have it
+    var namesForPkgid = [String: [String: [String]]]()
+    for item in catalogItems {
+        guard let name = item["name"] as? String,
+              let receipts = item["receipts"] as? [PlistDict]
+        else {
+            continue
         }
-        if foundPkgCount == pkgidVersDict.count {
+        var pkgids = pkgidsForName[name] ?? []
+        for receipt in receipts {
+            guard let pkgid = receipt["packageid"] as? String,
+                  let version = receipt["version"] as? String
+            else {
+                continue
+            }
+            if namesForPkgid[pkgid]?[name] == nil {
+                pkgids.append(pkgid)
+            }
+            namesForPkgid[pkgid, default: [:]][name, default: []].append(version)
+        }
+        pkgidsForName[name] = pkgids
+    }
+
+    var analysis = InstalledPkgsAnalysis()
+    var partiallyInstalled = [String]()
+    // how many wholly or partially installed items have each installed package
+    var itemCounts = [String: Int]()
+    for (name, pkgids) in pkgidsForName.sorted(by: { $0.key < $1.key }) {
+        let foundPkgids = pkgids.filter { installedPkgs[$0] != nil }
+        if !foundPkgids.isEmpty {
+            analysis.receiptsForName[name] = foundPkgids
+            foundPkgids.forEach { itemCounts[$0, default: 0] += 1 }
+        }
+        if foundPkgids.count == pkgids.count {
             // we found all receipts by pkgid on disk
-            installed.append(name)
-        } else if foundPkgCount > 0 {
+            analysis.addInstalledItem(name)
+        } else if !foundPkgids.isEmpty {
             // we found only some receipts for the item on disk
             partiallyInstalled.append(name)
         }
     }
+
     // we pay special attention to the items that seem partially installed.
     // we need to see if there are any packages that are unique to this item
     // if there aren't, then this item probably isn't installed, and we're
     // just finding receipts that are shared with other items.
     for name in partiallyInstalled {
-        // get a list of pkgs for this item that are installed
-        let pkgsForThisName = installedPkgsMatchedToName[name] ?? []
-        // now build a list of all the pkgs referred to by all the other
-        // items that are either partially or entirely installed
-        var allOtherPkgs = [String]()
-        for otherName in installed {
-            allOtherPkgs += installedPkgsMatchedToName[otherName] ?? []
-        }
-        for otherName in partiallyInstalled {
-            if otherName != name {
-                allOtherPkgs += installedPkgsMatchedToName[otherName] ?? []
-            }
-        }
-        let uniquePkgs = Set(pkgsForThisName).subtracting(Set(allOtherPkgs))
-        if !uniquePkgs.isEmpty {
-            installed.append(name)
-        }
-    }
-
-    // now filter partiallyinstalled to remove those items we moved to installed
-    partiallyInstalled = partiallyInstalled.filter {
-        !installed.contains($0)
-    }
-
-    // build our reference table. For each item we think is installed,
-    // record the receipts on disk matched to the item
-    var references = [String: [String]]()
-    for name in installed {
-        for pkgid in installedPkgsMatchedToName[name] ?? [] {
-            if references[pkgid] == nil {
-                references[pkgid] = [String]()
-            }
-            references[pkgid]?.append(name)
+        if (analysis.receiptsForName[name] ?? []).contains(where: { itemCounts[$0] == 1 }) {
+            analysis.addInstalledItem(name)
         }
     }
 
     // look through all our installedpkgs, looking for ones that have not been
-    // attached to any Munki names yet
-    let orphans = Array(installedPkgs.keys).filter {
-        !references.keys.contains($0)
+    // attached to any Munki names yet, and attempt to match them
+    let matchedOrphans = installedPkgs.compactMap { pkgid, version -> String? in
+        guard analysis.pkgReferences[pkgid] == nil, let names = namesForPkgid[pkgid] else { return nil }
+        return bestVersionMatch(version: version, itemDict: names)
     }
+    matchedOrphans.sorted().forEach { analysis.addInstalledItem($0) }
 
-    // attempt to match orphans to Munki item names
-    var matchedOrphans = [String]()
-    for pkgid in orphans {
-        if let possibleMatchItems = pkgidToItemName[pkgid],
-           let installedPkgidVersion = installedPkgs[pkgid]
-        {
-            if let bestMatch = bestVersionMatch(
-                version: installedPkgidVersion,
-                itemDict: possibleMatchItems
-            ) {
-                matchedOrphans.append(bestMatch)
-            }
-        }
-    }
-
-    // process matched orphans
-    partiallyInstalled = partiallyInstalled.filter {
-        !matchedOrphans.contains($0)
-    }
-    for name in matchedOrphans {
-        if !installed.contains(name) {
-            installed.append(name)
-        }
-        for pkgid in installedPkgsMatchedToName[name] ?? [] {
-            if references[pkgid] == nil {
-                references[pkgid] = []
-            }
-            if let nameList = references[pkgid],
-               !nameList.contains(name)
-            {
-                references[pkgid]?.append(name)
-            }
-        }
-    }
-
-    // assemble everything
-    return [
-        "receipts_for_name": installedPkgsMatchedToName, // [String:[String]]
-        "installed_names": installed, // [String]
-        "pkg_references": references, // [String:[String]]
-    ]
+    return analysis
 }
 
 /// Searches the catalogs in list for an item matching the given name that
@@ -765,8 +611,7 @@ func getItemDetail(
 
     for catalogName in catalogList {
         if let catalogDB = Catalogs.shared.get(catalogName),
-           let namedTable = catalogDB["named"] as? CatalogDBTable,
-           let itemsMatchingName = namedTable[name]
+           let itemsMatchingName = catalogDB.named[name]
         {
             var indexList = [Int]()
             if version == "latest" {
@@ -788,17 +633,15 @@ func getItemDetail(
                 // iterate through list of items with matching name, highest
                 // version first, looking for first one that passes all the
                 // conditional tests (if any)
-                if let items = catalogDB["items"] as? [PlistDict] {
-                    let item = items[index]
-                    if munkiVersionOK(item),
-                       osVersionOK(item),
-                       cpuArchOK(item),
-                       await installableConditionOK(item),
-                       deploymentOK(item)
-                    {
-                        display.debug1("Found \(item["name"] as? String ?? "<unknown>"), version \(item["version"] as? String ?? "<unknown>") in catalog \(catalogName)")
-                        return item
-                    }
+                let item = catalogDB.items[index]
+                if munkiVersionOK(item),
+                   osVersionOK(item),
+                   cpuArchOK(item),
+                   await installableConditionOK(item),
+                   deploymentOK(item)
+                {
+                    display.debug1("Found \(item["name"] as? String ?? "<unknown>"), version \(item["version"] as? String ?? "<unknown>") in catalog \(catalogName)")
+                    return item
                 }
             }
         }
