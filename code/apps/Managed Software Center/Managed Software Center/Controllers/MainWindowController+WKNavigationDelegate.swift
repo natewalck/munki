@@ -74,12 +74,12 @@ extension MainWindowController: WKNavigationDelegate {
     
     /// Returns index of a sidebar item that has the given page. -1 if none
     func sidebarHasItemWithURL(_ url: String) -> Int {
+        // pages can have spaces in their names, which are written as %20 in some places
+        let page = unquote(url)
+        let normalizedPage = munkiURL(from: page)
         for (index, item) in sidebar_items.enumerated() {
-            if item.page == url {
-                return index
-            }
-            let munkiURL = munkiURL(from: url)
-            if item.page == munkiURL {
+            let itemPage = unquote(item.page)
+            if itemPage == page || itemPage == normalizedPage {
                 return index
             }
         }
@@ -98,21 +98,8 @@ extension MainWindowController: WKNavigationDelegate {
         } else {
             msc_debug_log("Requested URL is \(main_url)")
         }
-        // used if the page itself has no sidebar item
-        let fallback: MunkiURL?
-        if (pagename == "category-all.html" ||
-            pagename.hasPrefix("detail-") ||
-            pagename.hasPrefix("filter-") ||
-            pagename.hasPrefix("developer-")) {
-            fallback = .software
-        } else if pagename == "categories.html" || pagename.hasPrefix("category-") {
-            fallback = .categories
-        } else if pagename == "updates.html" || pagename.hasPrefix("updatedetail-") {
-            fallback = .updates
-        } else {
-            fallback = nil
-        }
-        highlightSidebarItem(forPageURL: main_url.absoluteString, fallback: fallback)
+        highlightSidebarItem(forPageURL: main_url.absoluteString,
+                             fallback: pagename == "updates.html" ? .updates : nil)
     }
     
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

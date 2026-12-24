@@ -17,13 +17,16 @@ final class NativePageModel: ObservableObject {
     struct Content {
         /// Page name used by the CustomPages preference, such as "myitems"
         let name: String
+        let showcase: NativeLayout?
         let layout: NativeLayout
-        let footer: NativeLayout
+        let footer: NativeLayout?
         /// Changes when the page is refreshed, so that updated icons are noticed
         let revision: Int
 
         var placeholders: Set<String> {
-            return layout.placeholders.union(footer.placeholders)
+            return [showcase, layout, footer].reduce(into: Set<String>()) { names, layout in
+                names.formUnion(layout?.placeholders ?? [])
+            }
         }
     }
 
@@ -120,12 +123,17 @@ struct NativePageView: View {
                                         revision: model.content.revision)
             ScrollView {
                 VStack(spacing: 0) {
+                    if let showcase = model.content.showcase {
+                        TopLevelBlocksView(blocks: showcase.blocks, page: model.page, context: context)
+                    }
                     TopLevelBlocksView(blocks: model.content.layout.blocks,
                                        page: model.page, context: context)
                     // keeps the footer at the bottom of the window on short pages
-                    Spacer(minLength: 20)
-                    TopLevelBlocksView(blocks: model.content.footer.blocks, alignment: .center,
-                                       page: model.page, context: context)
+                    Spacer(minLength: model.content.footer == nil ? 0 : 20)
+                    if let footer = model.content.footer {
+                        TopLevelBlocksView(blocks: footer.blocks, alignment: .center,
+                                           page: model.page, context: context)
+                    }
                 }
                 .frame(minHeight: geometry.size.height)
                 .frame(maxWidth: .infinity)
@@ -235,7 +243,7 @@ private struct LayoutBlockView: View {
                 }
                 .frame(width: optional(style.width), height: optional(style.height),
                        alignment: style.alignment.frame)
-                .frame(maxWidth: style.width == nil ? .infinity : nil,
+                .frame(maxWidth: style.width == nil && style.fillWidth ? .infinity : nil,
                        alignment: style.alignment.frame)
             }
         case .grid:

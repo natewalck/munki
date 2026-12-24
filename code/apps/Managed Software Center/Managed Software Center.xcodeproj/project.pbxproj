@@ -67,6 +67,9 @@
 		A1D0F00120FA000100000016 /* PageHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000006 /* PageHistory.swift */; };
 		A1D0F00120FA000100000017 /* FormattedText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000007 /* FormattedText.swift */; };
 		A1D0F00120FA000100000018 /* FormattedTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000008 /* FormattedTextView.swift */; };
+		A1D0F00120FA00010000001A /* SoftwarePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA00010000000A /* SoftwarePage.swift */; };
+		A1D0F00120FA00010000001B /* CategoriesPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA00010000000B /* CategoriesPage.swift */; };
+		A1D0F00120FA00010000001C /* DetailPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA00010000000C /* DetailPage.swift */; };
 		A1D0F00120FA000100000019 /* LayoutImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000009 /* LayoutImage.swift */; };
 		A1D0F00120FA000100000031 /* PageHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000021 /* PageHistoryTests.swift */; };
 		A1D0F00120FA000100000032 /* FormattedTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000022 /* FormattedTextTests.swift */; };
@@ -214,6 +217,9 @@
 		A1D0F00120FA000100000006 /* PageHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageHistory.swift; sourceTree = "<group>"; };
 		A1D0F00120FA000100000007 /* FormattedText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattedText.swift; sourceTree = "<group>"; };
 		A1D0F00120FA000100000008 /* FormattedTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattedTextView.swift; sourceTree = "<group>"; };
+		A1D0F00120FA00010000000A /* SoftwarePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftwarePage.swift; sourceTree = "<group>"; };
+		A1D0F00120FA00010000000B /* CategoriesPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoriesPage.swift; sourceTree = "<group>"; };
+		A1D0F00120FA00010000000C /* DetailPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailPage.swift; sourceTree = "<group>"; };
 		A1D0F00120FA000100000009 /* LayoutImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutImage.swift; sourceTree = "<group>"; };
 		A1D0F00120FA000100000021 /* PageHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageHistoryTests.swift; sourceTree = "<group>"; };
 		A1D0F00120FA000100000022 /* FormattedTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattedTextTests.swift; sourceTree = "<group>"; };
@@ -332,6 +338,9 @@
 				A1D0F00120FA000100000006 /* PageHistory.swift */,
 				A1D0F00120FA000100000007 /* FormattedText.swift */,
 				A1D0F00120FA000100000008 /* FormattedTextView.swift */,
+				A1D0F00120FA00010000000A /* SoftwarePage.swift */,
+				A1D0F00120FA00010000000B /* CategoriesPage.swift */,
+				A1D0F00120FA00010000000C /* DetailPage.swift */,
 				A1D0F00120FA000100000009 /* LayoutImage.swift */,
 			);
 			path = "Managed Software Center";
@@ -619,6 +628,9 @@
 				A1D0F00120FA000100000016 /* PageHistory.swift in Sources */,
 				A1D0F00120FA000100000017 /* FormattedText.swift in Sources */,
 				A1D0F00120FA000100000018 /* FormattedTextView.swift in Sources */,
+				A1D0F00120FA00010000001A /* SoftwarePage.swift in Sources */,
+				A1D0F00120FA00010000001B /* CategoriesPage.swift in Sources */,
+				A1D0F00120FA00010000001C /* DetailPage.swift in Sources */,
 				A1D0F00120FA000100000019 /* LayoutImage.swift in Sources */,
 				C0546BD820FDAD82003FE5A6 /* power.swift in Sources */,
 				849BF6362E104D9D004A020D /* MainWindowController+NSWindowDelegate.swift in Sources */,

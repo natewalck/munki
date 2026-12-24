@@ -74,6 +74,11 @@ struct PageHistory<NativePage: AnyObject, WebPage: AnyObject> {
         _ = pages.popLast()
     }
 
+    mutating func replaceCurrent(with page: NativePage) {
+        removeCurrent()
+        open(page)
+    }
+
     /// Call when the current page has no Back button
     mutating func removeAllButCurrent() {
         pages.removeFirst(max(pages.count - 1, 0))

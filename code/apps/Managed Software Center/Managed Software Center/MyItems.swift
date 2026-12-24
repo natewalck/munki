@@ -11,14 +11,14 @@ import Foundation
 // the user has chosen
 
 /// Statuses that offer a link to the Updates page
-private let pendingStatuses = [
+let pendingStatuses = [
     "install-requested", "will-be-installed", "update-will-be-installed",
     "removal-requested", "will-be-removed",
 ]
-private let busyStatuses = ["downloading", "preparing-removal", "installing", "removing"]
+let busyStatuses = ["downloading", "preparing-removal", "installing", "removing"]
 private let removalStatuses = ["will-be-removed", "removal-requested"]
 /// Statuses shown in the warning color, as they are on the HTML pages
-private let highlightedStatuses = pendingStatuses + [
+let highlightedStatuses = pendingStatuses + [
     "downloading", "preparing-removal", "update-available",
     "install-error", "removal-error", "unavailable",
 ]
@@ -82,7 +82,7 @@ final class MyItemsPage: NativePage {
                    defaultLayout: defaultMyItemsLayout)
     }
 
-    override func contents() -> NativePageContents {
+    override func contents() -> NativePageContents? {
         var contents = NativePageContents()
         contents.values = [
             "my_items_header_label": MSCLocalizedString(
@@ -95,10 +95,7 @@ final class MyItemsPage: NativePage {
                 comment: "No Installed Software secondary text"),
         ]
         var names = Set<String>()
-        contents.lists[""] = getMyItemsList()
-            .sorted {
-                $0["display_name_lower"] as? String ?? "" < $1["display_name_lower"] as? String ?? ""
-            }
+        contents.lists[""] = sortedByDisplayName(getMyItemsList())
             .filter { names.insert($0["name"] as? String ?? "").inserted }
         return contents
     }

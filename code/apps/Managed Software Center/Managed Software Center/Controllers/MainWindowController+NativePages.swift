@@ -9,14 +9,36 @@ import Cocoa
 import SwiftUI
 import WebKit
 
-// Native pages are views that sit on top of the web view, which shows all other pages.
+// Native pages are views that sit on top of the web view, which shows the Updates page and
+// web sites that were added to the sidebar.
 // The web view's history knows nothing about native pages, so the Back button uses ours.
 
-/// Returns the page with this name, or nil if we don't have a native one
+/// Returns the page with this name, or nil if it's a web page
 func nativePage(named name: String) -> NativePage? {
-    switch name {
-    case "myitems": return MyItemsPage()
-    default: return nil
+    if name == "updates" {
+        return nil
+    }
+    let parts = name.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+    let kind = parts.first ?? ""
+    let value = parts.count > 1 ? String(parts[1]) : ""
+    switch kind {
+    case "myitems":
+        return MyItemsPage()
+    case "categories":
+        return CategoriesPage()
+    case "category":
+        return SoftwarePage(name: name, selection: ["", "all"].contains(value) ? .standard : .category(value))
+    case "developer":
+        return SoftwarePage(name: name, selection: value.isEmpty ? .standard : .developer(value))
+    case "filter":
+        return SoftwarePage(name: name, selection: value.isEmpty ? .standard : .search(value))
+    case "detail":
+        return DetailPage(optionalItemNamed: value, pageName: name)
+    case "updatedetail":
+        return DetailPage(updateWithIdentifier: value, pageName: name)
+    default:
+        // says that it could not be found
+        return NativePage(name: name, layoutName: name, sidebarURL: nil, defaultLayout: [:])
     }
 }
 
@@ -52,8 +74,14 @@ extension MainWindowController {
             return true
         }
         guard let page = nativePage(named: name) else { return false }
-        nativePages.history.open(page)
-        showCurrentNativePage()
+        if page.isSearch, let currentPage = currentNativePage, currentPage.isSearch {
+            nativePages.history.replaceCurrent(with: page)
+            showCurrentNativePage()
+            removeView(of: currentPage)
+        } else {
+            nativePages.history.open(page)
+            showCurrentNativePage()
+        }
         return true
     }
 
@@ -115,10 +143,11 @@ extension MainWindowController {
     func openNativePageLink(_ link: String) {
         let munkiScheme = "munki://"
         if link.hasPrefix(munkiScheme) {
-            // names of categories and developers can have characters that aren't
-            // allowed in the host part of a URL
-            let name = pageName(fromFilename: unquote(String(link.dropFirst(munkiScheme.count))))
-            if showNativePage(named: name) {
+            let quotedName = String(link.dropFirst(munkiScheme.count))
+            if URL(string: link)?.host.map({ unquote($0) }) != unquote(quotedName) {
+                // names of categories and developers can have characters that aren't
+                // allowed in the host part of a URL, such as slashes
+                _ = showNativePage(named: pageName(fromFilename: unquote(quotedName)))
                 return
             }
         }

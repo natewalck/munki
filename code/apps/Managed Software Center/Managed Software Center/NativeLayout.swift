@@ -143,6 +143,8 @@ struct LayoutStyle: Equatable {
     let selectable: Bool
     /// True for rows and columns that reach the edges of the page
     let fullWidth: Bool
+    /// False for columns that are only as wide as their contents
+    let fillWidth: Bool
 
     init(_ source: [String: Any]) {
         func number(_ key: String) -> Double? {
@@ -166,6 +168,7 @@ struct LayoutStyle: Equatable {
         uppercase = (source["uppercase"] as? NSNumber)?.boolValue ?? false
         selectable = (source["selectable"] as? NSNumber)?.boolValue ?? false
         fullWidth = (source["full_width"] as? NSNumber)?.boolValue ?? false
+        fillWidth = (source["fill_width"] as? NSNumber)?.boolValue ?? true
     }
 }
 

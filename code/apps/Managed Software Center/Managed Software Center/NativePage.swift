@@ -44,10 +44,20 @@ class NativePage {
 
     // MARK: For subclasses
 
-    /// Called each time the page is shown or refreshed
-    func contents() -> NativePageContents {
-        return NativePageContents()
+    /// Called each time the page is shown or refreshed. Returns nil if there is nothing with
+    /// the page's name.
+    func contents() -> NativePageContents? {
+        return nil
     }
+
+    /// True if the page starts with the banner
+    var hasShowcase: Bool { return false }
+
+    var hasFooter: Bool { return true }
+
+    /// True for search results. A new search takes the place of the previous one, since
+    /// we search while the user types.
+    var isSearch: Bool { return false }
 
     /// Called when the user clicks a button
     func performAction(_ action: LayoutBlock.Action, for item: LayoutItem,
@@ -70,13 +80,18 @@ class NativePage {
     /// Displays the current contents, layout and wording.
     /// - Parameter animated: True to fade items that were added or removed
     func refresh(in controller: MainWindowController, animated: Bool = false) {
-        let contents = self.contents()
-        let layout = NativePageModel.Content(
-            name: layoutName,
-            layout: nativeLayout(forPage: layoutName, defaultLayout: defaultLayout),
-            footer: nativeLayout(forPage: "footer", defaultLayout: defaultFooterLayout),
+        let foundContents = self.contents()
+        let contents = foundContents ?? notFoundContents()
+        let isFound = foundContents != nil
+        let content = NativePageModel.Content(
+            name: isFound ? layoutName : "notfound",
+            showcase: hasShowcase ? sharedLayout("showcase", defaultLayout: defaultShowcaseLayout) : nil,
+            layout: isFound ? nativeLayout(forPage: layoutName, defaultLayout: defaultLayout)
+                : nativeLayout(forPage: "notfound", defaultLayout: notFoundLayout),
+            footer: hasFooter ? sharedLayout("footer", defaultLayout: defaultFooterLayout) : nil,
             revision: (model?.content.revision ?? 0) + 1
         )
+        let placeholders = content.placeholders
         let labels = GenericItem()
         labels.addGeneralLabels()
         pageValues = labels.my.compactMapValues { $0 as? String }
@@ -84,20 +99,20 @@ class NativePage {
         let pageItem: LayoutItem
         if let item = contents.item {
             pageItem = layoutItem(from: item, id: item["name"] as? String ?? "",
-                                  placeholders: layout.placeholders, pageValues: pageValues)
+                                  placeholders: placeholders, pageValues: pageValues)
                 .replacingValues(with: pageValues)
         } else {
             pageItem = LayoutItem(id: "", name: "", status: "", values: pageValues)
         }
         let lists = contents.lists.mapValues { items in
-            layoutItems(from: items, placeholders: layout.placeholders, pageValues: pageValues)
+            layoutItems(from: items, placeholders: placeholders, pageValues: pageValues)
         }
         if let model {
-            model.show(layout, pageItem: pageItem, lists: lists, animated: animated)
+            model.show(content, pageItem: pageItem, lists: lists, animated: animated)
             return
         }
         model = NativePageModel(
-            content: layout,
+            content: content,
             pageItem: pageItem,
             lists: lists,
             performAction: { [weak self, weak controller] action, item in
@@ -156,6 +171,39 @@ private let defaultFooterLayout: [String: Any] = [
         ] as [[String: Any]]],
     ] as [[String: Any]],
 ]
+
+private let notFoundLayout: [String: Any] = [
+    "blocks": [
+        ["type": "text", "text": "${item_not_found_title}",
+         "font_size": 32, "font_weight": "bold", "padding_bottom": 8],
+        ["type": "divider"],
+        ["type": "column", "alignment": "center", "padding_top": 100, "blocks": [
+            ["type": "text", "text": "${item_not_found_message}", "alignment": "center",
+             "font_size": 20, "font_weight": "bold"],
+        ] as [[String: Any]]],
+    ] as [[String: Any]],
+]
+
+private func notFoundContents() -> NativePageContents {
+    return NativePageContents(values: [
+        "item_not_found_title": MSCLocalizedString(
+            "Not Found", comment: "Item Not Found title"),
+        "item_not_found_message": MSCLocalizedString(
+            "Cannot display the requested item.", comment: "Item Not Found message"),
+    ])
+}
+
+/// Returns the layout of something that is on several pages, or nil if the admin has
+/// removed it by leaving its list of blocks empty
+private func sharedLayout(_ name: String, defaultLayout: [String: Any]) -> NativeLayout? {
+    let customPages = munkiPref("CustomPages") as? [String: Any]
+    if let customPage = customPages?[name] as? [String: Any],
+       let blocks = customPage["blocks"] as? [Any], blocks.isEmpty
+    {
+        return nil
+    }
+    return nativeLayout(forPage: name, defaultLayout: defaultLayout)
+}
 
 /// Returns the admin's layout from the CustomPages preference, or else our own
 private func nativeLayout(forPage page: String, defaultLayout: [String: Any]) -> NativeLayout {
