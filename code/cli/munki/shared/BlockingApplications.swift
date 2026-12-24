@@ -20,10 +20,10 @@
 import Foundation
 
 /// Tries to determine if the application in appname is currently running
-func isAppRunning(_ appName: String) -> Bool {
+/// - Parameter procList: paths of the running processes. Get this once to check several apps.
+func isAppRunning(_ appName: String, procList: [String] = getRunningProcesses()) -> Bool {
     let display = DisplayAndLog.main
     display.detail("Checking if \(appName) is running...")
-    let procList = getRunningProcesses()
     var matchingItems = [String]()
     if appName.hasPrefix("/") {
         // search by exact path
@@ -57,7 +57,8 @@ func blockingApplicationsRunning(_ pkginfo: PlistDict) -> Bool {
     let display = DisplayAndLog.main
     let appNames = blockingApplicationsForItem(pkginfo)
     display.debug1("Checking for \(appNames)")
-    let runningApps = appNames.filter { isAppRunning($0) }
+    let procList = appNames.isEmpty ? [] : getRunningProcesses()
+    let runningApps = appNames.filter { isAppRunning($0, procList: procList) }
     if !runningApps.isEmpty {
         let itemName = pkginfo["name"] as? String ?? "<unknown>"
         display.detail("Blocking apps for \(itemName) are running:")

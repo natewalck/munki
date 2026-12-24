@@ -123,3 +123,20 @@ struct parseFirstPlistTests {
         #expect(remainingText == notPlistText)
     }
 }
+
+struct allPlistsTests {
+    private func plist(_ value: String) -> String {
+        return "<?xml version=\"1.0\"?>\n<plist version=\"1.0\"><string>\(value)</string></plist>"
+    }
+
+    @Test func findsEveryPlistInOrder() {
+        // (characters that are more than one UTF-16 unit must not throw off the positions)
+        let plists = [plist("one"), plist("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} caf\u{65}\u{301}"), plist("three")]
+        #expect(allPlists(inString: "junk\n" + plists.joined(separator: "\n") + "\nmore") == plists)
+    }
+
+    @Test func ignoresAnIncompletePlist() {
+        #expect(allPlists(inString: plist("one") + "<?xml version=\"1.0\"?><plist>") == [plist("one")])
+        #expect(allPlists(inString: "").isEmpty)
+    }
+}

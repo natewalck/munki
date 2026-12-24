@@ -687,6 +687,22 @@
 		ADAA4F01B52BD17DCD85A703 /* orderedtasksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB555BD95C2065FF20E620E /* orderedtasksTests.swift */; };
 		AD77AF28076D606938EA8CE3 /* repocleanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD2D863AFF05D72391330CB1 /* repocleanTests.swift */; };
 		ADDFBF6A5964CB8F1212B9B5 /* catalogdatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD668FCD8F3743A595710EAB /* catalogdatabaseTests.swift */; };
+		C06E5A000000000000000002 /* installs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06E5A000000000000000001 /* installs.swift */; };
+		C06E5A000000000000000003 /* installs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06E5A000000000000000001 /* installs.swift */; };
+		C06E5A000000000000000004 /* installs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06E5A000000000000000001 /* installs.swift */; };
+		C06E5A000000000000000006 /* removals.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06E5A000000000000000005 /* removals.swift */; };
+		C06E5A000000000000000007 /* removals.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06E5A000000000000000005 /* removals.swift */; };
+		C06E5A000000000000000008 /* removals.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06E5A000000000000000005 /* removals.swift */; };
+		C06E5A00000000000000000A /* receiptdb.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06E5A000000000000000009 /* receiptdb.swift */; };
+		C06E5A00000000000000000B /* receiptdb.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06E5A000000000000000009 /* receiptdb.swift */; };
+		C06E5A00000000000000000C /* receiptdb.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06E5A000000000000000009 /* receiptdb.swift */; };
+		C06E5A00000000000000000D /* receiptdb.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06E5A000000000000000009 /* receiptdb.swift */; };
+		C06E5A00000000000000000F /* installerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06E5A00000000000000000E /* installerTests.swift */; };
+		C06E5A000000000000000010 /* installer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D9C29C2C6151350019A067 /* installer.swift */; };
+		C06E5A000000000000000011 /* pkg.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D9C2932C5F08CA0019A067 /* pkg.swift */; };
+		C06E5A000000000000000012 /* BlockingApplications.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0684E3C2DC19C7A0091E774 /* BlockingApplications.swift */; };
+		C06E5A000000000000000013 /* processes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D9C29F2C6175A10019A067 /* processes.swift */; };
+		C06E5A000000000000000014 /* UNIXProcessInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06C21392C88CA1F0023E9D9 /* UNIXProcessInfo.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1069,6 +1085,10 @@
 		ADB555BD95C2065FF20E620E /* orderedtasksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = orderedtasksTests.swift; sourceTree = "<group>"; };
 		AD2D863AFF05D72391330CB1 /* repocleanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = repocleanTests.swift; sourceTree = "<group>"; };
 		AD668FCD8F3743A595710EAB /* catalogdatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = catalogdatabaseTests.swift; sourceTree = "<group>"; };
+		C06E5A000000000000000001 /* installs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = installs.swift; sourceTree = "<group>"; };
+		C06E5A000000000000000005 /* removals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = removals.swift; sourceTree = "<group>"; };
+		C06E5A000000000000000009 /* receiptdb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = receiptdb.swift; sourceTree = "<group>"; };
+		C06E5A00000000000000000E /* installerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = installerTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1317,7 +1337,10 @@
 			children = (
 				C0D9C2962C6012C80019A067 /* dmg.swift */,
 				C0D9C29C2C6151350019A067 /* installer.swift */,
+				C06E5A000000000000000001 /* installs.swift */,
 				C0D9C2932C5F08CA0019A067 /* pkg.swift */,
+				C06E5A000000000000000009 /* receiptdb.swift */,
+				C06E5A000000000000000005 /* removals.swift */,
 				C043ED222C483EEE0047C025 /* rmpkgs.swift */,
 			);
 			path = installer;
@@ -1611,6 +1634,7 @@
 				C0AD961D2F3E58D80029A293 /* factsTests.swift */,
 				C0AD961E2F3E58D80029A293 /* fetchTests.swift */,
 				C0D0A0042FE1000000000002 /* gurlTests.swift */,
+				C06E5A00000000000000000E /* installerTests.swift */,
 				C0D0A0032FE1000000000002 /* downloadthrottleTests.swift */,
 				C0AD961F2F3E58D80029A293 /* fileUtilsTests.swift */,
 				C0AD96202F3E58D80029A293 /* installationstateTests.swift */,
@@ -2461,6 +2485,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C06E5A000000000000000014 /* UNIXProcessInfo.swift in Sources */,
+				C06E5A000000000000000013 /* processes.swift in Sources */,
+				C06E5A000000000000000012 /* BlockingApplications.swift in Sources */,
+				C06E5A000000000000000011 /* pkg.swift in Sources */,
+				C06E5A000000000000000010 /* installer.swift in Sources */,
+				C06E5A00000000000000000F /* installerTests.swift in Sources */,
+				C06E5A00000000000000000D /* receiptdb.swift in Sources */,
+				C06E5A000000000000000008 /* removals.swift in Sources */,
+				C06E5A000000000000000004 /* installs.swift in Sources */,
 				ADDFBF6A5964CB8F1212B9B5 /* catalogdatabaseTests.swift in Sources */,
 				AD77AF28076D606938EA8CE3 /* repocleanTests.swift in Sources */,
 				ADAA4F01B52BD17DCD85A703 /* orderedtasksTests.swift in Sources */,
@@ -2585,6 +2618,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C06E5A00000000000000000A /* receiptdb.swift in Sources */,
+				C06E5A000000000000000006 /* removals.swift in Sources */,
+				C06E5A000000000000000002 /* installs.swift in Sources */,
 				C07A9D9D2C86CB3A00D5D4B2 /* msuoptions.swift in Sources */,
 				C001B53B2DC9D02700C67F9F /* authrestart.swift in Sources */,
 				C0209B892C63DDF1007664A0 /* info.swift in Sources */,
@@ -2672,6 +2708,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C06E5A00000000000000000B /* receiptdb.swift in Sources */,
+				C06E5A000000000000000007 /* removals.swift in Sources */,
+				C06E5A000000000000000003 /* installs.swift in Sources */,
 				AD923850A18953C1C2711450 /* dmgpkginfo.swift in Sources */,
 				AD786DDBC4799052EAA6C0C8 /* installsitems.swift in Sources */,
 				ADB203164D22DDBEFF738BE8 /* catalogdatabase.swift in Sources */,
@@ -2942,6 +2981,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C06E5A00000000000000000C /* receiptdb.swift in Sources */,
 				C0EC07702F044AC70051894F /* stringutils.swift in Sources */,
 				C0E994052C5BF4E5006FDF44 /* reports.swift in Sources */,
 				C0E994032C5BF4CF006FDF44 /* munkilog.swift in Sources */,
