@@ -28,69 +28,10 @@ function setInnerHTMLforElementID(elementID, encodedData) {
     }
 }
 
-function addToInnerHTMLforElementID(elementID, encodedData) {
-    var theElement = document.getElementById(elementID);
-    if (theElement != null) {
-        var decodedData = b64DecodeUnicode(encodedData);
-        theElement.innerHTML = theElement.innerHTML + decodedData;
-    }
-}
-
 function setInnerTextforElementID(elementID, encodedData) {
     var theElement = document.getElementById(elementID);
     if (theElement != null) {
         var decodedData = b64DecodeUnicode(encodedData);
         theElement.innerText = decodedData;
-    }
-}
-
-function removeElementByID(elementID) {
-    var elem = document.getElementById(elementID);
-    if (elem != null) {
-        elem.parentNode.removeChild(elem);
-        return true;
-    }
-    return false;
-}
-
-// status update functions
-
-function updateProgress(percent_done) {
-    var progress_bar = document.getElementById("progress-bar");
-    if (progress_bar != null) {
-        progress_bar.parentElement.classList.remove("hidden");
-        if (Number(percent_done) < 0) {
-            progress_bar.removeAttribute("value");
-        } else {
-            progress_bar.setAttribute("value", percent_done.toString());
-        }
-    }
-}
-
-function hideStopButton() {
-    var install_btn = document.getElementById("install-all-button-text");
-    if (install_btn != null) {
-        install_btn.classList.add("hidden");
-    }
-}
-
-function showStopButton() {
-    var install_btn = document.getElementById("install-all-button-text");
-    if (install_btn != null) {
-        install_btn.classList.remove("hidden");
-    }
-}
-
-function disableStopButton() {
-    var install_btn = document.getElementById("install-all-button-text");
-    if (install_btn != null) {
-        install_btn.classList.add("disabled");
-    }
-}
-
-function enableStopButton() {
-    var install_btn = document.getElementById("install-all-button-text");
-    if (install_btn != null) {
-        install_btn.classList.remove("disabled");
     }
 }

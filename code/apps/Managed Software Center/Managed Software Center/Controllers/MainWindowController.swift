@@ -708,12 +708,8 @@ class MainWindowController: NSWindowController {
     func addJSmessageHandlers() {
         // define messages JavaScript can send us
         wkContentController.add(self, name: "openExternalLink")
-        wkContentController.add(self, name: "installButtonClicked")
-        wkContentController.add(self, name: "showButtonClicked")
         wkContentController.add(self, name: "actionButtonClicked")
         wkContentController.add(self, name: "changeSelectedCategory")
-        wkContentController.add(self, name: "updateOptionalInstallButtonClicked")
-        wkContentController.add(self, name: "updateOptionalInstallButtonFinishAction")
         wkContentController.add(self, name: "downloadAnywayButtonClicked")
     }
 
@@ -1393,103 +1389,6 @@ class MainWindowController: NSWindowController {
         }
     }
     
-    func updateOptionalInstallButtonFinishAction(_ item_name: String) {
-        // Perform the required action when a user clicks
-        // the cancel or add button in the updates list
-        msc_debug_log("Called updateOptionalInstallButtonFinishAction for \(item_name)")
-        guard let item = optionalItem(forName: item_name) else {
-            msc_debug_log(
-                "Unexpected error: Can't find item for \(item_name)")
-            return
-        }
-        
-        // remove row for this item from its current table
-        webView.evaluateJavaScript("removeElementByID('\(item_name)_update_item')")
-        
-        // update item status
-        if !update_status_for_item(item) {
-            // there was a problem, can't continue
-            msc_debug_log(
-                "Unexpected error: Can't update status of \(item_name)")
-            return
-        }
-        
-        let current_status = item.status
-        msc_log("user", "optional_install_\(item.raw_status)", msg: item_name)
-        if pythonishBool(item["needs_update"]) {
-            // make some new HTML for the updated item
-            let item_template = getTemplate("update_item_template.html")
-            item["added_class"] = "added"
-            let item_html = item_template.substitute(item)
-            if current_status == .installRequested
-                || current_status == .updateWillBeInstalled
-                || current_status == .installed {
-                // add the node to the updates-to-install table
-                addToInnerHTML(item_html, elementID: "updates-to-install-table")
-            }
-            if current_status == .updateAvailable {
-                // add the node to the other-updates table
-                addToInnerHTML(item_html, elementID: "other-updates-table")
-            }
-        }
-        if (item["uninstall_only"] as? Bool ?? false) && current_status == .removalRequested {
-            // user just queued an optional-uninstall item for removal;
-            // add it to the main updates-to-install table so it's visible
-            let item_template = getTemplate("update_item_template.html")
-            item["added_class"] = "added"
-            let item_html = item_template.substitute(item)
-            addToInnerHTML(item_html, elementID: "updates-to-install-table")
-        }
-        if (item["uninstall_only"] as? Bool ?? false) && current_status == .installed {
-            // user cancelled a pending removal; move item back to the suggested-removals table
-            let item_template = getTemplate("update_item_template.html")
-            item["added_class"] = "added"
-            let item_html = item_template.substitute(item)
-            addToInnerHTML(item_html, elementID: "optional-uninstalls-table")
-        }
-        
-        // might need to toggle visibility of other updates div
-        // find any optional installs with status update available
-        let other_updates = getOptionalInstallItems().filter(
-            { $0.status == .updateAvailable }
-        )
-        if other_updates.isEmpty {
-            webView.evaluateJavaScript("document.getElementById('other-updates').classList.add('hidden')")
-        } else {
-            webView.evaluateJavaScript("document.getElementById('other-updates').classList.remove('hidden')")
-        }
-
-        // might need to toggle visibility of optional-uninstalls div
-        let optional_uninstall_items = getOptionalInstallItems().filter(
-            { ($0["uninstall_only"] as? Bool ?? false) &&
-              $0.status == .installed }
-        )
-        if optional_uninstall_items.isEmpty {
-            webView.evaluateJavaScript("document.getElementById('optional-uninstalls').classList.add('hidden')")
-        } else {
-            webView.evaluateJavaScript("document.getElementById('optional-uninstalls').classList.remove('hidden')")
-        }
-        
-        // update the updates-to-install header to reflect the new list of
-        // updates to install
-        let effectiveCount = getEffectiveUpdateList().count
-        let appleCount = getAppleUpdates().count
-        setInnerText(updateCountMessage(effectiveCount, appleUpdateCount: appleCount), elementID: "update-count-string")
-        setInnerText(getWarningText(), elementID: "update-warning-text")
-
-        // update text of Install All button
-        setInnerText(getInstallAllButtonTextForCount(effectiveCount), elementID: "install-all-button-text")
-        
-        // update count badges
-        displayUpdateCount()
-        
-        if updateCheckNeeded() {
-            // check for updates after a short delay so UI changes visually
-            // complete first
-            self.perform(#selector(self.checkForUpdatesSkippingAppleUpdates), with: nil, afterDelay: 1.0)
-        }
-    }
-
     func updateDOMforOptionalItem(_ item: OptionalItem) {
         // Update displayed status of an item
         let item_name = item["name"] as? String ?? ""

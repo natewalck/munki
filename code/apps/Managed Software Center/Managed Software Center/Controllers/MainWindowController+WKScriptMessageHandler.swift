@@ -14,18 +14,6 @@ extension MainWindowController: WKScriptMessageHandler {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         // react to messages set to us by JavaScript
         print("Got message from JavaScript: \(message.name)")
-        if message.name == "installButtonClicked" {
-            installButtonClicked()
-        }
-        if message.name == "showButtonClicked" {
-            setAlertedToAppleUpdates(true)
-            if _obnoxiousNotificationMode {
-                // handles the case where we're in obnoxiousNotificationMode
-                alert_controller.presentAppleUpdates()
-            } else {
-                openSoftwareUpdatePrefsPane()
-            }
-        }
         if message.name == "actionButtonClicked" {
             if let item_name = message.body as? String {
                 actionButtonClicked(item_name)
@@ -34,16 +22,6 @@ extension MainWindowController: WKScriptMessageHandler {
         if message.name == "changeSelectedCategory" {
             if let category_name = message.body as? String {
                 changeSelectedCategory(category_name)
-            }
-        }
-        if message.name == "updateOptionalInstallButtonClicked" {
-            if let item_name = message.body as? String {
-                updateOptionalInstallButtonClicked(item_name)
-            }
-        }
-        if message.name == "updateOptionalInstallButtonFinishAction" {
-            if let item_name = message.body as? String {
-                updateOptionalInstallButtonFinishAction(item_name)
             }
         }
         if message.name == "downloadAnywayButtonClicked" {
@@ -69,13 +47,6 @@ extension MainWindowController: WKScriptMessageHandler {
         }
     }
     
-    func addToInnerHTML(_ htmlString: String, elementID: String) {
-        if let rawData = htmlString.data(using: .utf8) {
-            let encodedData = rawData.base64EncodedString()
-            webView.evaluateJavaScript("addToInnerHTMLforElementID('\(elementID)', '\(encodedData)')")
-        }
-    }
-    
     func setInnerText(_ textString: String, elementID: String) {
         if let rawData = textString.data(using: .utf8) {
             let encodedData = rawData.base64EncodedString()
@@ -91,63 +62,6 @@ extension MainWindowController: WKScriptMessageHandler {
         }
     }
     
-    func installButtonClicked() {
-        // this method is called from JavaScript when the user
-        // clicks the Install button in the Updates view
-        if _update_in_progress {
-            // this is now a stop/cancel button
-            msc_log("user", "cancel_updates")
-            if let status_controller = (NSApp.delegate as? AppDelegate)?.statusController {
-                status_controller.disableStopButton()
-                status_controller._status_stopBtnState = 1
-            }
-            stop_requested = true
-            // send a notification that stop button was clicked
-            let stop_request_flag_file = "/private/tmp/com.googlecode.munki.managedsoftwareupdate.stop_requested"
-            if !FileManager.default.fileExists(atPath: stop_request_flag_file) {
-                FileManager.default.createFile(atPath: stop_request_flag_file, contents: nil, attributes: nil)
-            }
-        } else if getEffectiveUpdateList().count == 0 {
-            // no updates, the button must say "Check Again"
-            msc_log("user", "refresh_clicked")
-            checkForUpdates()
-        } else {
-            // button must say "Update"
-            // we're on the Updates page, so users can see all the pending/
-            // outstanding updates
-            _alertedUserToOutstandingUpdates = true
-            if !getAppleUpdates().isEmpty, !haveAlertedToAppleUpdates() {
-                // if there are pending Apple updates, alert the user to
-                // install via System Preferences
-                alert_controller.alertToAppleUpdates(skipAction: "update")
-                setAlertedToAppleUpdates(true)
-            } else {
-                updateNow()
-            }
-        }
-    }
-    
-   func updateOptionalInstallButtonClicked(_ item_name: String) {
-        // this method is called from JavaScript when a user clicks
-        // the cancel or add button in the updates list
-        if let item = optionalItem(forName: item_name) {
-            if (item.status == .updateAvailable &&
-                    item["preupgrade_alert"] != nil) {
-                displayPreInstallUninstallAlert(item["preupgrade_alert"] as? PlistDict ?? PlistDict(),
-                                                action: updateOptionalInstallButtonBeginAction,
-                                                item: item_name)
-            } else {
-                updateOptionalInstallButtonBeginAction(item_name)
-            }
-        } else {
-            msc_debug_log("Unexpected error: Can't find item for \(item_name)")
-        }
-    }
-    
-    func updateOptionalInstallButtonBeginAction(_ item_name: String) {
-        webView.evaluateJavaScript("fadeOutAndRemove('\(item_name)')")
-    }
-
     func downloadAnywayButtonClicked(_ item_name: String) {
         // called from JavaScript when the user clicks "Download anyway" on a
         // low-data-deferred update; confirm, then record the override

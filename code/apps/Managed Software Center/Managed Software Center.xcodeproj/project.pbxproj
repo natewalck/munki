@@ -66,6 +66,14 @@
 		A7C5E0022F0A000100D1E5A7 /* ItemStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C5E0012F0A000100D1E5A7 /* ItemStatus.swift */; };
 		A7C5E0032F0A000100D1E5A7 /* ItemStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C5E0012F0A000100D1E5A7 /* ItemStatus.swift */; };
 		A7C5E0052F0A000100D1E5A7 /* ItemStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C5E0042F0A000100D1E5A7 /* ItemStatusTests.swift */; };
+		B3E7D0112F0C000100D1E5A7 /* UpdatesSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3E7D0012F0C000100D1E5A7 /* UpdatesSections.swift */; };
+		B3E7D0212F0C000100D1E5A7 /* UpdatesSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3E7D0012F0C000100D1E5A7 /* UpdatesSections.swift */; };
+		B3E7D0122F0C000100D1E5A7 /* UpdatesPageLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3E7D0022F0C000100D1E5A7 /* UpdatesPageLayout.swift */; };
+		B3E7D0222F0C000100D1E5A7 /* UpdatesPageLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3E7D0022F0C000100D1E5A7 /* UpdatesPageLayout.swift */; };
+		B3E7D0132F0C000100D1E5A7 /* UpdatesPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3E7D0032F0C000100D1E5A7 /* UpdatesPage.swift */; };
+		B3E7D0142F0C000100D1E5A7 /* MainWindowController+UpdatesPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3E7D0042F0C000100D1E5A7 /* MainWindowController+UpdatesPage.swift */; };
+		B3E7D0252F0C000100D1E5A7 /* UpdatesSectionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3E7D0052F0C000100D1E5A7 /* UpdatesSectionsTests.swift */; };
+		B3E7D0262F0C000100D1E5A7 /* NativeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000001 /* NativeLayout.swift */; };
 		A7C5E0072F0A000100D1E5A7 /* MSCLocalizedStringStub.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C5E0062F0A000100D1E5A7 /* MSCLocalizedStringStub.swift */; };
 /* End PBXBuildFile section */
 
@@ -201,6 +209,11 @@
 		A1D0F00120FA000100000004 /* MainWindowController+NativePages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MainWindowController+NativePages.swift"; sourceTree = "<group>"; };
 		A7C5E0012F0A000100D1E5A7 /* ItemStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemStatus.swift; sourceTree = "<group>"; };
 		A7C5E0042F0A000100D1E5A7 /* ItemStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemStatusTests.swift; sourceTree = "<group>"; };
+		B3E7D0012F0C000100D1E5A7 /* UpdatesSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesSections.swift; sourceTree = "<group>"; };
+		B3E7D0022F0C000100D1E5A7 /* UpdatesPageLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesPageLayout.swift; sourceTree = "<group>"; };
+		B3E7D0032F0C000100D1E5A7 /* UpdatesPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesPage.swift; sourceTree = "<group>"; };
+		B3E7D0042F0C000100D1E5A7 /* MainWindowController+UpdatesPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MainWindowController+UpdatesPage.swift"; sourceTree = "<group>"; };
+		B3E7D0052F0C000100D1E5A7 /* UpdatesSectionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesSectionsTests.swift; sourceTree = "<group>"; };
 		A7C5E0062F0A000100D1E5A7 /* MSCLocalizedStringStub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MSCLocalizedStringStub.swift; sourceTree = "<group>"; };
 		A7C5E0082F0A000100D1E5A7 /* MSCTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MSCTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -307,6 +320,9 @@
 				C094C26B28B7E17800CFB0D8 /* osinstaller.swift */,
 				84B8FAC22E22E05400ACB45B /* MunkiURL.swift */,
 				A1D0F00120FA000100000003 /* MyItems.swift */,
+				B3E7D0012F0C000100D1E5A7 /* UpdatesSections.swift */,
+				B3E7D0022F0C000100D1E5A7 /* UpdatesPageLayout.swift */,
+				B3E7D0032F0C000100D1E5A7 /* UpdatesPage.swift */,
 				A1D0F00120FA000100000002 /* NativeLayoutView.swift */,
 				A1D0F00120FA000100000001 /* NativeLayout.swift */,
 			);
@@ -328,6 +344,7 @@
 				C04F828C20BB32EA00F9C57D /* LogViewController.swift */,
 				C04CA61D20E6ADA100711461 /* MainWindowController.swift */,
 				A1D0F00120FA000100000004 /* MainWindowController+NativePages.swift */,
+				B3E7D0042F0C000100D1E5A7 /* MainWindowController+UpdatesPage.swift */,
 				849BF6372E104F74004A020D /* MainWindowController+NSOutlineView.swift */,
 				849BF6352E104D9D004A020D /* MainWindowController+NSWindowDelegate.swift */,
 				8428C7E92E0CB59200D83D41 /* MainWindowController+Toolbar.swift */,
@@ -352,6 +369,7 @@
 			isa = PBXGroup;
 			children = (
 				A7C5E0042F0A000100D1E5A7 /* ItemStatusTests.swift */,
+				B3E7D0052F0C000100D1E5A7 /* UpdatesSectionsTests.swift */,
 				A7C5E0062F0A000100D1E5A7 /* MSCLocalizedStringStub.swift */,
 			);
 			path = MSCTests;
@@ -586,6 +604,10 @@
 				84B8FAC32E22E05400ACB45B /* MunkiURL.swift in Sources */,
 				A1D0F00120FA000100000014 /* MainWindowController+NativePages.swift in Sources */,
 				A1D0F00120FA000100000013 /* MyItems.swift in Sources */,
+				B3E7D0112F0C000100D1E5A7 /* UpdatesSections.swift in Sources */,
+				B3E7D0122F0C000100D1E5A7 /* UpdatesPageLayout.swift in Sources */,
+				B3E7D0132F0C000100D1E5A7 /* UpdatesPage.swift in Sources */,
+				B3E7D0142F0C000100D1E5A7 /* MainWindowController+UpdatesPage.swift in Sources */,
 				A1D0F00120FA000100000012 /* NativeLayoutView.swift in Sources */,
 				A1D0F00120FA000100000011 /* NativeLayout.swift in Sources */,
 				C0546BD820FDAD82003FE5A6 /* power.swift in Sources */,
@@ -605,6 +627,10 @@
 			files = (
 				A7C5E0032F0A000100D1E5A7 /* ItemStatus.swift in Sources */,
 				A7C5E0052F0A000100D1E5A7 /* ItemStatusTests.swift in Sources */,
+				B3E7D0212F0C000100D1E5A7 /* UpdatesSections.swift in Sources */,
+				B3E7D0222F0C000100D1E5A7 /* UpdatesPageLayout.swift in Sources */,
+				B3E7D0252F0C000100D1E5A7 /* UpdatesSectionsTests.swift in Sources */,
+				B3E7D0262F0C000100D1E5A7 /* NativeLayout.swift in Sources */,
 				A7C5E0072F0A000100D1E5A7 /* MSCLocalizedStringStub.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
