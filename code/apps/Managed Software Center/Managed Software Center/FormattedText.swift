@@ -70,7 +70,10 @@ private struct FormattedTextParser {
     private static let blockTags: Set<String> = [
         "p", "div", "blockquote", "pre", "center", "ul", "ol", "li", "dl", "dt", "dd", "hr",
         "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "header", "footer",
+        "table", "caption", "tr",
     ]
+    /// What is inside these isn't meant to be read
+    private static let hiddenTags: Set<String> = ["script", "style", "title"]
     private static let voidTags: Set<String> = [
         "br", "hr", "img", "wbr", "input", "meta", "link", "source", "area", "col", "embed",
     ]
@@ -93,8 +96,14 @@ private struct FormattedTextParser {
                 remaining = remaining.dropFirst()
                 continue
             }
-            addTag(String(remaining[remaining.index(after: start) ..< end]))
+            let tag = String(remaining[remaining.index(after: start) ..< end])
+            addTag(tag)
             remaining = remaining[remaining.index(after: end)...]
+            let name = FormattedTextParser.name(ofTag: tag)
+            if FormattedTextParser.hiddenTags.contains(name) {
+                let endTag = remaining.range(of: "</" + name, options: .caseInsensitive)
+                remaining = remaining[(endTag?.lowerBound ?? remaining.endIndex)...]
+            }
         }
         addText(remaining)
         finishText()
@@ -189,18 +198,25 @@ private struct FormattedTextParser {
 
     // MARK: Tags
 
+    /// The name at the start of a tag. Empty for an end tag.
+    private static func name(ofTag tag: String) -> String {
+        return tag.prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }.lowercased()
+    }
+
     private mutating func addTag(_ tag: String) {
         if tag.hasPrefix("!") { return }
         let isEndTag = tag.hasPrefix("/")
-        let name = tag.dropFirst(isEndTag ? 1 : 0)
-            .prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }
-            .lowercased()
+        let name = FormattedTextParser.name(ofTag: isEndTag ? String(tag.dropFirst()) : tag)
         if name == "br" {
             addLineBreak()
             return
         }
         if FormattedTextParser.blockTags.contains(name) {
             startLine()
+        }
+        if !isEndTag, name == "td" || name == "th" {
+            // keeps the cells of a table apart
+            addText(" ")
         }
         if isEndTag {
             if let index = openTags.lastIndex(where: { $0.name == name }) {
