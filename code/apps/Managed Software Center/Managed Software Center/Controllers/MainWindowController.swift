@@ -347,9 +347,11 @@ class MainWindowController: NSWindowController {
         // reverse all the obnoxious changes
         msc_log("MSC", "end_obnoxious_mode")
         
-        // remove obnoxious presentation options
-        NSApp.presentationOptions = NSApp.currentSystemPresentationOptions.subtracting(
-            NSApplication.PresentationOptions([.hideDock, .disableHideApplication, .disableProcessSwitching, .disableForceQuit]))
+        // Remove obnoxious presentation options if we set them. This is also called when we were
+        // never obnoxious, and then the options may belong to a full screen window.
+        if NSApp.presentationOptions.contains(.disableProcessSwitching) {
+            NSApp.presentationOptions = []
+        }
         
         // remove blurred background
         blurredBackground = nil
@@ -387,8 +389,10 @@ class MainWindowController: NSWindowController {
         }
         
         // make it very difficult to switch away from this app
-        NSApp.presentationOptions = NSApp.currentSystemPresentationOptions.union(
-            NSApplication.PresentationOptions([.hideDock, .disableHideApplication, .disableProcessSwitching, .disableForceQuit]))
+        // Don't combine these with the options of the frontmost app: macOS raises an exception
+        // for some combinations, such as a hidden menu bar with a visible Dock.
+        NSApp.presentationOptions = [
+            .hideDock, .disableHideApplication, .disableProcessSwitching, .disableForceQuit]
         
         // alter some window properties to make the window harder to ignore
         if let window = self.window {
