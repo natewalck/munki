@@ -387,3 +387,436 @@ struct alreadyProcessedTests {
         #expect(alreadyProcessed("Zoom", installInfo: installInfo, sections: ["managed_uninstalls"]) == false)
     }
 }
+
+// MARK: processInstall
+
+private let testCatalogs = ["analyze_tests"]
+private let installedPath = "/bin/ls"
+private let missingPath = "/private/tmp/munki-analyze-tests-does-not-exist"
+/// Some version is on disk, but not this one: the file exists with a different checksum.
+private let otherVersionInstalls: [PlistDict] = [
+    ["type": "file", "path": installedPath, "md5checksum": "00000000000000000000000000000000"],
+]
+
+private func seedCatalog(_ items: [PlistDict]) {
+    MachineFacts.shared.facts = ["os_vers": "15.0", "arch": "arm64", "munki_version": "7.5.0"]
+    Catalogs.shared.set(testCatalogs[0], to: makeCatalogDB(items))
+}
+
+/// A nopkg item, so nothing downloads. It's "installed" if its path exists.
+private func item(
+    _ name: String,
+    _ version: String = "1.0",
+    path: String = missingPath,
+    extra: PlistDict = [:]
+) -> PlistDict {
+    let pkginfo: PlistDict = [
+        "name": name,
+        "version": version,
+        "installer_type": "nopkg",
+        "installs": [["type": "file", "path": path]],
+    ]
+    return pkginfo.merging(extra) { _, new in new }
+}
+
+/// An item with something to download.
+private func pkgItem(
+    _ name: String,
+    _ version: String = "1.0",
+    location: String? = nil,
+    extra: PlistDict = [:]
+) -> PlistDict {
+    var pkginfo = item(name, version, extra: extra)
+    pkginfo["installer_type"] = nil
+    pkginfo["installer_item_location"] = location
+    return pkginfo
+}
+
+private func managedInstalls(_ installInfo: PlistDict) -> [PlistDict] {
+    return installInfo["managed_installs"] as? [PlistDict] ?? []
+}
+
+private func names(_ installInfo: PlistDict) -> [String] {
+    return managedInstalls(installInfo).map { $0["name"] as? String ?? "" }
+}
+
+private func processedInstalls(_ installInfo: PlistDict) -> [String] {
+    return installInfo["processed_installs"] as? [String] ?? []
+}
+
+/// The only managed_installs record with this name
+private func record(_ installInfo: PlistDict, _ name: String) throws -> PlistDict {
+    let records = managedInstalls(installInfo).filter { $0["name"] as? String == name }
+    #expect(records.count == 1)
+    return try #require(records.first)
+}
+
+private func expectSame(_ actual: PlistDict, _ expected: PlistDict) {
+    #expect(actual.keys.sorted() == expected.keys.sorted())
+    #expect(NSDictionary(dictionary: actual).isEqual(to: expected))
+}
+
+/// These pin what processInstall() does today, including behavior that looks odd, so that it can
+/// be restructured safely. They share singletons with the tests in manifestsTests, so they're
+/// nested in that serialized suite.
+extension manifestsTests {
+    struct ProcessInstallTests {
+        private func install(
+            _ name: String,
+            installInfo: PlistDict = [:],
+            isManagedUpdate: Bool = false,
+            isOptionalInstall: Bool = false
+        ) async -> (Bool, PlistDict) {
+            var installInfo = installInfo
+            let result = await processInstall(
+                name,
+                catalogList: testCatalogs,
+                installInfo: &installInfo,
+                isManagedUpdate: isManagedUpdate,
+                isOptionalInstall: isOptionalInstall
+            )
+            return (result, installInfo)
+        }
+
+        // MARK: items processed earlier or not found
+
+        @Test func itemAlreadyProcessedForInstallSucceeds() async {
+            seedCatalog([])
+            let earlier: PlistDict = ["processed_installs": ["Firefox"]]
+            for name in ["Firefox", "Firefox--2.0", "apps/Firefox"] {
+                let (result, installInfo) = await install(name, installInfo: earlier)
+                #expect(result)
+                expectSame(installInfo, earlier)
+            }
+        }
+
+        @Test func itemAlreadyProcessedForUninstallFails() async {
+            seedCatalog([item("Firefox")])
+            let earlier: PlistDict = ["processed_uninstalls": ["Firefox"]]
+            let (result, installInfo) = await install("Firefox", installInfo: earlier)
+            #expect(!result)
+            expectSame(installInfo, earlier)
+        }
+
+        @Test func itemNotInCatalogsFailsAndIsNotRecorded() async {
+            seedCatalog([])
+            let (result, installInfo) = await install("Firefox")
+            #expect(!result)
+            #expect(installInfo.isEmpty)
+        }
+
+        @Test func managedUpdateIsNotAddedToProcessedInstalls() async {
+            seedCatalog([item("Firefox")])
+            let (result, installInfo) = await install("Firefox", isManagedUpdate: true)
+            #expect(result)
+            #expect(names(installInfo) == ["Firefox"])
+            #expect(processedInstalls(installInfo).isEmpty)
+
+            // it's found in managed_installs the second time
+            let (secondResult, secondInstallInfo) = await install("Firefox", installInfo: installInfo)
+            #expect(secondResult)
+            #expect(names(secondInstallInfo) == ["Firefox"])
+            #expect(processedInstalls(secondInstallInfo).isEmpty)
+        }
+
+        // MARK: items that need to be installed
+
+        @Test func pendingInstallRecord() async throws {
+            let copied: PlistDict = [
+                "installer_type": "nopkg",
+                "installs": [["type": "file", "path": missingPath]],
+                "force_install_after_date": Date(timeIntervalSince1970: 4_000_000_000),
+                "RestartAction": "RequireLogout",
+                "blocking_applications": ["Firefox.app"],
+                "blocking_applications_manual_quit_only": true,
+                "preinstall_script": "#!/bin/sh\nexit 0",
+                "postinstall_script": "#!/bin/sh\nexit 0",
+                "category": "Browsers",
+                "developer": "Mozilla",
+                "icon_name": "Firefox.png",
+                "icon_hash": "abc",
+                "localized_strings": ["fr": ["display_name": "Le Firefox"]],
+                "OnDemand": true,
+                "precache": true,
+            ]
+            let pkginfo = copied.merging([
+                "name": "Firefox",
+                "version": "2.0",
+                "display_name": "Mozilla Firefox",
+                "description": "A browser",
+                "installer_item_size": 100,
+                "installed_size": 500,
+                "uninstall_method": "removepackages",
+                "notes": "not copied",
+            ]) { _, new in new }
+            seedCatalog([pkginfo])
+
+            let (result, installInfo) = await install("Firefox")
+
+            #expect(result)
+            #expect(processedInstalls(installInfo) == ["Firefox"])
+            try expectSame(record(installInfo, "Firefox"), copied.merging([
+                "name": "Firefox",
+                "display_name": "Mozilla Firefox",
+                "description": "A browser",
+                "installed": false,
+                "version_to_install": "2.0",
+                "installer_item": "packageless_install",
+                "installer_item_size": 100,
+                // the installer size and not the pkginfo's installed_size
+                "installed_size": 100,
+            ]) { _, new in new })
+        }
+
+        @Test func pendingInstallRecordDefaults() async throws {
+            seedCatalog([item("Firefox")])
+            let (_, installInfo) = await install("Firefox")
+            try expectSame(record(installInfo, "Firefox"), [
+                "name": "Firefox",
+                "display_name": "Firefox",
+                "description": "",
+                "installed": false,
+                "version_to_install": "1.0",
+                "installer_item": "packageless_install",
+                "installer_item_size": 0,
+                "installed_size": 0,
+                "installer_type": "nopkg",
+                "installs": [["type": "file", "path": missingPath]],
+            ])
+        }
+
+        @Test func unattendedInstall() async throws {
+            for key in ["unattended_install", "forced_install"] {
+                for extra in [[key: true], [key: true, "RestartAction": "None"]] as [PlistDict] {
+                    seedCatalog([item("Firefox", extra: extra)])
+                    let (_, installInfo) = await install("Firefox")
+                    #expect(try record(installInfo, "Firefox")["unattended_install"] as? Bool == true)
+                }
+                seedCatalog([item("Firefox", extra: [key: true, "RestartAction": "RequireRestart"])])
+                let (_, installInfo) = await install("Firefox")
+                #expect(try record(installInfo, "Firefox")["unattended_install"] == nil)
+            }
+        }
+
+        @Test func appleItemIsMarkedUnlessThePkginfoSaysOtherwise() async throws {
+            let apple: PlistDict = [
+                "installs": [["type": "file", "path": missingPath, "CFBundleIdentifier": "com.apple.foo"]],
+            ]
+            seedCatalog([item("Foo", extra: apple)])
+            let (_, marked) = await install("Foo")
+            #expect(try record(marked, "Foo")["apple_item"] as? Bool == true)
+
+            seedCatalog([item("Foo", extra: apple.merging(["apple_item": false]) { _, new in new })])
+            let (_, notMarked) = await install("Foo")
+            #expect(try record(notMarked, "Foo")["apple_item"] as? Bool == false)
+        }
+
+        @Test func optionalInstallOnlyKeepsForceDateWhenUpdating() async throws {
+            let forced: PlistDict = ["force_install_after_date": Date(timeIntervalSince1970: 4_000_000_000)]
+            seedCatalog([
+                item("New", extra: forced.merging(["requires": ["NewRequirement"]]) { _, new in new }),
+                item("NewRequirement", extra: forced),
+                item("Update", extra: forced.merging(["installs": otherVersionInstalls]) { _, new in new }),
+            ])
+
+            let (_, new) = await install("New", isOptionalInstall: true)
+            #expect(try record(new, "New")["force_install_after_date"] == nil)
+            #expect(try record(new, "NewRequirement")["force_install_after_date"] == nil)
+
+            let (_, update) = await install("Update", isOptionalInstall: true)
+            #expect(try record(update, "Update")["force_install_after_date"] != nil)
+
+            let (_, managed) = await install("New")
+            #expect(try record(managed, "New")["force_install_after_date"] != nil)
+        }
+
+        // MARK: items that are already installed
+
+        @Test func installedRecord() async throws {
+            seedCatalog([item("Firefox", "2.0", path: installedPath, extra: [
+                "display_name": "Mozilla Firefox",
+                "developer": "Mozilla",
+                "category": "not copied",
+                "installer_item_size": 100,
+                "installed_size": 500,
+            ])])
+            let (result, installInfo) = await install("Firefox")
+            #expect(result)
+            #expect(processedInstalls(installInfo) == ["Firefox"])
+            try expectSame(record(installInfo, "Firefox"), [
+                "name": "Firefox",
+                "display_name": "Mozilla Firefox",
+                "description": "",
+                "developer": "Mozilla",
+                "installed": true,
+                "installed_version": "2.0",
+                "installed_size": 500,
+            ])
+        }
+
+        @Test func installedSizeFallsBackToInstallerSize() async throws {
+            seedCatalog([item("Firefox", path: installedPath, extra: ["installer_item_size": 100])])
+            let (_, installInfo) = await install("Firefox")
+            #expect(try record(installInfo, "Firefox")["installed_size"] as? Int == 100)
+        }
+
+        @Test func newerInstalledVersionIsRecorded() async throws {
+            let bundle = FileManager.default.temporaryDirectory
+                .appendingPathComponent("analyze-\(UUID().uuidString).bundle")
+            let contents = bundle.appendingPathComponent("Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: bundle) }
+            try writePlist(
+                ["CFBundleShortVersionString": "3.0"],
+                toFile: contents.appendingPathComponent("Info.plist").path
+            )
+            let installs: PlistDict = [
+                "installs": [["type": "bundle", "path": bundle.path, "CFBundleShortVersionString": "2.0"]],
+            ]
+
+            seedCatalog([item("Firefox", "2.0", extra: installs)])
+            let (_, known) = await install("Firefox")
+            #expect(try record(known, "Firefox")["installed_version"] as? String == "3.0")
+
+            // the installed version can't be found if no installs item has the pkginfo's version
+            seedCatalog([item("Firefox", "2.5", extra: installs)])
+            let (_, unknown) = await install("Firefox")
+            #expect(try record(unknown, "Firefox")["installed_version"] as? String == "(newer than 2.5)")
+        }
+
+        // MARK: required items
+
+        @Test func requiredItemsAreProcessedFirst() async throws {
+            seedCatalog([
+                item("Top", extra: ["requires": ["First", "Second"]]),
+                item("First", extra: ["requires": "Nested"]), // a string is allowed too
+                item("Second", path: installedPath),
+                item("Nested"),
+            ])
+            let (result, installInfo) = await install("Top")
+            #expect(result)
+            #expect(names(installInfo) == ["Nested", "First", "Second", "Top"])
+            #expect(processedInstalls(installInfo) == ["Nested", "First", "Second", "Top"])
+            #expect(try record(installInfo, "Top")["requires"] as? [String] == ["First", "Second"])
+        }
+
+        @Test func missingRequirementBlocksInstall() async throws {
+            seedCatalog([
+                item("Top", extra: ["requires": ["Missing", "Present"], "display_name": "The Top"]),
+                item("Present"),
+            ])
+            let (result, installInfo) = await install("Top")
+            #expect(!result)
+            // the other requirements are still processed
+            #expect(names(installInfo) == ["Present", "Top"])
+            #expect(processedInstalls(installInfo) == ["Present"])
+            try expectSame(record(installInfo, "Top"), [
+                "name": "Top",
+                "display_name": "The Top",
+                "description": "",
+                "installed": false,
+                "note": "Can't install The Top because could not verify all other items it requires are or will be installed.",
+            ])
+
+            // with no version_to_install, a blocked item is recorded again each time it's processed
+            let (secondResult, secondInstallInfo) = await install("Top", installInfo: installInfo)
+            #expect(!secondResult)
+            #expect(names(secondInstallInfo) == ["Present", "Top", "Top"])
+        }
+
+        @Test func missingRequirementDoesNotMatterIfInstalled() async throws {
+            seedCatalog([item("Top", path: installedPath, extra: ["requires": ["Missing"]])])
+            let (result, installInfo) = await install("Top")
+            #expect(result)
+            #expect(try record(installInfo, "Top")["installed"] as? Bool == true)
+            #expect(try record(installInfo, "Top")["note"] == nil)
+            #expect(processedInstalls(installInfo) == ["Top"])
+        }
+
+        // MARK: updates for an item
+
+        /// The order that updates are processed in isn't defined.
+        private func updatesProcessed(for name: String, path: String) async -> Set<String> {
+            seedCatalog([
+                item("Firefox", "2.0", path: path),
+                item("Firefox", "1.0", path: path),
+                item("AnyVersion", extra: ["update_for": ["Firefox"]]),
+                item("OneHyphen", extra: ["update_for": ["Firefox-2.0"]]),
+                item("TwoHyphens", extra: ["update_for": "Firefox--2.0"]),
+                item("OldVersion", extra: ["update_for": ["Firefox--1.0"]]),
+            ])
+            let (result, installInfo) = await install(name)
+            #expect(result)
+            #expect(names(installInfo).first == "Firefox")
+            #expect(processedInstalls(installInfo).last == "Firefox")
+            return Set(names(installInfo).dropFirst())
+        }
+
+        @Test func updatesAreProcessedAfterTheItem() async {
+            for path in [missingPath, installedPath] {
+                #expect(await updatesProcessed(for: "Firefox", path: path) == ["AnyVersion", "OneHyphen", "TwoHyphens"])
+                #expect(await updatesProcessed(for: "Firefox--2.0", path: path) == ["OneHyphen", "TwoHyphens"])
+                #expect(await updatesProcessed(for: "Firefox--1.0", path: path) == ["OldVersion"])
+            }
+        }
+
+        @Test func failedUpdateDoesNotFailTheItem() async {
+            seedCatalog([
+                item("Firefox"),
+                item("Update", extra: ["update_for": ["Firefox"], "requires": ["Missing"]]),
+            ])
+            let (result, installInfo) = await install("Firefox")
+            #expect(result)
+            #expect(names(installInfo) == ["Firefox", "Update"])
+            #expect(processedInstalls(installInfo) == ["Firefox"])
+        }
+
+        /// An update for an installed item is treated like the item itself, but an update for an
+        /// item that needs to be installed is treated like a managed install.
+        @Test func onlyUpdatesForInstalledItemsInheritOptions() async throws {
+            for (path, inherits) in [(installedPath, true), (missingPath, false)] {
+                seedCatalog([
+                    item("Firefox", path: path),
+                    item("Update", extra: [
+                        "update_for": ["Firefox"],
+                        "force_install_after_date": Date(timeIntervalSince1970: 4_000_000_000),
+                    ]),
+                ])
+                let (_, managedUpdate) = await install("Firefox", isManagedUpdate: true)
+                #expect(processedInstalls(managedUpdate) == (inherits ? [] : ["Update"]))
+
+                let (_, optionalInstall) = await install("Firefox", isOptionalInstall: true)
+                let forceDate = try record(optionalInstall, "Update")["force_install_after_date"]
+                #expect((forceDate == nil) == inherits)
+            }
+        }
+
+        // MARK: failed downloads
+
+        /// With no installer_item_location, the download fails before using the network.
+        @Test func failedDownloadIsRecordedOnce() async throws {
+            seedCatalog([
+                pkgItem("Firefox", extra: ["installer_item_size": 100]),
+                item("Top", extra: ["requires": ["Firefox"]]),
+            ])
+            let (result, installInfo) = await install("Firefox")
+            #expect(!result)
+            #expect(processedInstalls(installInfo).isEmpty)
+            try expectSame(record(installInfo, "Firefox"), [
+                "name": "Firefox",
+                "display_name": "Firefox",
+                "description": "",
+                "installed": false,
+                "version_to_install": "1.0",
+                "installer_item_size": 100,
+                "installed_size": 100,
+                "note": "Download failed: No installer_item_location in pkginfo",
+            ])
+
+            // the earlier failure is remembered, and blocks items that require this one
+            let (secondResult, secondInstallInfo) = await install("Top", installInfo: installInfo)
+            #expect(!secondResult)
+            #expect(names(secondInstallInfo) == ["Firefox", "Top"])
+        }
+    }
+}
