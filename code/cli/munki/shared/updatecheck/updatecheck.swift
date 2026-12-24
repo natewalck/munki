@@ -258,6 +258,8 @@ func checkForUpdates(clientID: String? = nil, localManifestPath: String? = nil) 
 
     // initialize our Munki keychain if we are using custom certs or CAs
     let dummyKeychainObj = MunkiKeychain()
+    // don't reuse connections that were opened before the keychain was available
+    GurlSessions.shared.reset()
 
     if DisplayOptions.munkistatusoutput {
         munkiStatusActivate()

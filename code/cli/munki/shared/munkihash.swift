@@ -34,53 +34,48 @@ import Foundation
 
 // put all the hashing functions here
 
+/// Returns the usual lowercase hexadecimal form of a digest
+func hexString(_ digest: some Digest) -> String {
+    return digest.map { String(format: "%02x", $0) }.joined()
+}
+
+extension HashFunction {
+    /// Adds the contents of a file, without reading all of it into memory.
+    /// Returns false if the file can't be opened.
+    @discardableResult
+    mutating func update(contentsOfFile path: String) -> Bool {
+        guard let handle = FileHandle(forReadingAtPath: path) else {
+            return false
+        }
+        defer { handle.closeFile() }
+        let chunkSize = 1024 * 1024 // 1 MB
+        var done = false
+        while !done {
+            // autoreleasepool drains NSData-backed chunks each iteration,
+            // preventing all chunks from accumulating until the pool drains
+            autoreleasepool {
+                let chunk = handle.readData(ofLength: chunkSize)
+                if chunk.isEmpty {
+                    done = true
+                } else {
+                    update(data: chunk)
+                }
+            }
+        }
+        return true
+    }
+}
+
 func sha256hash(data: Data) -> String {
-    let hashed = SHA256.hash(data: data)
-    return hashed.compactMap { String(format: "%02x", $0) }.joined()
+    return hexString(SHA256.hash(data: data))
 }
 
 func sha256hash(file: String) -> String {
-    guard let handle = FileHandle(forReadingAtPath: file) else {
-        return "N/A"
-    }
-    defer { handle.closeFile() }
     var hasher = SHA256()
-    let chunkSize = 1024 * 1024 // 1 MB
-    var done = false
-    while !done {
-        // autoreleasepool drains NSData-backed chunks each iteration,
-        // preventing all chunks from accumulating until the pool drains
-        autoreleasepool {
-            let chunk = handle.readData(ofLength: chunkSize)
-            if chunk.isEmpty {
-                done = true
-            } else {
-                hasher.update(data: chunk)
-            }
-        }
-    }
-    let digest = hasher.finalize()
-    return digest.compactMap { String(format: "%02x", $0) }.joined()
+    return hasher.update(contentsOfFile: file) ? hexString(hasher.finalize()) : "N/A"
 }
 
 func md5hash(file: String) -> String {
-    guard let handle = FileHandle(forReadingAtPath: file) else {
-        return ""
-    }
-    defer { handle.closeFile() }
     var hasher = Insecure.MD5()
-    let chunkSize = 1024 * 1024 // 1 MB
-    var done = false
-    while !done {
-        autoreleasepool {
-            let chunk = handle.readData(ofLength: chunkSize)
-            if chunk.isEmpty {
-                done = true
-            } else {
-                hasher.update(data: chunk)
-            }
-        }
-    }
-    let digest = hasher.finalize()
-    return digest.compactMap { String(format: "%02x", $0) }.joined()
+    return hasher.update(contentsOfFile: file) ? hexString(hasher.finalize()) : ""
 }

@@ -17,6 +17,11 @@
 //  See the License for the specific language governing permissions and
 //  limitations under the License.
 
+#if canImport(CryptoKit)
+    import CryptoKit
+#else
+    import Crypto
+#endif
 import Foundation
 
 /// A simple logging function to use if none is given to Gurl
@@ -41,47 +46,71 @@ struct GurlOptions {
     var connectionTimeout: Double = 60.0
     var minimumTLSprotocol = tls_protocol_version_t.TLSv10
     var clientCertificateAcceptableCAs: [String] = []
+    /// calculate the SHA-256 hash of the file as it is downloaded
+    var calculateHash: Bool = false
+    var throttle: DownloadThrottle?
     var log: (String) -> Void = defaultLogger // logging function
 }
 
-/// A class for getting content from a URL using NSURLSession and friends
-class Gurl: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionDataDelegate {
+/// How far along a request is
+struct GurlProgress: Equatable {
+    var status = 0 // HTTP(S) status code
+    var bytesReceived = 0
+    var percentComplete = -1 // -1 if we don't know the expected size
+    var done = false
+}
+
+/// A class for getting content from a URL using NSURLSession and friends.
+/// GurlSessions calls the did/will methods, all on its queue.
+class Gurl {
     var options: GurlOptions
     var resume = false
     var headers: [String: String]?
     var status: Int = 0 // HTTP(S) status code
     var error: NSError?
     var SSLerror: Int = 0
-    private var done = false // call isDone() instead of reading this directly
+    /// error from writing to the destination, as opposed to an error from the connection
+    private(set) var writeError: NSError?
+    /// hash of the complete file, if options.calculateHash is true and the download succeeded
+    private(set) var sha256: String?
+    private var hasher: SHA256?
     var destination: FileHandle?
     var bytesReceived = 0
     var expectedSize = -1
     var percentComplete = -1
-    var session: URLSession?
     var task: URLSessionTask?
     var restartFailedResume = false
 
+    /// guards progress, and is signalled when it changes
+    private let progressCondition = NSCondition()
+    private var progress = GurlProgress()
+    private var lastByteCountReport = 0.0
+
+    /// guards isCanceled, and is signalled when it changes, to end a pause early
+    private let cancelCondition = NSCondition()
+    private var isCanceled = false
+
     init(options: GurlOptions) {
         self.options = options
-        super.init()
     }
 
     /// Start the connection
     func start() {
         guard !options.destinationPath.isEmpty else {
             options.log("No output file specified")
-            done = true
+            reportProgress(done: true)
             return
         }
         guard let url = URL(string: options.url) else {
             options.log("Invalid URL specified")
-            done = true
+            reportProgress(done: true)
             return
         }
+        let additionalTimeout = options.throttle == nil ? 0 : DownloadThrottle.additionalTimeout
         let request = NSMutableURLRequest(
             url: url,
             cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: options.connectionTimeout
+            timeoutInterval: options.connectionTimeout + additionalTimeout
         )
         if let additionalHeaders = options.additionalHeaders {
             for (header, value) in additionalHeaders {
@@ -90,6 +119,7 @@ class Gurl: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionData
         }
 
         // does the file already exist? See if we can resume a partial download
+        resume = false
         if options.canResume,
            let storedData = getStoredHeaders(),
            storedData["expected-length"] != nil,
@@ -102,6 +132,12 @@ class Gurl: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionData
             let filesize = (attributes as NSDictionary).fileSize()
             let byteRange = "bytes=\(filesize)-"
             request.setValue(byteRange, forHTTPHeaderField: "Range")
+            if options.calculateHash {
+                // the hash has to cover the part we already have. Read it now,
+                // while no other download has to wait for us.
+                hasher = SHA256()
+                hasher?.update(contentsOfFile: options.destinationPath)
+            }
         }
 
         // if downloadOnlyIfChanged is true, set up appropriate headers
@@ -118,42 +154,53 @@ class Gurl: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionData
             }
         }
 
-        let configuration = URLSessionConfiguration.default
-        if options.ignoreSystemProxy {
-            configuration.connectionProxyDictionary = [
-                kCFNetworkProxiesHTTPEnable: false,
-                kCFNetworkProxiesHTTPSEnable: false,
-            ]
-        }
-        configuration.tlsMinimumSupportedProtocolVersion = options.minimumTLSprotocol
-        session = URLSession(
-            configuration: configuration,
-            delegate: self,
-            delegateQueue: nil
-        )
-        if let task = session?.dataTask(with: request as URLRequest) {
-            self.task = task
-            task.resume()
-        }
+        let task = GurlSessions.shared.dataTask(with: request as URLRequest, for: self)
+        self.task = task
+        task.resume()
     }
 
-    /// Cancel the session
+    /// Cancel the request
     func cancel() {
-        if let session {
-            session.invalidateAndCancel()
-        }
-        done = true
+        cancelCondition.lock()
+        isCanceled = true
+        cancelCondition.broadcast()
+        cancelCondition.unlock()
+        task?.cancel()
     }
 
-    /// Check if the connection request is complete. As a side effect,
-    /// allow the delegates to work by letting the run loop run for a bit
-    func isDone() -> Bool {
-        if done {
-            return true
+    /// Waits until the progress differs from the given progress, or the request
+    /// is complete, and returns the current progress.
+    func waitForProgress(after previous: GurlProgress) -> GurlProgress {
+        progressCondition.lock()
+        defer { progressCondition.unlock() }
+        while progress == previous, !progress.done {
+            if Thread.isMainThread {
+                // let anything that is waiting for the main thread run, such as
+                // our signal handlers
+                progressCondition.unlock()
+                RunLoop.current.run(mode: .default, before: Date())
+                progressCondition.lock()
+                if progress == previous, !progress.done {
+                    progressCondition.wait(until: Date(timeIntervalSinceNow: 0.1))
+                }
+            } else {
+                progressCondition.wait()
+            }
         }
-        // let the delegates do their thing
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
-        return done
+        return progress
+    }
+
+    /// Makes the current progress available to waitForProgress()
+    private func reportProgress(done: Bool = false) {
+        progressCondition.lock()
+        progress = GurlProgress(
+            status: status,
+            bytesReceived: bytesReceived,
+            percentComplete: percentComplete,
+            done: done
+        )
+        progressCondition.broadcast()
+        progressCondition.unlock()
     }
 
     /// Returns any stored headers for destinationPath
@@ -232,27 +279,23 @@ class Gurl: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionData
         }
     }
 
-    /// URLSessionTaskDelegate method
-    @objc func urlSession(_: URLSession, task _: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        if task != task {
+    /// The request is complete
+    func didComplete(error: (any Error)?) {
+        try? destination?.close()
+        destination = nil
+        if restartFailedResume {
+            // we canceled a resume attempt; start over with a fresh attempt
+            restartFailedResume = false
+            start()
             return
         }
-        if let destination, !options.destinationPath.isEmpty {
-            try? destination.close()
-        }
         if let error {
-            if let urlError = error as? URLError, restartFailedResume, urlError.errorCode == -999 {
-                // we canceled a resume attempt; start over with a fresh attempt
-                session = nil
-                restartFailedResume = false
-                start()
-                return
-            }
             recordError(error as NSError)
-        } else {
+        } else if writeError == nil {
             removeExpectedSizeFromStoredHeaders()
+            sha256 = hasher.map { hexString($0.finalize()) }
         }
-        done = true
+        reportProgress(done: true)
     }
 
     func okToResume(downloadData: [String: String]) -> Bool {
@@ -292,11 +335,9 @@ class Gurl: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionData
         return true
     }
 
-    /// URLSessionDataDelegate method
-    @objc func urlSession(
-        _: URLSession,
-        dataTask _: URLSessionDataTask,
-        didReceive response: URLResponse,
+    /// The server has responded, but we have not received any content yet
+    func didReceive(
+        response: URLResponse,
         completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
     ) {
         // self.response = response // doesn't appear to be actually used
@@ -357,6 +398,7 @@ class Gurl: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionData
                     FileAttributeKey.posixPermissions: 0o644,
                 ] as [FileAttributeKey: Any]
                 FileManager.default.createFile(atPath: options.destinationPath, contents: nil, attributes: attrs)
+                hasher = options.calculateHash ? SHA256() : nil
                 destination = FileHandle(forWritingAtPath: options.destinationPath)
                 // store some headers with the file for use if we need to resume
                 // the download and for future checking if the file on the server
@@ -364,15 +406,13 @@ class Gurl: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionData
                 storeHeaders(downloadData)
             }
         }
+        reportProgress()
         completionHandler(.allow)
     }
 
-    /// URLSessionTaskDelegate method
-    @objc func urlSession(
-        _: URLSession,
-        task _: URLSessionTask,
-        willPerformHTTPRedirection _: HTTPURLResponse,
-        newRequest request: URLRequest,
+    /// The server wants to redirect us
+    func willRedirect(
+        to request: URLRequest,
         completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
         guard let newURL = request.url else {
@@ -398,11 +438,9 @@ class Gurl: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionData
         completionHandler(nil)
     }
 
-    /// URLSessionTaskDelegate method
-    @objc func urlSession(
-        _: URLSession,
-        task _: URLSessionTask,
-        didReceive challenge: URLAuthenticationChallenge,
+    /// The server wants us to authenticate
+    func didReceive(
+        challenge: URLAuthenticationChallenge,
         completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
         // Handle an authentication challenge
@@ -421,6 +459,7 @@ class Gurl: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionData
             // we have the wrong credentials. just fail
             options.log("Previous authentication attempt failed.")
             completionHandler(.cancelAuthenticationChallenge, nil)
+            return
         }
         // Handle HTTP Basic and Digest challenge
         if let username = options.username,
@@ -451,18 +490,56 @@ class Gurl: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionData
         }
     }
 
-    /// URLSessionDataDelegate method
-    @objc func urlSession(_: URLSession, dataTask _: URLSessionDataTask, didReceive data: Data) {
-        // Handle received data
+    /// We have received some content
+    func didReceive(data: Data) {
+        guard writeError == nil else {
+            // we canceled the request, but data was already on its way
+            return
+        }
         if let destination {
-            destination.write(data)
+            do {
+                try destination.write(contentsOf: data)
+            } catch {
+                writeError = error as NSError
+                cancel()
+                return
+            }
+            hasher?.update(data: data)
         } else if let str = String(data: data, encoding: String.Encoding.utf8) {
             options.log(str)
         }
         bytesReceived += data.count
+        let now = ProcessInfo.processInfo.systemUptime
         // NSURLResponseUnknownLength = -1
         if expectedSize > 0 {
-            percentComplete = Int(Double(bytesReceived) / Double(expectedSize) * 100)
+            let percent = Int(Double(bytesReceived) / Double(expectedSize) * 100)
+            if percent != percentComplete {
+                percentComplete = percent
+                reportProgress()
+            }
+        } else if now - lastByteCountReport >= 0.1 {
+            lastByteCountReport = now
+            reportProgress()
         }
+        if let throttle = options.throttle {
+            pause(for: throttle.pauseNeeded(afterReceiving: data.count, now: now))
+        }
+    }
+
+    /// Stops accepting content for a while. The connection stays open, and the
+    /// server stops sending once the network buffers are full.
+    ///
+    /// This holds up the queue that delivers content on purpose: that is what
+    /// makes URLSession stop reading. URLSessionTask.suspend() does not; macOS
+    /// keeps receiving data for a suspended task. The other requests have to
+    /// wait as well, but the limit is for all of them together, so no content
+    /// may arrive for them now either.
+    private func pause(for interval: TimeInterval) {
+        // Don't bother with very short pauses; they add up until they are worth it
+        guard interval > 0.05 else { return }
+        let end = Date(timeIntervalSinceNow: interval)
+        cancelCondition.lock()
+        defer { cancelCondition.unlock() }
+        while !isCanceled, cancelCondition.wait(until: end) {}
     }
 }

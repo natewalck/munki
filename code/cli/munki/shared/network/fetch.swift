@@ -88,16 +88,18 @@ func storeCachedChecksum(toPath path: String, hash: String? = nil) -> String? {
 ///     expectedHash: the sha256 hash expected.
 ///     alwaysHash: Boolean. Always check and return the hash even if not
 ///                 necessary for this function.
+///     knownHash: the sha256 hash of the file, if it was already calculated
+///                while downloading. If nil, the file is read to get it.
 ///
 /// Returns:
 ///     (true/false, sha256-hash)
 ///     true if the package integrity could be validated. Otherwise, false.
-func verifySoftwarePackageIntegrity(_ path: String, expectedHash: String, alwaysHash: Bool = false) -> (Bool, String) {
+func verifySoftwarePackageIntegrity(_ path: String, expectedHash: String, alwaysHash: Bool = false, knownHash: String? = nil) -> (Bool, String) {
     let display = DisplayAndLog.main
     let mode = pref("PackageVerificationMode") as? String ?? "hash"
     let itemName = (path as NSString).lastPathComponent
-    var calculatedHash = ""
-    if alwaysHash {
+    var calculatedHash = knownHash ?? ""
+    if alwaysHash, calculatedHash.isEmpty {
         calculatedHash = sha256hash(file: path)
     }
     switch mode.lowercased() {
@@ -189,7 +191,8 @@ func runMiddleware(_ request: MunkiMiddlewareRequest) -> MunkiMiddlewareRequest 
 
 /// Gets an HTTP or HTTPS URL and stores it in
 /// destination path. Returns a dictionary of headers, which includes
-/// http_result_code and http_result_description.
+/// http_result_code and http_result_description, and the sha256 hash of the
+/// downloaded file if calculateHash is true and there was a new download.
 /// Will throw FetchError.connection if Gurl has a connection error.
 /// Will throw FetchError.http if HTTP Result code is not 2xx or 304.
 /// Will throw FetchError.fileSystem if Gurl has a filesystem error.
@@ -205,8 +208,9 @@ func getURL(
     message: String = "",
     onlyIfNewer: Bool = false,
     resume: Bool = false,
-    followRedirects: String = "none"
-) throws -> [String: String] {
+    followRedirects: String = "none",
+    calculateHash: Bool = false
+) throws -> (headers: [String: String], sha256: String?) {
     let tempDownloadPath = destinationPath + ".download"
     if pathExists(tempDownloadPath), !resume {
         try? FileManager.default.removeItem(atPath: tempDownloadPath)
@@ -243,6 +247,8 @@ func getURL(
         downloadOnlyIfChanged: onlyIfNewer,
         cacheData: cacheData,
         clientCertificateAcceptableCAs: clientCertificateAcceptableCAs,
+        calculateHash: calculateHash,
+        throttle: DownloadThrottle.configured,
         log: DisplayAndLog.main.debug2
     )
 
@@ -252,29 +258,30 @@ func getURL(
     var storedPercentComplete = -1
     var storedBytesReceived = 0
     session.start()
+    var progress = GurlProgress()
     while true {
-        // if we did `while !session.isDone()` we'd miss printing
-        // messages and displaying percentages if we exit the loop first
-        let done = session.isDone()
-        if !displayMessage.isEmpty, session.status != 0, session.status != 304 {
+        // if we checked if we were done before the rest of the loop we'd miss
+        // printing messages and displaying percentages
+        progress = session.waitForProgress(after: progress)
+        if !displayMessage.isEmpty, progress.status != 0, progress.status != 304 {
             // log always, display if verbose is 1 or more
             // also display in MunkiStatus detail field
             display.minorStatus(displayMessage)
             // now clear message so we don't display it again
             displayMessage = ""
         }
-        if String(session.status).hasPrefix("2"), session.percentComplete != -1 {
-            if session.percentComplete != storedPercentComplete {
+        if String(progress.status).hasPrefix("2"), progress.percentComplete != -1 {
+            if progress.percentComplete != storedPercentComplete {
                 // display percent done if it has changed
-                storedPercentComplete = session.percentComplete
+                storedPercentComplete = progress.percentComplete
                 displayPercentDone(current: storedPercentComplete, maximum: 100)
             }
-        } else if session.bytesReceived != storedBytesReceived {
+        } else if progress.bytesReceived != storedBytesReceived {
             // if we don't have percent done info, log bytes received
-            storedBytesReceived = session.bytesReceived
+            storedBytesReceived = progress.bytesReceived
             displayBytesReceived(storedBytesReceived)
         }
-        if done {
+        if progress.done {
             if storedBytesReceived > 0, DisplayOptions.verbose > 0 {
                 // displayBytesReceived leaves the cursor at the end of the line
                 // so just print a newline
@@ -282,6 +289,12 @@ func getURL(
             }
             break
         }
+    }
+
+    if let writeError = session.writeError {
+        // couldn't save the file, most likely because the disk is full.
+        try? FileManager.default.removeItem(atPath: tempDownloadPath)
+        throw FetchError.fileSystem(writeError.localizedDescription)
     }
 
     if let error = session.error {
@@ -337,12 +350,12 @@ func getURL(
         } catch {
             throw FetchError.fileSystem(error.localizedDescription)
         }
-        return returnedHeaders
+        return (returnedHeaders, session.sha256)
     }
     if session.status == 304 {
         // unchanged on server
         display.debug1("Item is unchanged on the server.")
-        return returnedHeaders
+        return (returnedHeaders, nil)
     }
     // if we get here there was an HTTP error of some sort
     if pathExists(tempDownloadPath) {
@@ -354,8 +367,9 @@ func getURL(
 /// Gets file from HTTP URL, checking first to see if it has changed on the
 /// server.
 ///
-/// Returns True if a new download was required; False if the
-/// item is already in the local cache.
+/// Returns whether a new download was required (false if the item is already
+/// in the local cache), and the sha256 hash of a new download if calculateHash
+/// is true.
 ///
 /// Throws a FetchError if there is an error (.connection or .download)
 func getHTTPfileIfChangedAtomically(
@@ -364,8 +378,9 @@ func getHTTPfileIfChangedAtomically(
     customHeaders: [String]? = nil,
     message: String = "",
     resume: Bool = false,
-    followRedirects: String = "none"
-) throws -> Bool {
+    followRedirects: String = "none",
+    calculateHash: Bool = false
+) throws -> (changed: Bool, sha256: String?) {
     var getOnlyIfNewer = false
     if pathExists(destinationPath) {
         // see if we have a stored etag or last-modified header
@@ -402,20 +417,22 @@ func getHTTPfileIfChangedAtomically(
     // Retry on these HTTP error codes, fail immediately on all other
     let retryHTTPCodes = [408, 425, 429, 500, 502, 503, 504]
     var headers: [String: String]
+    var sha256: String?
     while true {
         if triesLeft != numTries {
             sleep(retrySleepSeconds)
         }
         triesLeft -= 1
         do {
-            headers = try getURL(
+            (headers, sha256) = try getURL(
                 url,
                 destinationPath: destinationPath,
                 customHeaders: customHeaders,
                 message: message,
                 onlyIfNewer: getOnlyIfNewer,
                 resume: resume,
-                followRedirects: followRedirects
+                followRedirects: followRedirects,
+                calculateHash: calculateHash
             )
             break
         } catch let err as FetchError {
@@ -450,7 +467,7 @@ func getHTTPfileIfChangedAtomically(
         // not modified, return existing file
         DisplayAndLog.main.debug1("\(destinationPath) already exists and is up-to-date.")
         // file already exists and is unchanged, so we return false
-        return false
+        return (false, nil)
     }
     if let lastModified = headers["last-modified"] {
         // set the modtime of the downloaded file to the modtime of the
@@ -465,7 +482,7 @@ func getHTTPfileIfChangedAtomically(
             try? FileManager.default.setAttributes(attrs, ofItemAtPath: destinationPath)
         }
     }
-    return true
+    return (true, sha256)
 }
 
 /// Gets file from path, checking first to see if it has changed on the
@@ -560,6 +577,7 @@ func getResourceIfChangedAtomically(
     }
 
     var changed = false
+    var downloadedHash: String?
     let verificationMode = (pref("PackageVerificationMode") as? String ?? "").lowercased()
 
     // If we already have a downloaded file & its (cached) hash matches what
@@ -592,13 +610,15 @@ func getResourceIfChangedAtomically(
     DisplayAndLog.main.debug1("FollowHTTPRedirects is: \(resolvedFollowRedirects)")
 
     if ["http", "https"].contains(resolvedURL.scheme) {
-        changed = try getHTTPfileIfChangedAtomically(
+        (changed, downloadedHash) = try getHTTPfileIfChangedAtomically(
             url,
             destinationPath: destinationPath,
             customHeaders: customHeaders,
             message: message,
             resume: resume,
-            followRedirects: resolvedFollowRedirects
+            followRedirects: resolvedFollowRedirects,
+            // only hash the download if verifySoftwarePackageIntegrity will need it
+            calculateHash: verify && expectedHash?.isEmpty == false && verificationMode != "none"
         )
     } else if resolvedURL.scheme == "file" {
         if let sourcePath = resolvedURL.path.removingPercentEncoding {
@@ -620,7 +640,7 @@ func getResourceIfChangedAtomically(
 
     if changed, verify {
         let (verifyOK, calculatedHash) = verifySoftwarePackageIntegrity(
-            destinationPath, expectedHash: expectedHash ?? ""
+            destinationPath, expectedHash: expectedHash ?? "", knownHash: downloadedHash
         )
         if !verifyOK {
             try? FileManager.default.removeItem(atPath: destinationPath)
