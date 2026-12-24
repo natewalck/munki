@@ -136,7 +136,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
         // load the initial view only if we are not already loading something else.
         // enables launching the app to a specific panel, eg. from URL handler
-        if !mainWindowController.webView.isLoading, mainWindowController.currentNativePage == nil {
+        if mainWindowController.webView?.isLoading != true, mainWindowController.currentNativePage == nil {
             mainWindowController.loadInitialView()
         }
     }

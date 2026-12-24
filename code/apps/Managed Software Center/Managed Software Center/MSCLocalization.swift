@@ -90,3 +90,9 @@ func MSCLocalizedRuntimeString(_ key: String) -> String {
     }
     return Bundle.main.localizedString(forKey: key, value: key, table: nil)
 }
+
+extension String {
+    func localized(withComment comment: String? = nil) -> String {
+        return MSCLocalizedString(self, comment: comment ?? "")
+    }
+}

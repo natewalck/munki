@@ -173,37 +173,11 @@ func get_custom_resources() {
     }
 }
 
-func linkOrCopy(_ sourcePath: String, _ destPath: String) {
-    // if sourcePath and destPath are on the same volume (device)
-    // symlink, otherwise copy. This works around an issue with WKWebView
-    // where it will refuse to get file:// resources that include symlinks
-    // that point to paths on a different volume
-    // by default, symlink instead of copy
-    var prefer_symlink = true
-    // destPath might not yet exist so get its parent directory
-    let destDir = (destPath as NSString).deletingLastPathComponent
+private func link(_ sourcePath: String, at linkPath: String) {
     do {
-        let source_filesystem = try FileManager.default.attributesOfItem(atPath: sourcePath)[.systemNumber] as? Int ?? 0
-        let dest_filesystem = try FileManager.default.attributesOfItem(atPath: destDir)[.systemNumber] as? Int ?? 0
-        prefer_symlink = (source_filesystem == dest_filesystem)
+        try FileManager.default.createSymbolicLink(atPath: linkPath, withDestinationPath: sourcePath)
     } catch {
-        msc_debug_log("Can't get filesystem attributes while setting up html dir: \(error)")
-    }
-    if prefer_symlink {
-        do {
-            // symlinks sort of invert the idea of source and destination.
-            // in this case, sourcePath is the original content in its "real" location
-            // and destPath is where the symlink itself resides
-            try FileManager.default.createSymbolicLink(atPath: destPath, withDestinationPath: sourcePath)
-        } catch {
-            msc_debug_log("Error creating symlink \(destPath): \(error)")
-        }
-    } else {
-        do {
-            try FileManager.default.copyItem(atPath:sourcePath, toPath: destPath)
-        } catch {
-            msc_debug_log("Error copying \(sourcePath) to \(destPath): \(error)")
-        }
+        msc_debug_log("Error creating symlink \(linkPath): \(error)")
     }
 }
 
@@ -248,18 +222,18 @@ func html_dir() -> String {
             return ""
         }
         
-        // symlink or copy our static files dir
+        // symlink our static files dir
         if let resourcesPath = Bundle.main.resourcePath {
             let source_path = NSString.path(withComponents: [resourcesPath, "WebResources"])
             let dest_path = NSString.path(withComponents: [_msclib_html_dir, "static"])
-            linkOrCopy(source_path, dest_path)
+            link(source_path, at: dest_path)
         }
         
-        // symlink or copy the Managed Installs icons dir
+        // symlink the Managed Installs icons dir
         if let managed_install_dir = munkiPref("ManagedInstallDir") as? String {
             let source_path = NSString.path(withComponents: [managed_install_dir, "icons"])
             let dest_path = NSString.path(withComponents: [_msclib_html_dir, "icons"])
-            linkOrCopy(source_path, dest_path)
+            link(source_path, at: dest_path)
         }
         
         // unzip any custom client resources

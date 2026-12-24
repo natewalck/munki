@@ -14,17 +14,6 @@
         </customObject>
         <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
         <customObject id="-3" userLabel="Application" customClass="NSObject"/>
-        <viewController id="Yvj-yI-e1z" userLabel="Sidebar View Controller" customClass="SidebarViewController" customModule="Managed_Software_Center" customModuleProvider="target">
-            <connections>
-                <outlet property="view" destination="431-dA-DPq" id="7z5-E1-tIB"/>
-            </connections>
-        </viewController>
-        <viewController id="sDU-NH-Ooc" userLabel="Content View Controller" customClass="MainContentViewController" customModule="Managed_Software_Center" customModuleProvider="target">
-            <connections>
-                <outlet property="view" destination="qMd-4V-cdo" id="HPZ-wy-ZyY"/>
-            </connections>
-        </viewController>
-        <viewController id="UQs-9O-Qet"/>
         <customObject id="Voe-Tx-rLC" customClass="AppDelegate" customModule="Managed_Software_Center" customModuleProvider="target">
             <connections>
                 <outlet property="mainWindowController" destination="XGW-R4-ybE" id="q1J-4k-RsT"/>
@@ -33,151 +22,6 @@
                 <outlet property="statusController" destination="xwS-6W-mbC" id="ICU-bl-X0z"/>
             </connections>
         </customObject>
-        <customView id="431-dA-DPq" userLabel="Sidebar View">
-            <rect key="frame" x="0.0" y="0.0" width="239" height="269"/>
-            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-            <subviews>
-                <searchField wantsLayer="YES" focusRingType="none" verticalHuggingPriority="750" textCompletion="NO" translatesAutoresizingMaskIntoConstraints="NO" id="0L3-LH-chu">
-                    <rect key="frame" x="9" y="194" width="221" height="30"/>
-                    <constraints>
-                        <constraint firstAttribute="height" constant="30" id="gCd-dg-I2z"/>
-                    </constraints>
-                    <searchFieldCell key="cell" controlSize="large" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" borderStyle="bezel" usesSingleLineMode="YES" bezelStyle="round" id="A2O-eQ-CyE">
-                        <font key="font" metaFont="system"/>
-                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                        <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                    </searchFieldCell>
-                    <connections>
-                        <action selector="searchFilterChanged:" target="XGW-R4-ybE" id="hvg-NA-2hN"/>
-                    </connections>
-                </searchField>
-                <scrollView borderType="none" horizontalLineScroll="36" horizontalPageScroll="10" verticalLineScroll="36" verticalPageScroll="10" hasHorizontalScroller="NO" hasVerticalScroller="NO" usesPredominantAxisScrolling="NO" horizontalScrollElasticity="none" verticalScrollElasticity="none" translatesAutoresizingMaskIntoConstraints="NO" id="WBA-O8-AVZ">
-                    <rect key="frame" x="0.0" y="0.0" width="239" height="172"/>
-                    <clipView key="contentView" drawsBackground="NO" copiesOnScroll="NO" id="fUg-6X-3lt">
-                        <rect key="frame" x="0.0" y="0.0" width="239" height="172"/>
-                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                        <subviews>
-                            <outlineView verticalHuggingPriority="750" allowsExpansionToolTips="YES" columnAutoresizingStyle="lastColumnOnly" tableStyle="sourceList" selectionHighlightStyle="sourceList" multipleSelection="NO" autosaveColumns="NO" rowHeight="34" rowSizeStyle="automatic" viewBased="YES" indentationPerLevel="16" outlineTableColumn="sSx-QF-C2W" id="pGV-ZA-L14">
-                                <rect key="frame" x="0.0" y="0.0" width="239" height="172"/>
-                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                                <size key="intercellSpacing" width="3" height="2"/>
-                                <color key="backgroundColor" name="_sourceListBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                <color key="gridColor" name="gridColor" catalog="System" colorSpace="catalog"/>
-                                <tableColumns>
-                                    <tableColumn width="207" minWidth="16" maxWidth="1000" id="sSx-QF-C2W">
-                                        <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" title="Items">
-                                            <color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog"/>
-                                            <color key="backgroundColor" name="headerColor" catalog="System" colorSpace="catalog"/>
-                                        </tableHeaderCell>
-                                        <textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" title="Text Cell" id="TMk-X5-sGq">
-                                            <font key="font" metaFont="system"/>
-                                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                            <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                        </textFieldCell>
-                                        <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                        <prototypeCellViews>
-                                            <tableCellView identifier="ItemCell" id="8LW-1K-dzo" customClass="MSCTableCellView" customModule="Managed_Software_Center" customModuleProvider="target">
-                                                <rect key="frame" x="11" y="1" width="216" height="34"/>
-                                                <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                                                <subviews>
-                                                    <imageView wantsLayer="YES" horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="fiC-hB-HCN">
-                                                        <rect key="frame" x="6" y="2.5" width="30.5" height="33"/>
-                                                        <constraints>
-                                                            <constraint firstAttribute="height" constant="19" id="53k-IM-naJ"/>
-                                                            <constraint firstAttribute="width" constant="30" id="GtV-Fx-6M6"/>
-                                                        </constraints>
-                                                        <imageCell key="cell" refusesFirstResponder="YES" imageScaling="proportionallyDown" image="NSTouchBarShareTemplate" id="LeG-M3-5ap"/>
-                                                    </imageView>
-                                                    <progressIndicator wantsLayer="YES" maxValue="100" displayedWhenStopped="NO" indeterminate="YES" controlSize="small" style="spinning" translatesAutoresizingMaskIntoConstraints="NO" id="KDY-7K-4X8">
-                                                        <rect key="frame" x="178" y="8" width="28" height="16"/>
-                                                    </progressIndicator>
-                                                    <button hidden="YES" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="LLF-TK-FyK">
-                                                        <rect key="frame" x="178" y="7" width="28" height="18"/>
-                                                        <buttonCell key="cell" type="inline" title="0" bezelStyle="inline" alignment="center" borderStyle="border" inset="2" id="q81-SY-K1x">
-                                                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                                                            <font key="font" metaFont="systemBold" size="12"/>
-                                                        </buttonCell>
-                                                        <constraints>
-                                                            <constraint firstAttribute="width" constant="28" id="zcS-4Z-QV7"/>
-                                                        </constraints>
-                                                    </button>
-                                                    <textField focusRingType="none" horizontalHuggingPriority="249" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="545-FJ-GjT">
-                                                        <rect key="frame" x="37" y="5" width="173" height="21"/>
-                                                        <constraints>
-                                                            <constraint firstAttribute="height" constant="21" id="RAb-Kg-SRd"/>
-                                                        </constraints>
-                                                        <textFieldCell key="cell" lineBreakMode="truncatingTail" sendsActionOnEndEditing="YES" title="Table View Cell" id="cr5-Id-HMP">
-                                                            <font key="font" metaFont="system" size="14"/>
-                                                            <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
-                                                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                        </textFieldCell>
-                                                    </textField>
-                                                </subviews>
-                                                <constraints>
-                                                    <constraint firstAttribute="trailing" secondItem="KDY-7K-4X8" secondAttribute="trailing" constant="10" id="0OG-bx-8Fl"/>
-                                                    <constraint firstItem="LLF-TK-FyK" firstAttribute="centerY" secondItem="545-FJ-GjT" secondAttribute="centerY" constant="-0.5" id="3eT-n6-zDp"/>
-                                                    <constraint firstAttribute="trailing" secondItem="545-FJ-GjT" secondAttribute="trailing" constant="8" id="50j-Pm-TLi"/>
-                                                    <constraint firstItem="KDY-7K-4X8" firstAttribute="centerY" secondItem="545-FJ-GjT" secondAttribute="centerY" constant="-0.5" id="8jJ-z1-ihC"/>
-                                                    <constraint firstAttribute="trailing" secondItem="LLF-TK-FyK" secondAttribute="trailing" constant="10" id="Gas-Au-36c"/>
-                                                    <constraint firstItem="LLF-TK-FyK" firstAttribute="centerX" secondItem="KDY-7K-4X8" secondAttribute="centerX" id="Llj-la-aSt"/>
-                                                    <constraint firstItem="545-FJ-GjT" firstAttribute="centerY" secondItem="8LW-1K-dzo" secondAttribute="centerY" constant="1.5" id="Oi2-aC-nOz"/>
-                                                    <constraint firstItem="545-FJ-GjT" firstAttribute="leading" secondItem="fiC-hB-HCN" secondAttribute="trailing" constant="3" id="W0E-WA-RsG"/>
-                                                    <constraint firstItem="545-FJ-GjT" firstAttribute="centerY" secondItem="fiC-hB-HCN" secondAttribute="centerY" constant="2" id="ZWs-oe-cKU"/>
-                                                    <constraint firstItem="fiC-hB-HCN" firstAttribute="leading" secondItem="8LW-1K-dzo" secondAttribute="leading" constant="6" id="gLa-OC-FVA"/>
-                                                </constraints>
-                                                <connections>
-                                                    <outlet property="badge" destination="LLF-TK-FyK" id="mkZ-ot-xUV"/>
-                                                    <outlet property="imgView" destination="fiC-hB-HCN" id="Ork-5E-8cL"/>
-                                                    <outlet property="spinner" destination="KDY-7K-4X8" id="eK2-89-CQy"/>
-                                                    <outlet property="title" destination="545-FJ-GjT" id="0Bw-er-nlQ"/>
-                                                </connections>
-                                            </tableCellView>
-                                        </prototypeCellViews>
-                                    </tableColumn>
-                                </tableColumns>
-                                <connections>
-                                    <outlet property="dataSource" destination="XGW-R4-ybE" id="adA-TG-TSf"/>
-                                    <outlet property="delegate" destination="XGW-R4-ybE" id="Phg-xp-qm2"/>
-                                </connections>
-                            </outlineView>
-                        </subviews>
-                        <nil key="backgroundColor"/>
-                    </clipView>
-                    <scroller key="horizontalScroller" hidden="YES" wantsLayer="YES" verticalHuggingPriority="750" horizontal="YES" id="bKe-s8-NFC">
-                        <rect key="frame" x="-100" y="-100" width="191" height="16"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                    </scroller>
-                    <scroller key="verticalScroller" hidden="YES" wantsLayer="YES" verticalHuggingPriority="750" horizontal="NO" id="0FI-rc-Dfp">
-                        <rect key="frame" x="-100" y="-100" width="15" height="102"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                    </scroller>
-                </scrollView>
-            </subviews>
-            <constraints>
-                <constraint firstItem="0L3-LH-chu" firstAttribute="centerX" secondItem="WBA-O8-AVZ" secondAttribute="centerX" id="8ez-6v-z6L"/>
-                <constraint firstAttribute="trailing" secondItem="WBA-O8-AVZ" secondAttribute="trailing" id="9fN-u4-oZh"/>
-                <constraint firstItem="WBA-O8-AVZ" firstAttribute="leading" secondItem="431-dA-DPq" secondAttribute="leading" id="CPC-cM-lvA"/>
-                <constraint firstItem="0L3-LH-chu" firstAttribute="leading" secondItem="431-dA-DPq" secondAttribute="leading" constant="9" id="QBN-BR-J7z"/>
-                <constraint firstItem="WBA-O8-AVZ" firstAttribute="top" secondItem="0L3-LH-chu" secondAttribute="bottom" constant="22" id="hep-nh-t7y"/>
-                <constraint firstAttribute="bottom" secondItem="WBA-O8-AVZ" secondAttribute="bottom" id="iMy-hA-HZP"/>
-                <constraint firstItem="0L3-LH-chu" firstAttribute="centerX" secondItem="431-dA-DPq" secondAttribute="centerX" id="m4M-Hu-4rr"/>
-                <constraint firstItem="0L3-LH-chu" firstAttribute="top" secondItem="431-dA-DPq" secondAttribute="top" constant="45" id="m66-c8-7H3"/>
-            </constraints>
-            <point key="canvasLocation" x="-1710" y="-1786"/>
-        </customView>
-        <customView id="qMd-4V-cdo" userLabel="Main Content View">
-            <rect key="frame" x="0.0" y="0.0" width="200" height="200"/>
-            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-            <subviews>
-                <customView id="GVE-fL-y29">
-                    <rect key="frame" x="-1" y="-1" width="202" height="202"/>
-                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                </customView>
-            </subviews>
-            <viewLayoutGuide key="safeArea" id="ev1-BD-wCP"/>
-            <viewLayoutGuide key="layoutMargins" id="GM1-hL-jN6"/>
-            <point key="canvasLocation" x="-2016" y="-1829"/>
-        </customView>
         <customObject id="YLy-65-1bz" customClass="NSFontManager"/>
         <customObject id="xwS-6W-mbC" customClass="MSCStatusController" customModule="Managed_Software_Center" customModuleProvider="target">
             <connections>
@@ -187,15 +31,10 @@
         <customObject id="XGW-R4-ybE" customClass="MainWindowController" customModule="Managed_Software_Center" customModuleProvider="target">
             <connections>
                 <outlet property="findMenuItem" destination="JRN-bq-1gM" id="r2S-8Y-njg"/>
-                <outlet property="mainContentViewController" destination="sDU-NH-Ooc" id="9o8-h5-4RD"/>
                 <outlet property="navigateBackMenuItem" destination="4nC-yt-nEz" id="bDM-jd-pUL"/>
                 <outlet property="navigateMenu" destination="1Dc-SU-RKH" id="4kZ-ho-8Nl"/>
                 <outlet property="reloadPageMenuItem" destination="RZb-6e-dMo" id="an6-Pg-ieO"/>
-                <outlet property="searchField" destination="0L3-LH-chu" id="RPN-At-q8L"/>
-                <outlet property="sidebarList" destination="pGV-ZA-L14" id="rl2-BU-gEi"/>
-                <outlet property="sidebarViewController" destination="Yvj-yI-e1z" id="1j7-Df-HYD"/>
                 <outlet property="toolbar" destination="kUE-z7-M8M" id="QBe-Nd-mZo"/>
-                <outlet property="webViewPlaceholder" destination="GVE-fL-y29" id="lX9-2Z-Wsn"/>
                 <outlet property="window" destination="EeR-uP-dFY" id="FfQ-Q4-xUU"/>
             </connections>
         </customObject>
@@ -309,7 +148,7 @@
                             </menuItem>
                             <menuItem title="Search" secondaryImage="NSTouchBarSearchTemplate" keyEquivalent="f" id="JRN-bq-1gM">
                                 <connections>
-                                    <action selector="selectText:" target="0L3-LH-chu" id="ykw-S6-5Kl"/>
+                                    <action selector="selectSearchField:" target="XGW-R4-ybE" id="ykw-S6-5Kl"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="0W8-g5-gCj"/>
@@ -407,6 +246,5 @@
         <image name="NSGoBackTemplate" width="12" height="17"/>
         <image name="NSRefreshTemplate" width="18" height="21"/>
         <image name="NSTouchBarSearchTemplate" width="20" height="20"/>
-        <image name="NSTouchBarShareTemplate" width="19" height="23"/>
     </resources>
 </document>

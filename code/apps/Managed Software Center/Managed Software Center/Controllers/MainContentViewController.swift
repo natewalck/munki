@@ -8,5 +8,21 @@
 
 import Cocoa
 
-class MainContentViewController: NSViewController { }
+/// Native pages and web sites fill this view.
+class MainContentViewController: NSViewController {
+    override func loadView() {
+        view = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+    }
 
+    /// Adds a page that covers the whole view, except what is below the sidebar
+    func addPage(_ page: NSView, positioned position: NSWindow.OrderingMode) {
+        page.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(page, positioned: position, relativeTo: nil)
+        NSLayoutConstraint.activate([
+            page.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            page.topAnchor.constraint(equalTo: view.topAnchor),
+            page.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+    }
+}
