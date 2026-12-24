@@ -55,18 +55,18 @@ func setPermissions(_ itemInfo: PlistDict, path: String) -> Int {
 }
 
 /// Validates source and destination for item to be copied from a mounted disk image.
-/// Returns a tuple of (success, source_path, destination_path)
-func validateSourceAndDestination(mountpoint: String, item: PlistDict) -> (Bool, String, String) {
+/// Returns the paths to copy from and to, or nil if there's a problem.
+func validateSourceAndDestination(mountpoint: String, item: PlistDict) -> (source: String, destination: String)? {
     // Ensure source item is defined
     guard let sourceItemName = item["source_item"] as? String else {
         display.error("Missing name of item to copy!")
-        return (false, "", "")
+        return nil
     }
     // Ensure source item exists
     let sourceItemPath = (mountpoint as NSString).appendingPathComponent(sourceItemName)
     if !pathExists(sourceItemPath) {
         display.error("Source item \(sourceItemName) does not exist!")
-        return (false, "", "")
+        return nil
     }
     // get destination path and name
     var destinationPath = item["destination_path"] as? String ?? ""
@@ -81,21 +81,16 @@ func validateSourceAndDestination(mountpoint: String, item: PlistDict) -> (Bool,
     if destinationPath.isEmpty {
         // fatal!
         display.error("Missing destination path for item!")
-        return (false, "", "")
+        return nil
     }
     // create any needed intermediate directories for the destpath or fail
     if !createMissingDirs(destinationPath) {
-        return (false, "", "")
+        return nil
     }
     // setup full destination path using 'destination_item', if supplied,
     // source_item if not.
-    var fullDestinationPath = ""
-    if destinationItemName.isEmpty {
-        fullDestinationPath = (destinationPath as NSString).appendingPathComponent(pathBaseName(sourceItemName))
-    } else {
-        fullDestinationPath = (destinationPath as NSString).appendingPathComponent(pathBaseName(destinationItemName))
-    }
-    return (true, sourceItemPath, fullDestinationPath)
+    let itemName = pathBaseName(destinationItemName.isEmpty ? sourceItemName : destinationItemName)
+    return (sourceItemPath, (destinationPath as NSString).appendingPathComponent(itemName))
 }
 
 /// Subclass of ProcessRunner that handles the progress output from /usr/bin/ditto
@@ -134,62 +129,70 @@ func dittoWithProgress(sourcePath: String, destinationPath: String) async -> Int
     return proc.results.exitcode
 }
 
+/// Moves an item into place, replacing anything that's already there.
+/// Returns true if successful.
+private func moveIntoPlace(from tempPath: String, to destinationPath: String) -> Bool {
+    let filemanager = FileManager.default
+    if pathExists(destinationPath) {
+        do {
+            try filemanager.removeItem(atPath: destinationPath)
+        } catch {
+            display.error("Error removing existing item at destination: \(error.localizedDescription)")
+            return false
+        }
+    }
+    do {
+        try filemanager.moveItem(atPath: tempPath, toPath: destinationPath)
+    } catch {
+        display.error("Error moving item to destination: \(error.localizedDescription)")
+        return false
+    }
+    return true
+}
+
+/// Copies one item from the mountpoint to the startup disk, by way of a temporary directory
+/// Returns 0 if no issues; some error code otherwise.
+private func copyItem(_ item: PlistDict, fromMountpoint mountpoint: String, tempDir: String) async -> Int {
+    guard let paths = validateSourceAndDestination(mountpoint: mountpoint, item: item) else {
+        return -1
+    }
+    // validation passed, OK to copy
+    display.minorStatus("Copying \((paths.source as NSString).lastPathComponent) to \(paths.destination)")
+    let tempPath = (tempDir as NSString).appendingPathComponent((paths.destination as NSString).lastPathComponent)
+    // copy the file or directory, removing the quarantine xattr and
+    // preserving HFS+ compression
+    let dittoresult = await dittoWithProgress(sourcePath: paths.source, destinationPath: tempPath)
+    if dittoresult != 0 {
+        display.error("Error copying \(paths.source) to \(tempPath)")
+        return dittoresult
+    }
+    // remove com.apple.quarantine xattr since `man ditto` lies and doesn't
+    // seem to actually always remove it
+    removeQuarantineXattrsRecursively(tempPath)
+    // set desired permissions for item
+    let permsresult = setPermissions(item, path: tempPath)
+    if permsresult != 0 {
+        // setPermissions already displayed an error
+        return permsresult
+    }
+    return moveIntoPlace(from: tempPath, to: paths.destination) ? 0 : -1
+}
+
 /// Copies items from the mountpoint to the startup disk
 /// Returns 0 if no issues; some error code otherwise.
 func copyItemsFromMountpoint(_ mountpoint: String, itemList: [PlistDict]) async -> Int {
-    guard let tempDestinationDir = TempDir.shared.makeTempDir() else {
+    guard let tempDir = TempDir.shared.makeTempDir() else {
         display.error("Could not create a temporary directory!")
         return -1
     }
     for item in itemList {
-        let (success, sourcePath, destinationPath) = validateSourceAndDestination(mountpoint: mountpoint, item: item)
-        if !success {
-            return -1
-        }
-        // validation passed, OK to copy
-        display.minorStatus("Copying \((sourcePath as NSString).lastPathComponent) to \(destinationPath)")
-        let tempDestinationPath = (tempDestinationDir as NSString).appendingPathComponent((destinationPath as NSString).lastPathComponent)
-        // copy the file or directory, removing the quarantine xattr and
-        // preserving HFS+ compression
-        let dittoresult = await dittoWithProgress(sourcePath: sourcePath, destinationPath: tempDestinationPath)
-        if dittoresult != 0 {
-            display.error("Error copying \(sourcePath) to \(tempDestinationPath)")
-            return dittoresult
-        }
-        // remove com.apple.quarantine xattr since `man ditto` lies and doesn't
-        // seem to actually always remove it
-        removeQuarantineXattrsRecursively(tempDestinationPath)
-        // set desired permissions for item
-        let permsresult = setPermissions(item, path: tempDestinationPath)
-        if permsresult != 0 {
-            // setPermissions already displayed an error
-            return permsresult
-        }
-        // remove any previously existing item at destinationPath
-        if pathExists(destinationPath) {
-            do {
-                try FileManager.default.removeItem(atPath: destinationPath)
-            } catch let err as NSError {
-                display.error("Error removing existing item at destination: \(err.localizedDescription)")
-                return -1
-            } catch {
-                display.error("Error removing existing item at destination: \(error)")
-                return -1
-            }
-        }
-        // move tempDestinationPath to final destination path
-        do {
-            try FileManager.default.moveItem(atPath: tempDestinationPath, toPath: destinationPath)
-        } catch let err as NSError {
-            display.error("Error moving item to destination: \(err.localizedDescription)")
-            return -1
-        } catch {
-            display.error("Error moving item to destination: \(error)")
-            return -1
+        let result = await copyItem(item, fromMountpoint: mountpoint, tempDir: tempDir)
+        if result != 0 {
+            return result
         }
     }
-    // all items were copied successfully, clean up
-    try? FileManager.default.removeItem(atPath: tempDestinationDir)
+    // all items were copied successfully, so we're done with this
+    try? FileManager.default.removeItem(atPath: tempDir)
     return 0
 }
 
