@@ -32,8 +32,30 @@ final class DownloadThrottle {
             DisplayAndLog.main.warning("Ignoring invalid MaxDownloadKBytesPerSec pref: \(limit)")
             return nil
         }
-        return DownloadThrottle(kBytesPerSecond: kBytesPerSecond)
+        let usedLimit = effectiveLimit(kBytesPerSecond)
+        if usedLimit != kBytesPerSecond {
+            DisplayAndLog.main.warning(
+                "MaxDownloadKBytesPerSec of \(kBytesPerSecond) is too low for reliable downloads. Using \(usedLimit) instead."
+            )
+        }
+        return DownloadThrottle(kBytesPerSecond: usedLimit)
     }()
+
+    /// The lowest usable limit. macOS takes data from the network in pieces of
+    /// up to 4 MB, and the connection is silent while we wait until the last
+    /// piece is paid for. At this rate that is about 30 seconds. Slower than
+    /// about half this rate, macOS gives up after its 60 seconds without
+    /// progress, and many web servers have a similar limit.
+    static let minimumKBytesPerSecond = 128
+
+    /// Allow this much more time without progress when downloads are limited,
+    /// since our own pauses count as time without progress
+    static let additionalTimeout: TimeInterval = 60
+
+    /// Raises limits that are too low to work. Zero still means unlimited.
+    static func effectiveLimit(_ kBytesPerSecond: Int) -> Int {
+        return kBytesPerSecond == 0 ? 0 : max(kBytesPerSecond, minimumKBytesPerSecond)
+    }
 
     /// Unused allowance is kept for this long, so that a download that is
     /// briefly slower than the limit can catch up

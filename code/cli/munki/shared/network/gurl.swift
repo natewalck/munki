@@ -106,10 +106,11 @@ class Gurl {
             reportProgress(done: true)
             return
         }
+        let additionalTimeout = options.throttle == nil ? 0 : DownloadThrottle.additionalTimeout
         let request = NSMutableURLRequest(
             url: url,
             cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: options.connectionTimeout
+            timeoutInterval: options.connectionTimeout + additionalTimeout
         )
         if let additionalHeaders = options.additionalHeaders {
             for (header, value) in additionalHeaders {

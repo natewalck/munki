@@ -13,6 +13,14 @@ struct downloadThrottleTests {
         #expect(DownloadThrottle(kBytesPerSecond: -1) == nil)
     }
 
+    /// Limits that would make downloads time out are raised
+    @Test func veryLowLimitIsRaised() {
+        #expect(DownloadThrottle.effectiveLimit(0) == 0)
+        #expect(DownloadThrottle.effectiveLimit(1) == 128)
+        #expect(DownloadThrottle.effectiveLimit(128) == 128)
+        #expect(DownloadThrottle.effectiveLimit(2048) == 2048)
+    }
+
     /// Two seconds' worth of data needs a pause of two seconds, less the 0.25 seconds of credit
     @Test func pausesUntilDataIsPaidFor() throws {
         let throttle = try #require(DownloadThrottle(kBytesPerSecond: 100))
