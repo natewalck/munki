@@ -22,9 +22,10 @@ struct FormattedTextView: View {
         if text.blocks.isEmpty {
             EmptyView()
         } else if let lineLimit = block.style.lineLimit {
-            VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .bottom, spacing: 10) {
                 FormattedBlocks(text: text, style: block.style, lineLimit: lineLimit, revision: revision)
                     .onHeightChange { limitedHeight = $0 }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                     .background(alignment: .topLeading) {
                         // not visible, but tells us if something was cut off
                         FormattedBlocks(text: text, style: block.style, lineLimit: nil, revision: revision)
@@ -39,6 +40,7 @@ struct FormattedTextView: View {
                     .buttonStyle(.plain)
                     .font(.system(size: block.style.fontSize ?? 13))
                     .foregroundColor(.accentColor)
+                    .fixedSize()
                 }
             }
             .sheet(isPresented: $isShowingAll) {
@@ -59,6 +61,8 @@ struct LayoutInfoButton: View {
     @State private var isShowingText = false
 
     var body: some View {
+        let text = block.text.resolved(with: item.values)
+        let label = block.label.resolved(with: item.values)
         Button {
             isShowingText = true
         } label: {
@@ -67,11 +71,12 @@ struct LayoutInfoButton: View {
                 .foregroundColor(block.style.color?.color ?? .secondary)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(block.label.resolved(with: item.values))
+        .accessibilityLabel(label.isEmpty ? text : label)
         .sheet(isPresented: $isShowingText) {
-            TextSheet(text: FormattedText(html: escapeHTML(block.text.resolved(with: item.values))),
+            TextSheet(text: FormattedText(html: escapeHTML(text)),
                       moreText: block.moreText.resolved(with: item.values),
-                      style: block.style, revision: revision)
+                      // the block's style is for the icon
+                      style: LayoutStyle(["font_size": 14]), revision: revision)
         }
     }
 }

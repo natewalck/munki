@@ -23,8 +23,6 @@ class MainWindowController: NSWindowController {
     var managedsoftwareupdate_task = ""
     var cached_self_service = SelfService()
     var alert_controller = MSCAlertController()
-    var htmlDir = ""
-    var wkContentController = WKUserContentController()
 
     lazy var sidebar_items: [SidebarItem] = getSidebarItems()
     
@@ -254,7 +252,7 @@ class MainWindowController: NSWindowController {
         {
             load_url(page)
         } else {
-            // Treat as a relative page name in htmlDir.
+            // Treat as a name of one of our own pages.
             load_page(page)
         }
     }
@@ -662,29 +660,23 @@ class MainWindowController: NSWindowController {
         _alertedUserToOutstandingUpdates = false
         // Record the current page before updating the window mode, since that
         // update can intentionally navigate to Updates.
-        let pageURL = webView.url
         let nativePage = currentNativePage
-        let filename = nativePage.map { $0.name + ".html" } ?? pageURL?.lastPathComponent ?? ""
+        let wasShowingUpdates = nativePage is UpdatesPage
         // Enable/disable controls as needed. If this selects Updates, it has
         // already performed the one navigation this refresh needs.
-        let name = (filename as NSString).deletingPathExtension
-        let key = name.components(separatedBy: "-")[0]
         let didLoadUpdatesPage = determineIfUpdateOnlyWindowOrUpdateAndOptionalWindowMode()
-        if !didLoadUpdatesPage, let nativePage {
-            nativePage.refresh(in: self)
-        } else if !didLoadUpdatesPage {
-            switch key {
-            case "updates":
+        if !didLoadUpdatesPage {
+            if wasShowingUpdates {
                 load_page("updates.html")
-            default:
-                if pageURL != nil {
-                    webView.reload(self)
-                } else {
-                    msc_debug_log("Unexpected value for page name: \(filename)")
-                }
+            } else if let nativePage {
+                nativePage.refresh(in: self)
+            } else if webView.url != nil {
+                webView.reload(self)
+            } else {
+                msc_debug_log("There is no page to refresh")
             }
         }
-        if didLoadUpdatesPage || key == "updates" {
+        if didLoadUpdatesPage || wasShowingUpdates {
             if !shouldAggressivelyNotifyAboutMunkiUpdates() {
                 _alertedUserToOutstandingUpdates = true
             }
@@ -700,23 +692,11 @@ class MainWindowController: NSWindowController {
         displayUpdateCount()
     }
     
-    func addJSmessageHandlers() {
-        // define messages JavaScript can send us
-        wkContentController.add(self, name: "openExternalLink")
-        wkContentController.add(self, name: "installButtonClicked")
-        wkContentController.add(self, name: "showButtonClicked")
-        wkContentController.add(self, name: "updateOptionalInstallButtonClicked")
-        wkContentController.add(self, name: "updateOptionalInstallButtonFinishAction")
-        wkContentController.add(self, name: "downloadAnywayButtonClicked")
-    }
-
     func insertWebView() {
         // replace our webview placeholder with the real one
         if let superview = webViewPlaceholder?.superview {
             // define webview configuration
             let webConfiguration = WKWebViewConfiguration()
-            addJSmessageHandlers()
-            webConfiguration.userContentController = wkContentController
             
             // this and its replacement WKWebpagePreferences.allowsContentJavaScript
             // default to true. webConfiguration.preferences.javaScriptEnabled is deprecated,
@@ -767,7 +747,6 @@ class MainWindowController: NSWindowController {
             setNoPageCache()
             alert_controller = MSCAlertController()
             alert_controller.window = self.window
-            htmlDir = html_dir()
             registerForNotifications()
         }
     }
@@ -775,13 +754,6 @@ class MainWindowController: NSWindowController {
     func registerForNotifications() {
         // register for notification messages
         let nc = DistributedNotificationCenter.default()
-        // register for notification if user switches to/from Dark Mode
-        nc.addObserver(self,
-                       selector: #selector(self.interfaceThemeChanged(_:)),
-                       name: NSNotification.Name(
-                        rawValue: "AppleInterfaceThemeChangedNotification"),
-                       object: nil,
-                       suspensionBehavior: .deliverImmediately)
         // register for notification if available updates change
         nc.addObserver(self,
                        selector: #selector(self.updateAvailableUpdates(_:)),
@@ -797,13 +769,6 @@ class MainWindowController: NSWindowController {
                             rawValue: "com.googlecode.munki.ManagedSoftwareUpdate.logoutwarn"),
                        object: nil,
                        suspensionBehavior: .deliverImmediately)
-    }
-    
-    @objc func interfaceThemeChanged(_ notification: Notification) {
-        // Called when user switches to/from Dark Mode
-        let interface_theme = interfaceTheme()
-        // call JavaScript in the webview to update the appearance CSS
-        webView.evaluateJavaScript("changeAppearanceModeTo('\(interface_theme)')")
     }
     
     @objc func updateAvailableUpdates(_ notification: Notification) {
@@ -1091,16 +1056,7 @@ class MainWindowController: NSWindowController {
         // that need to load an admin-configured http(s) URL must use load_url().
         msc_debug_log("load_page request for \(name)")
         let pageName = pageName(fromFilename: name)
-        if !showNativePage(named: pageName) {
-            // the page is built when the web view asks for it
-            willRequestWebPage()
-            let request = URLRequest(
-                url: URL(fileURLWithPath: htmlDir).appendingPathComponent(pageName + ".html"),
-                cachePolicy: .reloadIgnoringLocalCacheData,
-                timeoutInterval: 10.0
-            )
-            webView.load(request)
-        }
+        showNativePage(named: pageName)
 
         if pageName == "updates" {
             if !_update_in_progress && NSApp.isActive {
@@ -1332,103 +1288,6 @@ class MainWindowController: NSWindowController {
         }
     }
     
-    func updateOptionalInstallButtonFinishAction(_ item_name: String) {
-        // Perform the required action when a user clicks
-        // the cancel or add button in the updates list
-        msc_debug_log("Called updateOptionalInstallButtonFinishAction for \(item_name)")
-        guard let item = optionalItem(forName: item_name) else {
-            msc_debug_log(
-                "Unexpected error: Can't find item for \(item_name)")
-            return
-        }
-        
-        // remove row for this item from its current table
-        webView.evaluateJavaScript("removeElementByID('\(item_name)_update_item')")
-        
-        // update item status
-        if !update_status_for_item(item) {
-            // there was a problem, can't continue
-            msc_debug_log(
-                "Unexpected error: Can't update status of \(item_name)")
-            return
-        }
-        
-        let current_status = item.status
-        msc_log("user", "optional_install_\(item.raw_status)", msg: item_name)
-        if pythonishBool(item["needs_update"]) {
-            // make some new HTML for the updated item
-            let item_template = getTemplate("update_item_template.html")
-            item["added_class"] = "added"
-            let item_html = item_template.substitute(item)
-            if current_status == .installRequested
-                || current_status == .updateWillBeInstalled
-                || current_status == .installed {
-                // add the node to the updates-to-install table
-                addToInnerHTML(item_html, elementID: "updates-to-install-table")
-            }
-            if current_status == .updateAvailable {
-                // add the node to the other-updates table
-                addToInnerHTML(item_html, elementID: "other-updates-table")
-            }
-        }
-        if (item["uninstall_only"] as? Bool ?? false) && current_status == .removalRequested {
-            // user just queued an optional-uninstall item for removal;
-            // add it to the main updates-to-install table so it's visible
-            let item_template = getTemplate("update_item_template.html")
-            item["added_class"] = "added"
-            let item_html = item_template.substitute(item)
-            addToInnerHTML(item_html, elementID: "updates-to-install-table")
-        }
-        if (item["uninstall_only"] as? Bool ?? false) && current_status == .installed {
-            // user cancelled a pending removal; move item back to the suggested-removals table
-            let item_template = getTemplate("update_item_template.html")
-            item["added_class"] = "added"
-            let item_html = item_template.substitute(item)
-            addToInnerHTML(item_html, elementID: "optional-uninstalls-table")
-        }
-        
-        // might need to toggle visibility of other updates div
-        // find any optional installs with status update available
-        let other_updates = getOptionalInstallItems().filter(
-            { $0.status == .updateAvailable }
-        )
-        if other_updates.isEmpty {
-            webView.evaluateJavaScript("document.getElementById('other-updates').classList.add('hidden')")
-        } else {
-            webView.evaluateJavaScript("document.getElementById('other-updates').classList.remove('hidden')")
-        }
-
-        // might need to toggle visibility of optional-uninstalls div
-        let optional_uninstall_items = getOptionalInstallItems().filter(
-            { ($0["uninstall_only"] as? Bool ?? false) &&
-              $0.status == .installed }
-        )
-        if optional_uninstall_items.isEmpty {
-            webView.evaluateJavaScript("document.getElementById('optional-uninstalls').classList.add('hidden')")
-        } else {
-            webView.evaluateJavaScript("document.getElementById('optional-uninstalls').classList.remove('hidden')")
-        }
-        
-        // update the updates-to-install header to reflect the new list of
-        // updates to install
-        let effectiveCount = getEffectiveUpdateList().count
-        let appleCount = getAppleUpdates().count
-        setInnerText(updateCountMessage(effectiveCount, appleUpdateCount: appleCount), elementID: "update-count-string")
-        setInnerText(getWarningText(), elementID: "update-warning-text")
-
-        // update text of Install All button
-        setInnerText(getInstallAllButtonTextForCount(effectiveCount), elementID: "install-all-button-text")
-        
-        // update count badges
-        displayUpdateCount()
-        
-        if updateCheckNeeded() {
-            // check for updates after a short delay so UI changes visually
-            // complete first
-            self.perform(#selector(self.checkForUpdatesSkippingAppleUpdates), with: nil, afterDelay: 1.0)
-        }
-    }
-
     func displayStatus(of item: OptionalItem) {
         // Update displayed status of an item
         msc_debug_log("Displaying status of \(item["name"] as? String ?? "")")
