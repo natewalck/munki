@@ -40,8 +40,13 @@ struct catalogDatabaseTests {
     }
 
     @Test func matchesLatestWithTheSameReceipts() async throws {
-        #expect(try await match(["receipts": [["packageid": "b"], ["packageid": "a"]]]) == "New")
+        #expect(try await match(["receipts": [["packageid": "a"], ["packageid": "b"]]]) == "New")
         #expect(try await match(["receipts": [["packageid": "a"], ["packageid": "c"]]]) == nil)
+    }
+
+    /// The latest is chosen by the version of the first receipt, so a tie goes to the first item
+    @Test func comparesVersionsOfTheFirstReceipt() async throws {
+        #expect(try await match(["receipts": [["packageid": "b"], ["packageid": "a"]]]) == "Old")
     }
 
     @Test func matchesLatestApplication() async throws {

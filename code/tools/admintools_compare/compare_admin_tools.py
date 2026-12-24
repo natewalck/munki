@@ -53,8 +53,14 @@ def hide_disk_image_details(data):
 def normalize_output(text):
     """Hides differences that are also there between two runs of the same build: the order
     of "Created" lines, of names in some warnings, and of keys in printed dictionaries, and
-    the memory addresses in some errors"""
+    the memory addresses, temporary folders and progress that are different each time"""
     text = re.sub(r"0x[0-9a-f]+", "0x...", hide_creation_date(text).decode("utf-8", "replace"))
+    text = re.sub(r"/\S*/munki-[0-9A-F-]{36}(/[0-9A-F-]{36})?", "(temporary folder)", text)
+    text = re.sub(r"\[\d+% completed\]\n?", "", text)
+    # a printed dictionary can go on for several lines, up to its closing bracket
+    text = re.sub(r"^WARNING: pkginfo item missing .*?\]$",
+                  lambda match: "(sorted) " + " ".join(sorted(re.findall(r"\w+", match.group()))),
+                  text, flags=re.MULTILINE | re.DOTALL)
     lines = text.splitlines()
     created = sorted(line for line in lines if line.startswith("Created catalogs/"))
     result = []
