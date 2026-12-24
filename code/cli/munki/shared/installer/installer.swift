@@ -270,6 +270,8 @@ func doInstallsAndRemovals(
     let caffeinator = Caffeinator(
         reason: "managedsoftwareupdate is installing software"
     )
+    // Swift may release an unused value early, which would allow sleep again
+    defer { withExtendedLifetime(caffeinator) {} }
 
     let installInfoPath = managedInstallsDir(subpath: "InstallInfo.plist")
     if pathExists(installInfoPath),
