@@ -136,3 +136,30 @@ func parseFirstPlist(fromString str: String) -> (String, String) {
     let remainder = (str as NSString).substring(from: remainderIndex)
     return (plistStr, remainder)
 }
+
+/// Returns the text of every plist in a string of concatenated plists, in order.
+/// This is much faster than calling parseFirstPlist repeatedly when there are many,
+/// because the text after each plist isn't copied.
+func allPlists(inString str: String) -> [String] {
+    let text = str as NSString
+    var plists = [String]()
+    var position = 0
+    while true {
+        let header = text.range(
+            of: "<?xml version",
+            range: NSRange(location: position, length: text.length - position)
+        )
+        if header.location == NSNotFound {
+            return plists
+        }
+        let footer = text.range(
+            of: "</plist>",
+            range: NSRange(location: header.upperBound, length: text.length - header.upperBound)
+        )
+        if footer.location == NSNotFound {
+            return plists
+        }
+        position = footer.upperBound
+        plists.append(text.substring(with: NSRange(location: header.location, length: position - header.location)))
+    }
+}
