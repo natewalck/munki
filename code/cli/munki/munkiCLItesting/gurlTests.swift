@@ -174,6 +174,8 @@ final class gurlTests {
     /// threads, so blocking one of those can make timing tests elsewhere fail.
     @discardableResult
     private func finish(_ gurl: Gurl) async -> GurlProgress {
+        // Gurl guards its progress with a lock
+        nonisolated(unsafe) let gurl = gurl
         return await withCheckedContinuation { continuation in
             Thread.detachNewThread {
                 var progress = GurlProgress()
