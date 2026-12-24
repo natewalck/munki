@@ -108,6 +108,7 @@ func myItemsPageContent(revision: Int) -> NativePageModel.Content {
         "Select software to install.",
         comment: "No Installed Software secondary text")
     return NativePageModel.Content(
+        name: "myitems",
         layout: nativeLayout(forPage: "myitems", defaultLayout: defaultMyItemsLayout),
         footer: nativeLayout(forPage: "footer", defaultLayout: defaultFooterLayout),
         page: LayoutItem(id: "", status: "", values: values),

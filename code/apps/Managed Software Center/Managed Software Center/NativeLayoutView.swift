@@ -13,6 +13,8 @@ import SwiftUI
 /// What a native page shows, and what happens when the user clicks something
 final class NativePageModel: ObservableObject {
     struct Content {
+        /// Page name used by the CustomPages preference, such as "myitems"
+        let name: String
         let layout: NativeLayout
         let footer: NativeLayout
         /// Values that belong to the page and not to one of its items
@@ -36,6 +38,12 @@ final class NativePageModel: ObservableObject {
         self.items = items
         self.performAction = performAction
         self.openLink = openLink
+    }
+
+    /// Accessibility identifier for a part of an item, such as myitems.action.Firefox.
+    /// Rows can have buttons with the same label, so UI tests need these to tell them apart.
+    func identifier(_ part: String, for item: LayoutItem) -> String {
+        return item.id.isEmpty ? "" : "\(content.name).\(part).\(item.id)"
     }
 
     /// Replaces one item, leaving the others alone
@@ -107,7 +115,8 @@ private struct LayoutBlockView: View {
         switch block.kind {
         case .text:
             styledText
-                .accessibilityIdentifier(textIdentifier)
+                .accessibilityIdentifier(
+                    block.text.placeholders.contains("status_text") ? model.identifier("status", for: item) : "")
         case .image:
             LayoutImage(source: block.source.resolved(with: item.values),
                         width: style.width ?? style.height ?? 32,
@@ -134,7 +143,7 @@ private struct LayoutBlockView: View {
             }
             .buttonStyle(PillButtonStyle(style: style))
             .disabled(LayoutBlockView.inactiveStatuses.contains(item.status))
-            .accessibilityIdentifier(item.id.isEmpty ? "" : "action-\(item.id)")
+            .accessibilityIdentifier(model.identifier("action", for: item))
         case .row:
             HStack(alignment: .top, spacing: style.spacing) {
                 children
@@ -166,13 +175,6 @@ private struct LayoutBlockView: View {
 
     private var children: some View {
         LayoutBlocksView(blocks: block.blocks, item: item, model: model, pageWidth: pageWidth)
-    }
-
-    // Rows can have buttons with the same label, so UI tests find an item's button
-    // and status by these identifiers: action-<item name> and status-<item name>
-    private var textIdentifier: String {
-        let isStatus = !item.id.isEmpty && block.text.placeholders.contains("status_text")
-        return isStatus ? "status-\(item.id)" : ""
     }
 
     private var linkLabel: String {
@@ -230,6 +232,8 @@ private struct LayoutList: View {
                     VStack(alignment: .leading, spacing: 0) {
                         LayoutBlocksView(blocks: block.blocks, item: item, model: model, pageWidth: pageWidth)
                     }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier(model.identifier("row", for: item))
                 }
             }
         }
