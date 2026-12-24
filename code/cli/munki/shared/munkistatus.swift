@@ -23,10 +23,24 @@ import Foundation
 class MunkiStatusInfo {
     static let shared = MunkiStatusInfo()
 
-    var status: PlistDict
+    /// guards the status, since downloads that run at the same time change it
+    private let lock = NSLock()
+    private var currentStatus: PlistDict
+
+    var status: PlistDict {
+        lock.lock()
+        defer { lock.unlock() }
+        return currentStatus
+    }
+
+    func set(_ value: Any, for key: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        currentStatus[key] = value
+    }
 
     private init() {
-        status = [
+        currentStatus = [
             "message": "",
             "detail": "",
             "percent": -1,
@@ -69,18 +83,18 @@ func postStatusNotification() {
 
 /// Sets the status message.
 func munkiStatusMessage(_ text: String) {
-    MunkiStatusInfo.shared.status["message"] = text
+    MunkiStatusInfo.shared.set(text, for: "message")
     postStatusNotification()
 }
 
 /// Sets the detail text.
 func munkiStatusDetail(_ text: String) {
-    MunkiStatusInfo.shared.status["detail"] = text
+    MunkiStatusInfo.shared.set(text, for: "detail")
     postStatusNotification()
 }
 
 func munkiStatusPercent(_ percentage: Int) {
-    MunkiStatusInfo.shared.status["percent"] = percentage
+    MunkiStatusInfo.shared.set(percentage, for: "percent")
     postStatusNotification()
 }
 
@@ -89,48 +103,48 @@ func munkiStatusPercent(_ percentage: Int) {
 /// is shown as an indeterminate indicator.
 func munkiStatusHideStopButton() {
     // Tells MunkiStatus/MSC to hide the stop button.
-    MunkiStatusInfo.shared.status["stop_button_visible"] = false
+    MunkiStatusInfo.shared.set(false, for: "stop_button_visible")
     postStatusNotification()
 }
 
 /// Tells MunkiStatus/MSC to show the stop button.
 func munkiStatusShowStopButton() {
-    MunkiStatusInfo.shared.status["stop_button_visible"] = true
+    MunkiStatusInfo.shared.set(true, for: "stop_button_visible")
     postStatusNotification()
 }
 
 /// Tells MunkiStatus/MSC to disable the stop button.
 func munkiStatusDisableStopButton() {
-    MunkiStatusInfo.shared.status["stop_button_enabled"] = false
+    MunkiStatusInfo.shared.set(false, for: "stop_button_enabled")
     postStatusNotification()
 }
 
 /// Tells MunkiStatus/MSC to enable the stop button.
 func munkiStatusEnableStopButton() {
-    MunkiStatusInfo.shared.status["stop_button_enabled"] = true
+    MunkiStatusInfo.shared.set(true, for: "stop_button_enabled")
     postStatusNotification()
 }
 
 /// Tells MunkiStatus to bring its window to the front
 func munkiStatusActivate() {
-    MunkiStatusInfo.shared.status["command"] = "activate"
+    MunkiStatusInfo.shared.set("activate", for: "command")
     postStatusNotification()
     // commands should be cleared after they are sent
-    MunkiStatusInfo.shared.status["command"] = ""
+    MunkiStatusInfo.shared.set("", for: "command")
 }
 
 /// Tells MunkiStatus to quit
 func munkiStatusQuit() {
-    MunkiStatusInfo.shared.status["command"] = "quit"
+    MunkiStatusInfo.shared.set("quit", for: "command")
     postStatusNotification()
     // commands should be cleared after they are sent
-    MunkiStatusInfo.shared.status["command"] = ""
+    MunkiStatusInfo.shared.set("", for: "command")
 }
 
 /// Tells MunkiStatus to display a restart alert
 func munkiStatusRestartAlert() {
-    MunkiStatusInfo.shared.status["command"] = "showRestartAlert"
+    MunkiStatusInfo.shared.set("showRestartAlert", for: "command")
     postStatusNotification()
     // commands should be cleared after they are sent
-    MunkiStatusInfo.shared.status["command"] = ""
+    MunkiStatusInfo.shared.set("", for: "command")
 }
