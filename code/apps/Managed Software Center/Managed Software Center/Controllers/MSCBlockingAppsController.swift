@@ -148,7 +148,7 @@ class MSCBlockingAppsController: NSObject {
                 }
             }
             let manualQuit = update_item["blocking_applications_manual_quit_only"] as? Bool ?? false
-            let isBeingRemoved = update_item["status"] as? String == "will-be-removed"
+            let isBeingRemoved = update_item.status == .willBeRemoved
             let itemBlockingApps = blockingApplicationsForItem(update_item.my)
             if itemBlockingApps.count == 1 {
                 // track the repo icons by app name in case we need them

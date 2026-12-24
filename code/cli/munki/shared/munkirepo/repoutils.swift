@@ -29,3 +29,11 @@ func listItemsOfKind(_ repo: Repo, _ kind: String) async throws -> [String] {
         { (kind as NSString).appendingPathComponent($0) }
     )
 }
+
+/// How many items to read from a repo at once. Repo plugins were never promised that their
+/// methods could be called concurrently, so they get one call at a time. FileRepo's `get`
+/// and `pathFor` don't change any state, so they are safe to call concurrently.
+func maxConcurrentReads(_ repo: Repo) -> Int {
+    guard repo is FileRepo else { return 1 }
+    return min(ProcessInfo.processInfo.activeProcessorCount, 8)
+}

@@ -62,368 +62,6 @@ func createPkgInfoFromPkg(_ pkgpath: String,
     return info
 }
 
-/// Creates an item for a pkginfo "installs" array
-/// Determines if the item is an application, bundle, Info.plist, or a file or
-/// directory and gets additional metadata for later comparison.
-func createInstallsItem(_ itempath: String) -> PlistDict {
-    var info = PlistDict()
-    if let plist = getBundleInfo(itempath) {
-        if isApplication(itempath) {
-            info["type"] = "application"
-        } else {
-            info["type"] = "bundle"
-        }
-        for key in ["CFBundleName", "CFBundleIdentifier",
-                    "CFBundleShortVersionString", "CFBundleVersion"]
-        {
-            if let value = plist[key] as? String {
-                info[key] = value
-            }
-        }
-        if let minOSVers = plist["LSMinimumSystemVersion"] as? String {
-            info["minosversion"] = minOSVers
-        } else if let minOSVersByArch = plist["LSMinimumSystemVersionByArchitecture"] as? [String: String] {
-            // get the highest/latest of all the minimum os versions
-            let minOSVersions = minOSVersByArch.values
-            let versions = minOSVersions.map { MunkiVersion($0) }
-            if let maxVersion = versions.max() {
-                info["minosversion"] = maxVersion.value
-            }
-        } else if let minSysVers = plist["SystemVersionCheck:MinimumSystemVersion"] as? String {
-            info["minosversion"] = minSysVers
-        }
-    } else if let plist = try? readPlist(fromFile: itempath) as? PlistDict {
-        // we must be a plist
-        info["type"] = "plist"
-        for key in ["CFBundleShortVersionString", "CFBundleVersion"] {
-            if let value = plist[key] as? String {
-                info[key] = value
-            }
-        }
-    }
-    // help the admin by switching to CFBundleVersion if CFBundleShortVersionString
-    // value seems invalid
-    if let shortVersionString = info["CFBundleShortVersionString"] as? String {
-        let shortVersionStringFirst = String(shortVersionString.first ?? "X")
-        if !"0123456789".contains(shortVersionStringFirst) {
-            if info["CFBundleVersion"] != nil {
-                info["version_comparison_key"] = "CFBundleVersion"
-            }
-        } else {
-            info["version_comparison_key"] = "CFBundleShortVersionString"
-        }
-    } else if info["CFBundleVersion"] != nil {
-        info["version_comparison_key"] = "CFBundleVersion"
-    }
-
-    if !info.keys.contains("CFBundleShortVersionString"), !info.keys.contains("CFBundleVersion") {
-        // no version keys, so must be either a plist without version info
-        // or just a simple file or directory
-        info["type"] = "file"
-        if pathIsRegularFile(itempath) || pathIsSymlink(itempath) {
-            info["md5checksum"] = md5hash(file: itempath)
-        }
-    }
-    if !info.isEmpty {
-        info["path"] = itempath
-    }
-    return info
-}
-
-/// Returns names of applications found directly inside a directory
-func applicationsInDirectory(_ dirpath: String) -> [String] {
-    guard let contents = try? FileManager.default.contentsOfDirectory(atPath: dirpath) else {
-        return []
-    }
-    return contents.filter {
-        isApplication((dirpath as NSString).appendingPathComponent($0))
-    }.sorted()
-}
-
-/// Looks for a non-application folder at the root of mountpoint that contains at least one app.
-/// Returns the folder name and the sorted list of app names inside it, or nil if not found.
-func findFolderWithApps(at mountpoint: String) -> (folderName: String, appNames: [String])? {
-    guard let filelist = try? FileManager.default.contentsOfDirectory(atPath: mountpoint) else {
-        return nil
-    }
-    for item in filelist.sorted() {
-        let itempath = (mountpoint as NSString).appendingPathComponent(item)
-        guard pathIsDirectory(itempath), !isApplication(itempath) else { continue }
-        let apps = applicationsInDirectory(itempath)
-        if !apps.isEmpty {
-            return (item, apps)
-        }
-    }
-    return nil
-}
-
-/// Builds pkginfo for a drag-n-drop folder containing one or more applications.
-/// The folder is copied to destinationpath (default /Applications) and each app
-/// inside it becomes an entry in the installs array.
-func createPkgInfoForFolderWithApps(
-    _ mountpoint: String,
-    folderName: String,
-    appNames: [String],
-    options: PkginfoOptions
-) -> PlistDict {
-    var info = PlistDict()
-    let destinationpath = options.dmg.destinationpath ?? "/Applications"
-
-    var destFolderName = folderName
-    var itemsToCopyItem = PlistDict()
-    itemsToCopyItem["source_item"] = folderName
-    itemsToCopyItem["destination_path"] = destinationpath
-    if let destitemname = options.dmg.destitemname {
-        destFolderName = destitemname
-        itemsToCopyItem["destination_item"] = destitemname
-    }
-    if let user = options.dmg.user {
-        itemsToCopyItem["user"] = user
-    }
-    if let group = options.dmg.group {
-        itemsToCopyItem["group"] = group
-    }
-    if let mode = options.dmg.mode {
-        itemsToCopyItem["mode"] = mode
-    }
-
-    let folderInstallPath = (destinationpath as NSString).appendingPathComponent(destFolderName)
-    let folderpath = (mountpoint as NSString).appendingPathComponent(folderName)
-
-    var installsItems = [PlistDict]()
-    var highestVersion = MunkiVersion("0.0.0.0.0")
-    var highestMinOSVersion: MunkiVersion? = nil
-
-    for appName in appNames {
-        let apppath = (folderpath as NSString).appendingPathComponent(appName)
-        var installsItem = createInstallsItem(apppath)
-        if installsItem.isEmpty {
-            continue
-        }
-        installsItem["path"] = (folderInstallPath as NSString).appendingPathComponent(appName)
-        installsItems.append(installsItem)
-
-        let comparisonKey = installsItem["version_comparison_key"] as? String ?? "CFBundleShortVersionString"
-        let appVersion = MunkiVersion(installsItem[comparisonKey] as? String ?? "0.0.0.0.0")
-        if appVersion > highestVersion {
-            highestVersion = appVersion
-        }
-        if let minOSStr = installsItem["minosversion"] as? String {
-            let appMinOS = MunkiVersion(minOSStr)
-            if highestMinOSVersion == nil || appMinOS > highestMinOSVersion! {
-                highestMinOSVersion = appMinOS
-            }
-        }
-    }
-
-    guard !installsItems.isEmpty else { return info }
-
-    info["name"] = (destFolderName as NSString).deletingPathExtension
-    info["version"] = highestVersion.value
-    if let highestMinOSVersion {
-        info["minimum_os_version"] = highestMinOSVersion.value
-    }
-    info["installs"] = installsItems
-    info["installer_type"] = "copy_from_dmg"
-    info["items_to_copy"] = [itemsToCopyItem]
-    info["uninstallable"] = true
-    info["uninstall_method"] = "remove_copied_items"
-    return info
-}
-
-/// Processes a drag-n-drop dmg to build pkginfo
-func createPkgInfoForDragNDrop(_ mountpoint: String, options: PkginfoOptions) throws -> PlistDict {
-    var info = PlistDict()
-    var dragNDropItem = ""
-    var installsitem = PlistDict()
-    if let item = options.dmg.item {
-        dragNDropItem = item
-    } else {
-        // no item specified; look for an application at root of mounted dmg
-        let filemanager = FileManager.default
-        if let filelist = try? filemanager.contentsOfDirectory(atPath: mountpoint) {
-            for item in filelist {
-                let itempath = (mountpoint as NSString).appendingPathComponent(item)
-                if isApplication(itempath) {
-                    dragNDropItem = item
-                    break
-                }
-            }
-        }
-    }
-
-    // If no app found at root and no item explicitly specified, check for a
-    // folder containing apps (e.g. folder named "Nuke 17.0v2/" with several .app bundles)
-    if dragNDropItem.isEmpty, options.dmg.item == nil {
-        if let (folderName, appNames) = findFolderWithApps(at: mountpoint) {
-            return createPkgInfoForFolderWithApps(
-                mountpoint, folderName: folderName, appNames: appNames, options: options
-            )
-        }
-    }
-
-    // If --item pointed at a folder (not an app), treat it as a folder-with-apps
-    if !dragNDropItem.isEmpty {
-        var mountpointPattern = mountpoint
-        if !mountpointPattern.hasSuffix("/") {
-            mountpointPattern += "/"
-        }
-        var resolvedItem = dragNDropItem
-        if resolvedItem.hasPrefix(mountpointPattern) {
-            // remove mountpoint sequence to make relative path
-            resolvedItem = String(resolvedItem.dropFirst(mountpointPattern.count))
-        }
-        let itempath = (mountpoint as NSString).appendingPathComponent(resolvedItem)
-        if pathIsDirectory(itempath), !isApplication(itempath) {
-            let appNames = applicationsInDirectory(itempath)
-            if !appNames.isEmpty {
-                return createPkgInfoForFolderWithApps(
-                    mountpoint, folderName: resolvedItem, appNames: appNames, options: options
-                )
-            }
-        }
-    }
-
-    guard !dragNDropItem.isEmpty else {
-        throw MunkiError("No application found on disk image.")
-    }
-
-    // continue as copy_from_dmg item
-    let itempath = (mountpoint as NSString).appendingPathComponent(dragNDropItem)
-    installsitem = createInstallsItem(itempath)
-
-    if !installsitem.isEmpty {
-        var itemsToCopyItem = PlistDict()
-        var mountpointPattern = mountpoint
-        if !mountpointPattern.hasSuffix("/") {
-            mountpointPattern += "/"
-        }
-        if dragNDropItem.hasPrefix(mountpointPattern) {
-            let startIndex = dragNDropItem.index(
-                dragNDropItem.startIndex, offsetBy: mountpointPattern.count
-            )
-            dragNDropItem = String(dragNDropItem[startIndex...])
-        }
-        var destItem = dragNDropItem
-        if let destitemname = options.dmg.destitemname {
-            destItem = destitemname
-            itemsToCopyItem["destination_item"] = destItem
-        }
-
-        let destItemFilename = (destItem as NSString).lastPathComponent
-        if let destinationpath = options.dmg.destinationpath {
-            installsitem["path"] = (destinationpath as NSString).appendingPathComponent(destItemFilename)
-        } else {
-            installsitem["path"] = ("/Applications" as NSString).appendingPathComponent(destItemFilename)
-        }
-        if let name = installsitem["CFBundleName"] as? String {
-            info["name"] = name
-        } else {
-            info["name"] = (dragNDropItem as NSString).deletingPathExtension
-        }
-        let comparisonKey = installsitem["version_comparison_key"] as? String ?? "CFBundleShortVersionString"
-        let version = installsitem[comparisonKey] as? String ?? "0.0.0.0.0"
-        if let minOSVers = installsitem["minosversion"] as? String {
-            info["minimum_os_version"] = minOSVers
-        }
-        info["version"] = version
-        info["installs"] = [installsitem]
-        info["installer_type"] = "copy_from_dmg"
-        // build items_to_copy array
-        itemsToCopyItem["source_item"] = dragNDropItem
-        if let destinationpath = options.dmg.destinationpath {
-            itemsToCopyItem["destination_path"] = destinationpath
-        } else {
-            itemsToCopyItem["destination_path"] = "/Applications"
-        }
-        if let user = options.dmg.user {
-            itemsToCopyItem["user"] = user
-        }
-        if let group = options.dmg.group {
-            itemsToCopyItem["group"] = group
-        }
-        if let mode = options.dmg.mode {
-            itemsToCopyItem["mode"] = mode
-        }
-        info["items_to_copy"] = [itemsToCopyItem]
-        info["uninstallable"] = true
-        info["uninstall_method"] = "remove_copied_items"
-
-        // Should we add extra info for a stage_os_installer item?
-        if pathIsInstallMacOSApp(itempath),
-           options.type.installerType == nil || options.type.installerType == .stage_os_installer
-        {
-            let additionalInfo = try makeStageOSInstallerPkgInfo(itempath)
-            // merge the additionalPkgInfo, giving it priority
-            info.merge(additionalInfo) { _, second in second }
-        }
-    }
-
-    return info
-}
-
-/// Mounts a disk image if it"s not already mounted
-/// Builds pkginfo for the first installer item found at the root level,
-/// or a specific one if specified by options.pkgname or options.item
-/// Unmounts the disk image if it wasn't already mounted
-func createPkgInfoFromDmg(_ dmgpath: String,
-                          options: PkginfoOptions) throws -> PlistDict
-{
-    var info = PlistDict()
-    let wasAlreadyMounted = diskImageIsMounted(dmgpath)
-    var mountpoint = ""
-    do {
-        mountpoint = try mountdmg(dmgpath, useExistingMounts: true)
-    } catch let error as MunkiError {
-        throw MunkiError("Could not mount \(dmgpath): \(error.description)")
-    }
-    guard !mountpoint.isEmpty else {
-        throw MunkiError("No mountpoint for \(dmgpath)")
-    }
-    if let pkgname = options.pkg.pkgname {
-        // a package was specified
-        let pkgpath = (mountpoint as NSString).appendingPathComponent(pkgname)
-        info = try createPkgInfoFromPkg(pkgpath, options: options)
-        info["package_path"] = pkgname
-    } else if options.dmg.item == nil {
-        // look for first package at the root of the mounted dmg
-        if let filelist = try? FileManager.default.contentsOfDirectory(atPath: mountpoint) {
-            for item in filelist {
-                if hasValidPackageExt(item) {
-                    let pkgpath = (mountpoint as NSString).appendingPathComponent(item)
-                    info = try createPkgInfoFromPkg(pkgpath, options: options)
-                    break
-                }
-            }
-        }
-    }
-    if info.isEmpty {
-        // maybe this is a drag-n-drop disk image
-        if let dragNDropInfo = try? createPkgInfoForDragNDrop(
-            mountpoint, options: options
-        ) {
-            info = dragNDropInfo
-        }
-    }
-    if !info.isEmpty {
-        // generate and add installer_item_size
-        if let attributes = try? FileManager.default.attributesOfItem(atPath: dmgpath) {
-            let filesize = (attributes as NSDictionary).fileSize()
-            info["installer_item_size"] = Int(filesize / 1024)
-        }
-        info["installer_item_hash"] = sha256hash(file: dmgpath)
-    }
-    // eject the dmg
-    if !wasAlreadyMounted {
-        do {
-            try unmountdmg(mountpoint)
-        } catch {
-            printStderr(error.localizedDescription)
-        }
-    }
-    return info
-}
-
 /// Attempt to read a file with the same name as the input string and return its text,
 /// otherwise return the input string
 func readFileOrString(_ fileNameOrString: String) throws -> String {
@@ -452,30 +90,6 @@ func repoPkgPath(_ path: String) -> String {
     return (path as NSString).lastPathComponent
 }
 
-/// Extract a minimum_os_version from pkginfo installs
-func getMinimumOSVersionFromInstallsApps(_ pkginfo: PlistDict) -> String? {
-    if let installer_type = pkginfo["installer_type"] as? String,
-       installer_type == "stage_os_installer"
-    {
-        // don't use the app for this
-        return nil
-    }
-    guard let installs = pkginfo["installs"] as? [PlistDict] else {
-        // no valid installs array
-        return nil
-    }
-    var minimumOSVersions = [MunkiVersion]()
-    for install in installs {
-        if let version = install["minosversion"] as? String {
-            minimumOSVersions.append(MunkiVersion(version))
-        }
-    }
-    if let pkgInfoMinimumOSVersion = pkginfo["minimum_os_version"] as? String {
-        minimumOSVersions.append(MunkiVersion(pkgInfoMinimumOSVersion))
-    }
-    return minimumOSVersions.max()?.value
-}
-
 /// return contents of file at path, expanding tilde as needed
 func fileContents(_ path: String) throws -> String {
     let expandedPath = (path as NSString).expandingTildeInPath
@@ -490,121 +104,148 @@ func fileContents(_ path: String) throws -> String {
 func makepkginfo(_ filepath: String?,
                  options: PkginfoOptions) throws -> PlistDict
 {
-    var installeritem = filepath ?? ""
     var pkginfo = PlistDict()
-
-    if !installeritem.isEmpty {
-        if !FileManager.default.fileExists(atPath: installeritem) {
-            throw MunkiError("File \(installeritem) does not exist")
-        }
-
-        // is this the mountpoint for a mounted disk image?
-        if pathIsVolumeMountPoint(installeritem) {
-            // Get the disk image path for the mountpoint
-            // and use that instead of the original item
-            if let dmgPath = diskImageForMountPoint(installeritem) {
-                installeritem = dmgPath
-            }
-        }
-
-        // is this a disk image?
-        if hasValidDiskImageExt(installeritem) {
-            pkginfo = try createPkgInfoFromDmg(installeritem, options: options)
-            if pkginfo.isEmpty {
-                throw MunkiError("Could not find a supported installer item in \(installeritem)")
-            }
-            if dmgIsWritable(installeritem), options.hidden.printWarnings {
-                printStderr("WARNING: \(installeritem) is a writable disk image. Checksum verification is not supported.")
-                pkginfo["installer_item_hash"] = "N/A"
-            }
-            // is this a package?
-        } else if hasValidPackageExt(installeritem) {
-            if let installerTypeRequested = options.type.installerType, options.hidden.printWarnings {
-                printStderr("WARNING: installer_type requested is \(installerTypeRequested.rawValue). Provided installer item appears to be an Apple pkg.")
-            }
-            pkginfo = try createPkgInfoFromPkg(installeritem, options: options)
-            if pkginfo.isEmpty {
-                throw MunkiError("\(installeritem) doesn't appear to be a valid installer item.")
-            }
-            if pathIsDirectory(installeritem), options.hidden.printWarnings {
-                printStderr("WARNING: \(installeritem) is a bundle-style package!\nTo use it with Munki, you should encapsulate it in a disk image.")
-            }
-        } else {
-            throw MunkiError("\(installeritem) is not a supported installer item!")
-        }
-        pkginfo["installer_item_location"] = repoPkgPath(installeritem)
-
+    let hasInstallerItem = !(filepath ?? "").isEmpty
+    if let filepath, hasInstallerItem {
+        pkginfo = try createPkgInfoFromInstallerItem(filepath, options: options)
         if let uninstalleritem = options.pkg.uninstalleritem {
-            pkginfo["uninstallable"] = true
-            pkginfo["uninstall_method"] = "uninstall_package"
-            let minMunkiVers = pkginfo["minimum_munki_version"] as? String ?? "0"
-            if MunkiVersion(minMunkiVers) > MunkiVersion("6.2") {
-                pkginfo["minimum_munki_version"] = "6.2"
-            }
-            if !FileManager.default.fileExists(atPath: uninstalleritem) {
-                throw MunkiError("No uninstaller item at \(uninstalleritem)")
-            }
-            pkginfo["uninstaller_item_location"] = repoPkgPath(uninstalleritem)
-
-            pkginfo["uninstaller_item_hash"] = sha256hash(file: uninstalleritem)
-            if let attributes = try? FileManager.default.attributesOfItem(atPath: uninstalleritem) {
-                let filesize = (attributes as NSDictionary).fileSize()
-                pkginfo["uninstaller_item_size"] = Int(filesize / 1024)
-            }
+            try addUninstallerItem(uninstalleritem, to: &pkginfo)
         }
-
-        // No uninstall method yet?
-        // if we have receipts, assume we can uninstall using them
-        if !pkginfo.keys.contains("uninstall_method") {
-            if let receipts = pkginfo["receipts"] as? [PlistDict] {
-                if !receipts.isEmpty {
-                    pkginfo["uninstallable"] = true
-                    pkginfo["uninstall_method"] = "removepackages"
-                }
-            }
-        }
-
-    } else {
-        // no installer item
-        if options.type.nopkg {
-            pkginfo["installer_type"] = "nopkg"
-        }
+        addDefaultUninstallMethod(to: &pkginfo)
+    } else if options.type.nopkg {
+        pkginfo["installer_type"] = "nopkg"
     }
 
+    try addDescriptiveKeys(to: &pkginfo, options: options)
+    addInstalls(to: &pkginfo, options: options.installs)
+    try addScripts(to: &pkginfo, options: options.script)
+
+    // more options and pkginfo bits
+    if hasInstallerItem || options.type.nopkg {
+        pkginfo["_metadata"] = pkginfoMetadata()
+        pkginfo["autoremove"] = options.other.autoremove
+        if pkginfo["catalogs"] == nil {
+            pkginfo["catalogs"] = ["testing"]
+        }
+    }
+    try addInstallConditions(to: &pkginfo, options: options)
+    addRelationships(to: &pkginfo, options: options)
+    if let notes = options.other.notes {
+        pkginfo["notes"] = try readFileOrString(notes)
+    }
+    return pkginfo
+}
+
+/// Creates pkginfo for a disk image or package
+private func createPkgInfoFromInstallerItem(_ filepath: String,
+                                            options: PkginfoOptions) throws -> PlistDict
+{
+    var installeritem = filepath
+    if !FileManager.default.fileExists(atPath: installeritem) {
+        throw MunkiError("File \(installeritem) does not exist")
+    }
+
+    // is this the mountpoint for a mounted disk image?
+    if pathIsVolumeMountPoint(installeritem),
+       let dmgPath = diskImageForMountPoint(installeritem)
+    {
+        // use the disk image instead of the original item
+        installeritem = dmgPath
+    }
+
+    var pkginfo: PlistDict
+    if hasValidDiskImageExt(installeritem) {
+        pkginfo = try createPkgInfoFromDmg(installeritem, options: options)
+        if pkginfo.isEmpty {
+            throw MunkiError("Could not find a supported installer item in \(installeritem)")
+        }
+        if dmgIsWritable(installeritem), options.hidden.printWarnings {
+            printStderr("WARNING: \(installeritem) is a writable disk image. Checksum verification is not supported.")
+            pkginfo["installer_item_hash"] = "N/A"
+        }
+    } else if hasValidPackageExt(installeritem) {
+        if let installerTypeRequested = options.type.installerType, options.hidden.printWarnings {
+            printStderr("WARNING: installer_type requested is \(installerTypeRequested.rawValue). Provided installer item appears to be an Apple pkg.")
+        }
+        pkginfo = try createPkgInfoFromPkg(installeritem, options: options)
+        if pkginfo.isEmpty {
+            throw MunkiError("\(installeritem) doesn't appear to be a valid installer item.")
+        }
+        if pathIsDirectory(installeritem), options.hidden.printWarnings {
+            printStderr("WARNING: \(installeritem) is a bundle-style package!\nTo use it with Munki, you should encapsulate it in a disk image.")
+        }
+    } else {
+        throw MunkiError("\(installeritem) is not a supported installer item!")
+    }
+    pkginfo["installer_item_location"] = repoPkgPath(installeritem)
+    return pkginfo
+}
+
+private func addUninstallerItem(_ uninstalleritem: String, to pkginfo: inout PlistDict) throws {
+    pkginfo["uninstallable"] = true
+    pkginfo["uninstall_method"] = "uninstall_package"
+    let minMunkiVers = pkginfo["minimum_munki_version"] as? String ?? "0"
+    if MunkiVersion(minMunkiVers) > MunkiVersion("6.2") {
+        pkginfo["minimum_munki_version"] = "6.2"
+    }
+    if !FileManager.default.fileExists(atPath: uninstalleritem) {
+        throw MunkiError("No uninstaller item at \(uninstalleritem)")
+    }
+    pkginfo["uninstaller_item_location"] = repoPkgPath(uninstalleritem)
+    pkginfo["uninstaller_item_hash"] = sha256hash(file: uninstalleritem)
+    if let attributes = try? FileManager.default.attributesOfItem(atPath: uninstalleritem) {
+        let filesize = (attributes as NSDictionary).fileSize()
+        pkginfo["uninstaller_item_size"] = Int(filesize / 1024)
+    }
+}
+
+/// If there's no uninstall method yet, and we have receipts,
+/// assume we can uninstall using them
+private func addDefaultUninstallMethod(to pkginfo: inout PlistDict) {
+    if pkginfo["uninstall_method"] == nil,
+       let receipts = pkginfo["receipts"] as? [PlistDict],
+       !receipts.isEmpty
+    {
+        pkginfo["uninstallable"] = true
+        pkginfo["uninstall_method"] = "removepackages"
+    }
+}
+
+extension PlistDict {
+    /// Sets the value for a key, unless the new value is nil
+    fileprivate mutating func set(_ key: String, _ value: Any?) {
+        if let value {
+            self[key] = value
+        }
+    }
+}
+
+/// Adds the keys that say what the item is and which catalogs it's in
+private func addDescriptiveKeys(to pkginfo: inout PlistDict, options: PkginfoOptions) throws {
     if !options.other.catalog.isEmpty {
         pkginfo["catalogs"] = options.other.catalog
     }
     if let description = options.override.description {
         pkginfo["description"] = try readFileOrString(description)
     }
-    if let displayname = options.override.displayname {
-        pkginfo["display_name"] = displayname
-    }
-    if let name = options.override.name {
-        pkginfo["name"] = name
-    }
-    if let version = options.override.pkgvers {
-        pkginfo["version"] = version
-    }
-    if let category = options.other.category {
-        pkginfo["category"] = category
-    }
-    if let developer = options.other.developer {
-        pkginfo["developer"] = developer
-    }
-    if let iconName = options.other.iconName {
-        pkginfo["icon_name"] = iconName
-    }
+    pkginfo.set("display_name", options.override.displayname)
+    pkginfo.set("name", options.override.name)
+    pkginfo.set("version", options.override.pkgvers)
+    pkginfo.set("category", options.other.category)
+    pkginfo.set("developer", options.other.developer)
+    pkginfo.set("icon_name", options.other.iconName)
+}
 
-    // process items for installs array
+/// Adds an installs array for the files the admin specified, and works out a minimum OS
+/// version from any applications in the installs array
+private func addInstalls(to pkginfo: inout PlistDict, options: GeneratingInstallsOptions) {
     var installs = [PlistDict]()
-    for var file in options.installs.file {
+    for var file in options.file {
         if file != "/", file.hasSuffix("/") {
             file.removeLast()
         }
         if FileManager.default.fileExists(atPath: file) {
-            let installsItem = createInstallsItem(file)
-            installs.append(installsItem)
+            installs.append(createInstallsItem(file))
         } else {
             printStderr("Item \(file) doesn't exist. Skipping.")
         }
@@ -612,51 +253,34 @@ func makepkginfo(_ filepath: String?,
     if !installs.isEmpty {
         pkginfo["installs"] = installs
     }
+    pkginfo.set("minimum_os_version", getMinimumOSVersionFromInstallsApps(pkginfo))
+}
 
-    // use apps in installs list to figure out a minimum os version
-    if let minimumOSVersion = getMinimumOSVersionFromInstallsApps(pkginfo) {
-        pkginfo["minimum_os_version"] = minimumOSVersion
-    }
-
-    // add pkginfo scripts if specified
+private func addScripts(to pkginfo: inout PlistDict, options: ScriptOptions) throws {
     // TODO: verify scripts start with a shebang line?
-    if let installcheckScript = options.script.installcheckScript {
-        pkginfo["installcheck_script"] = try fileContents(installcheckScript)
+    for (key, path) in [
+        ("installcheck_script", options.installcheckScript),
+        ("uninstallcheck_script", options.uninstallcheckScript),
+        ("postinstall_script", options.postinstallScript),
+        ("preinstall_script", options.preinstallScript),
+        ("postuninstall_script", options.postuninstallScript),
+        ("preuninstall_script", options.preuninstallScript),
+        ("uninstall_script", options.uninstallScript),
+        ("version_script", options.versionScript),
+    ] {
+        if let path {
+            pkginfo[key] = try fileContents(path)
+        }
     }
-    if let uninstallcheckScript = options.script.uninstallcheckScript {
-        pkginfo["uninstallcheck_script"] = try fileContents(uninstallcheckScript)
-    }
-    if let postinstallScript = options.script.postinstallScript {
-        pkginfo["postinstall_script"] = try fileContents(postinstallScript)
-    }
-    if let preinstallScript = options.script.preinstallScript {
-        pkginfo["preinstall_script"] = try fileContents(preinstallScript)
-    }
-    if let postuninstallScript = options.script.postuninstallScript {
-        pkginfo["postuninstall_script"] = try fileContents(postuninstallScript)
-    }
-    if let preuninstallScript = options.script.preuninstallScript {
-        pkginfo["preuninstall_script"] = try fileContents(preuninstallScript)
-    }
-    if let uninstallScript = options.script.uninstallScript {
-        pkginfo["uninstall_script"] = try fileContents(uninstallScript)
+    if options.uninstallScript != nil {
         pkginfo["uninstall_method"] = "uninstall_script"
         pkginfo["uninstallable"] = true
     }
-    if let versionScript = options.script.versionScript {
-        pkginfo["version_script"] = try fileContents(versionScript)
-    }
-    // more options and pkginfo bits
-    if !installeritem.isEmpty || options.type.nopkg {
-        pkginfo["_metadata"] = pkginfoMetadata()
-        pkginfo["autoremove"] = options.other.autoremove
-        if pkginfo["catalogs"] == nil {
-            pkginfo["catalogs"] = ["testing"]
-        }
-    }
-    if let minimumMunkiVersion = options.other.minimumMunkiVersion {
-        pkginfo["minimum_munki_version"] = minimumMunkiVersion
-    }
+}
+
+/// Adds the keys that say which machines can install the item, and when and how
+private func addInstallConditions(to pkginfo: inout PlistDict, options: PkginfoOptions) throws {
+    pkginfo.set("minimum_munki_version", options.other.minimumMunkiVersion)
     if options.other.onDemand {
         pkginfo["OnDemand"] = true
     }
@@ -666,33 +290,22 @@ func makepkginfo(_ filepath: String?,
     if options.force.unattendedUninstall {
         pkginfo["unattended_uninstall"] = true
     }
-    if let minimumOSVersion = options.other.minimumOSVersion {
-        pkginfo["minimum_os_version"] = minimumOSVersion
-    }
-    if let maximumOSVersion = options.other.maximumOSVersion {
-        pkginfo["maximum_os_version"] = maximumOSVersion
-    }
+    pkginfo.set("minimum_os_version", options.other.minimumOSVersion)
+    pkginfo.set("maximum_os_version", options.other.maximumOSVersion)
     if !options.other.supportedArchitectures.isEmpty {
-        let rawValues = options.other.supportedArchitectures.map(\.rawValue)
-        pkginfo["supported_architectures"] = rawValues
+        pkginfo["supported_architectures"] = options.other.supportedArchitectures.map(\.rawValue)
     }
-    if let forceInstallAfterDate = options.force.forceInstallAfterDate,
-       let date = ISO8601DateFormatter().date(from: forceInstallAfterDate)
-    {
-        pkginfo["force_install_after_date"] = date
+    if let forceInstallAfterDate = options.force.forceInstallAfterDate {
+        pkginfo.set("force_install_after_date", ISO8601DateFormatter().date(from: forceInstallAfterDate))
     }
-    if let deployment = try options.deployment.pkginfoValue() {
-        pkginfo["deployment"] = deployment
-    }
-    if let restartAction = options.override.restartAction {
-        pkginfo["RestartAction"] = restartAction.rawValue
-    }
-    if let restartActionForUninstall = options.override.restartActionForUninstall {
-        pkginfo["RestartActionForUninstall"] = restartActionForUninstall.rawValue
-    }
-    if let downloadOnLowData = options.other.downloadOnLowData {
-        pkginfo["download_on_low_data"] = downloadOnLowData.rawValue
-    }
+    try pkginfo.set("deployment", options.deployment.pkginfoValue())
+    pkginfo.set("RestartAction", options.override.restartAction?.rawValue)
+    pkginfo.set("RestartActionForUninstall", options.override.restartActionForUninstall?.rawValue)
+    pkginfo.set("download_on_low_data", options.other.downloadOnLowData?.rawValue)
+}
+
+/// Adds the keys about other items and applications, and how to install and uninstall
+private func addRelationships(to pkginfo: inout PlistDict, options: PkginfoOptions) {
     if !options.other.updateFor.isEmpty {
         pkginfo["update_for"] = options.other.updateFor
     }
@@ -709,11 +322,6 @@ func makepkginfo(_ filepath: String?,
     if !options.pkg.installerEnvironment.isEmpty {
         pkginfo["installer_environment"] = options.pkg.installerEnvironmentDict
     }
-    if let notes = options.other.notes {
-        pkginfo["notes"] = try readFileOrString(notes)
-    }
-
-    return pkginfo
 }
 
 /// prints a warning to stdout if the pkginfo lack info needed to determine if an item is installed

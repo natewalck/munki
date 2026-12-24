@@ -343,7 +343,7 @@ func listFilesRecursively(_ top: String, followLinks: Bool = true, skipDotFiles:
     // now process any subdirectories
     for dir in dirs {
         let fulldir = (top as NSString).appendingPathComponent(dir)
-        paths = paths + listFilesRecursively(
+        paths += listFilesRecursively(
             fulldir, followLinks: followLinks, skipDotFiles: skipDotFiles
         ).map {
             (dir as NSString).appendingPathComponent($0)

@@ -47,6 +47,7 @@ class MainWindowController: NSWindowController {
     
     @IBOutlet weak var webViewPlaceholder: NSView!
     var webView: WKWebView!
+    var nativePages = NativePageState()
     
     var blurredBackground: BackgroundBlurrer?
     
@@ -662,7 +663,7 @@ class MainWindowController: NSWindowController {
         // Record the current page before updating the window mode, since that
         // update can intentionally navigate to Updates.
         let pageURL = webView.url
-        let filename = pageURL?.lastPathComponent ?? ""
+        let filename = isShowingMyItems ? "myitems.html" : pageURL?.lastPathComponent ?? ""
         // Enable/disable controls as needed. If this selects Updates, it has
         // already performed the one navigation this refresh needs.
         let name = (filename as NSString).deletingPathExtension
@@ -709,7 +710,6 @@ class MainWindowController: NSWindowController {
         wkContentController.add(self, name: "openExternalLink")
         wkContentController.add(self, name: "installButtonClicked")
         wkContentController.add(self, name: "showButtonClicked")
-        wkContentController.add(self, name: "myItemsButtonClicked")
         wkContentController.add(self, name: "actionButtonClicked")
         wkContentController.add(self, name: "changeSelectedCategory")
         wkContentController.add(self, name: "updateOptionalInstallButtonClicked")
@@ -954,18 +954,18 @@ class MainWindowController: NSWindowController {
             user_removal_selections.remove(name)
         }
         for item in getOptionalInstallItems() {
-            var new_status = ""
+            var new_status: ItemStatus?
             if let name = item["name"] as? String {
                 if items_to_be_installed_names.contains(name) {
                     msc_debug_log("Setting status for \(name) to \"installing\"")
-                    new_status = "installing"
+                    new_status = .installing
                 } else if items_to_be_removed_names.contains(name) {
                     msc_debug_log("Setting status for \(name) to \"removing\"")
-                    new_status = "removing"
+                    new_status = .removing
                 }
             }
-            if !new_status.isEmpty {
-                item["status"] = new_status
+            if let new_status = new_status {
+                item.status = new_status
                 updateDOMforOptionalItem(item)
             }
         }
@@ -976,17 +976,17 @@ class MainWindowController: NSWindowController {
         // that have been requested as processing
         msc_debug_log("marking requested items as processing")
         for item in getOptionalInstallItems() {
-            var new_status = ""
+            var new_status: ItemStatus?
             let name = item["name"] as? String ?? ""
-            if item["status"] as? String == "install-requested" {
+            if item.status == .installRequested {
                 msc_debug_log("Setting status for \(name) to \"downloading\"")
-                new_status = "downloading"
-            } else if item["status"] as? String == "removal-requested" {
+                new_status = .downloading
+            } else if item.status == .removalRequested {
                 msc_debug_log("Setting status for \(name) to \"preparing-removal\"")
-                new_status = "preparing-removal"
+                new_status = .preparingRemoval
             }
-            if !new_status.isEmpty {
-                item["status"] = new_status
+            if let new_status = new_status {
+                item.status = new_status
                 updateDOMforOptionalItem(item)
             }
         }
@@ -1092,13 +1092,6 @@ class MainWindowController: NSWindowController {
         }
     }
     
-    func updateMyItemsPage() {
-        // Update the "My Items" page with current data.
-        // Modifies the DOM to avoid ugly browser refresh
-        let myitems_rows = buildMyItemsRows()
-        setInnerHTML(myitems_rows, elementID: "my_items_rows")
-    }
-    
     func updateCategoriesPage() {
         // Update the Categories page with current data.
         // Modifies the DOM to avoid ugly browser refresh
@@ -1144,6 +1137,11 @@ class MainWindowController: NSWindowController {
         // outside htmlDir is blocked. Will not navigate to remote URLs — callers
         // that need to load an admin-configured http(s) URL must use load_url().
         msc_debug_log("load_page request for \(name)")
+        if isMyItemsPage(name) {
+            showMyItemsPage()
+            return
+        }
+        leaveMyItemsPage(openingNewPage: true)
         let baseURL = URL(fileURLWithPath: htmlDir).standardizedFileURL
         let requestURL = baseURL.appendingPathComponent(name).standardizedFileURL
 
@@ -1198,6 +1196,7 @@ class MainWindowController: NSWindowController {
             cachePolicy: .reloadIgnoringLocalCacheData,
             timeoutInterval: TimeInterval(10.0)
         )
+        leaveMyItemsPage(openingNewPage: true)
         webView.load(request)
     }
     
@@ -1341,25 +1340,22 @@ class MainWindowController: NSWindowController {
         // Perform the action requested when clicking the action button
         // in the list or detail view
         if let item = optionalItem(forName: item_name) {
-            let prior_status = item["status"] as? String ?? ""
+            let prior_status = item.status
             if !update_status_for_item(item) {
                 // there was a problem, can't continue
                 return
             }
-            let current_status = item["status"] as? String ?? ""
+            let current_status = item.status
             //msc_log("user", "action_button_\(current_status)", item_name)
             displayUpdateCount()
             updateDOMforOptionalItem(item)
             
-            if ["install-requested", "removal-requested"].contains(current_status) {
+            if current_status == .installRequested || current_status == .removalRequested {
                 _alertedUserToOutstandingUpdates = false
                 if !_update_in_progress {
                     updateNow()
                 }
-            } else if ["staged-os-installer",
-                       "will-be-installed",
-                       "update-will-be-installed",
-                       "will-be-removed"].contains(prior_status) {
+            } else if prior_status?.isScheduled == true {
                 // cancelled a pending install or removal; should run an updatecheck
                 checkForUpdates(suppress_apple_update_check: true)
             }
@@ -1418,24 +1414,25 @@ class MainWindowController: NSWindowController {
             return
         }
         
-        let current_status = item["status"] as? String ?? ""
-        msc_log("user", "optional_install_\(current_status)", msg: item_name)
+        let current_status = item.status
+        msc_log("user", "optional_install_\(item.raw_status)", msg: item_name)
         if pythonishBool(item["needs_update"]) {
             // make some new HTML for the updated item
             let item_template = getTemplate("update_item_template.html")
             item["added_class"] = "added"
             let item_html = item_template.substitute(item)
-            if ["install-requested",
-                    "update-will-be-installed", "installed"].contains(current_status) {
+            if current_status == .installRequested
+                || current_status == .updateWillBeInstalled
+                || current_status == .installed {
                 // add the node to the updates-to-install table
                 addToInnerHTML(item_html, elementID: "updates-to-install-table")
             }
-            if current_status == "update-available" {
+            if current_status == .updateAvailable {
                 // add the node to the other-updates table
                 addToInnerHTML(item_html, elementID: "other-updates-table")
             }
         }
-        if (item["uninstall_only"] as? Bool ?? false) && current_status == "removal-requested" {
+        if (item["uninstall_only"] as? Bool ?? false) && current_status == .removalRequested {
             // user just queued an optional-uninstall item for removal;
             // add it to the main updates-to-install table so it's visible
             let item_template = getTemplate("update_item_template.html")
@@ -1443,7 +1440,7 @@ class MainWindowController: NSWindowController {
             let item_html = item_template.substitute(item)
             addToInnerHTML(item_html, elementID: "updates-to-install-table")
         }
-        if (item["uninstall_only"] as? Bool ?? false) && current_status == "installed" {
+        if (item["uninstall_only"] as? Bool ?? false) && current_status == .installed {
             // user cancelled a pending removal; move item back to the suggested-removals table
             let item_template = getTemplate("update_item_template.html")
             item["added_class"] = "added"
@@ -1454,7 +1451,7 @@ class MainWindowController: NSWindowController {
         // might need to toggle visibility of other updates div
         // find any optional installs with status update available
         let other_updates = getOptionalInstallItems().filter(
-            { ($0["status"] as? String ?? "") == "update-available" }
+            { $0.status == .updateAvailable }
         )
         if other_updates.isEmpty {
             webView.evaluateJavaScript("document.getElementById('other-updates').classList.add('hidden')")
@@ -1465,7 +1462,7 @@ class MainWindowController: NSWindowController {
         // might need to toggle visibility of optional-uninstalls div
         let optional_uninstall_items = getOptionalInstallItems().filter(
             { ($0["uninstall_only"] as? Bool ?? false) &&
-              ($0["status"] as? String ?? "") == "installed" }
+              $0.status == .installed }
         )
         if optional_uninstall_items.isEmpty {
             webView.evaluateJavaScript("document.getElementById('optional-uninstalls').classList.add('hidden')")
@@ -1497,6 +1494,10 @@ class MainWindowController: NSWindowController {
         // Update displayed status of an item
         let item_name = item["name"] as? String ?? ""
         msc_debug_log("Called updateDOMforOptionalItem for \(item_name)")
+        if isShowingMyItems {
+            updateMyItemsPage(for: item)
+            return
+        }
         let btn_id = "\(item_name)_action_button_text"
         let status_line_id = "\(item_name)_status_text"
         
@@ -1565,8 +1566,7 @@ class MainWindowController: NSWindowController {
     
     @IBAction func navigateBackBtnClicked(_ sender: Any) {
         clearSearchField()
-        // Handle WebView back button
-        webView.goBack(self)
+        navigateBack()
         /*let page_url = webView.url
          let filename = page_url?.lastPathComponent ?? ""
          navigateBackButton.isHidden = !filename.hasPrefix("detail-")*/
@@ -1613,7 +1613,11 @@ class MainWindowController: NSWindowController {
         setFilterStagedOSUpdate(false)
         checkForUpdates()
         URLCache.shared.removeAllCachedResponses()
-        webView.reload(sender)
+        if isShowingMyItems {
+            updateMyItemsPage()
+        } else {
+            webView.reload(sender)
+        }
     }
     
 }
