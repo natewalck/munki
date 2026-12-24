@@ -498,6 +498,75 @@ private class FakeDownloads {
 /// be restructured safely. They share singletons with the tests in manifestsTests, so they're
 /// nested in that serialized suite.
 extension manifestsTests {
+    /// Parallel downloads must have the same outcome as one download at a time
+    struct ParallelProcessInstallTests {
+        /// Processes the items with the given limit, and returns installInfo
+        /// without the download speeds
+        private func installAll(_ names: [String], failing: Set<String>, limit: Int) async throws -> PlistDict {
+            var installInfo = PlistDict()
+            let downloads = InstallDownloads(
+                download: { pkginfo, _ in
+                    Thread.sleep(forTimeInterval: 0.005)
+                    if failing.contains(pkginfo["name"] as? String ?? "") {
+                        throw FetchError.download(errorCode: 404, description: "not found")
+                    }
+                    return true
+                },
+                isCached: { _ in false },
+                lowDataConnection: { false },
+                maxSizeOverLowDataConnection: { -1 },
+                allowLowDataOverride: { false },
+                lowDataOverrides: { [] },
+                removeLowDataOverride: { _ in }
+            )
+            try await processWithParallelDownloads(
+                installInfo: &installInfo,
+                limit: limit,
+                downloads: downloads,
+                hasSpace: { _, _, _ in true }
+            ) { installInfo, downloads in
+                for name in names {
+                    _ = await processInstall(
+                        name,
+                        catalogList: testCatalogs,
+                        installInfo: &installInfo,
+                        downloads: downloads
+                    )
+                }
+            }
+            installInfo["managed_installs"] = managedInstalls(installInfo).map {
+                var item = $0
+                item["download_kbytes_per_sec"] = nil
+                return item
+            }
+            return installInfo
+        }
+
+        /// Every combination of failed downloads, with items that require each
+        /// other, updates, and an item that is reached in several ways
+        @Test func sameOutcomeAsOneAtATime() async throws {
+            func pkg(_ name: String, _ extra: PlistDict = [:]) -> PlistDict {
+                return pkgItem(name, location: "\(name).pkg", extra: extra)
+            }
+            let all = ["Base", "App", "Update", "Helper", "Suite"]
+            seedCatalog([
+                pkg("Base"),
+                pkg("App", ["requires": ["Base"]]),
+                pkg("Update", ["update_for": ["App"], "requires": ["Helper"]]),
+                pkg("Helper"),
+                pkg("Suite", ["requires": ["App", "Helper"]]),
+                item("Installed", path: installedPath, extra: ["requires": ["Helper"]]),
+            ])
+            for combination in 0 ..< (1 << all.count) {
+                let failing = Set(all.indices.filter { combination & (1 << $0) != 0 }.map { all[$0] })
+                let names = ["App", "Installed", "Suite", "Base"]
+                let expected = try await installAll(names, failing: failing, limit: 1)
+                let actual = try await installAll(names, failing: failing, limit: 4)
+                expectSame(actual, expected)
+            }
+        }
+    }
+
     struct ProcessInstallTests {
         private func install(
             _ name: String,

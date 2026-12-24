@@ -1,0 +1,353 @@
+//
+//  paralleldownloads.swift
+//  munki
+//
+//  Copyright 2026 The Munki Project. All rights reserved.
+//
+//  Licensed under the Apache License, Version 2.0 (the "License");
+//  you may not use this file except in compliance with the License.
+//  You may obtain a copy of the License at
+//
+//       https://www.apache.org/licenses/LICENSE-2.0
+//
+//  Unless required by applicable law or agreed to in writing, software
+//  distributed under the License is distributed on an "AS IS" BASIS,
+//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//  See the License for the specific language governing permissions and
+//  limitations under the License.
+
+import Foundation
+
+private let display = DisplayAndLog.main
+
+/// More would not help: URLSession opens at most six connections to a server
+let MAX_CONCURRENT_DOWNLOADS = 6
+
+/// How many installers to download at the same time. Set by the
+/// MaxConcurrentDownloads preference; one at a time by default.
+func maxConcurrentDownloads() -> Int {
+    guard let value = pref("MaxConcurrentDownloads") else { return 1 }
+    guard let count = value as? Int, count >= 0 else {
+        display.warning("Ignoring invalid MaxConcurrentDownloads pref: \(value)")
+        return 1
+    }
+    let limit = min(count, MAX_CONCURRENT_DOWNLOADS, DownloadThrottle.configured?.maxConcurrentDownloads ?? .max)
+    return max(limit, 1)
+}
+
+/// Runs a section of the update check, which calls processInstall(), so that
+/// what it needs is downloaded several at a time.
+///
+/// Whether an item can be downloaded decides what happens to the items that
+/// require it, so processInstall() needs the result of each download right away.
+/// To get around that, we first run the section as if every download succeeds,
+/// and then do those downloads together. Usually they do all succeed, and we are
+/// done. If not, we put installInfo back and run the section again, now with the
+/// actual results. Anything we did not download is then downloaded as usual, one
+/// at a time. The outcome is the same as without parallel downloads.
+func processWithParallelDownloads(
+    installInfo: inout PlistDict,
+    limit: Int = maxConcurrentDownloads(),
+    downloads: InstallDownloads = InstallDownloads(),
+    hasSpace: @escaping ParallelDownloader.SpaceCheck = hasSpaceForParallelDownload,
+    process: (_ installInfo: inout PlistDict, _ downloads: InstallDownloads) async throws -> Void
+) async throws {
+    guard limit > 1 else {
+        try await process(&installInfo, downloads)
+        return
+    }
+
+    let originalInstallInfo = installInfo
+    let originalMessages = ReportedMessages()
+    let downloader = ParallelDownloader(limit: limit, downloads: downloads, hasSpace: hasSpace)
+
+    var overrides = PendingLowDataOverrides(downloads)
+    try await process(&installInfo, downloader.planning(overrides))
+
+    let plannedMessages = ReportedMessages()
+    downloader.run()
+    if !downloader.allSucceeded {
+        display.detail("Not all downloads succeeded. Checking what can still be installed...")
+        installInfo = originalInstallInfo
+        // drop the messages that the second run will repeat
+        ReportedMessages.replace(plannedMessages, with: originalMessages)
+        overrides = PendingLowDataOverrides(downloads)
+        try await process(&installInfo, downloader.replaying(overrides))
+    }
+    overrides.commit()
+    downloader.recordSpeeds(in: &installInfo)
+}
+
+/// Returns true if there is room for an item, while reservedKBytes are still to
+/// be written by downloads in progress.
+func hasSpaceForParallelDownload(
+    _ pkginfo: PlistDict,
+    installInfo: PlistDict,
+    reservedKBytes: Int
+) -> Bool {
+    if let location = pkginfo["installer_item_location"] as? String,
+       pathExists(getDownloadCachePath(location))
+    {
+        return true
+    }
+    return enoughDiskSpaceFor(
+        pkginfo,
+        installList: installInfo["managed_installs"] as? [PlistDict] ?? [],
+        warn: false,
+        // this estimate is on the high side, so don't remove precached items for it
+        precaching: true,
+        reservedKBytes: reservedKBytes
+    )
+}
+
+/// The errors and warnings in our report
+private struct ReportedMessages {
+    private static let keys = ["Errors", "Warnings"]
+    private let messages: [String: [String]]
+
+    init() {
+        messages = Self.keys.reduce(into: [:]) {
+            $0[$1] = Report.shared.retrieve(key: $1) as? [String] ?? []
+        }
+    }
+
+    /// Replaces the first messages, and keeps those added after them
+    static func replace(_ old: ReportedMessages, with new: ReportedMessages) {
+        for (key, current) in ReportedMessages().messages {
+            let added = current.dropFirst(old.messages[key]?.count ?? 0)
+            let result = (new.messages[key] ?? []) + added
+            if result != current {
+                Report.shared.record(result, to: key)
+            }
+        }
+    }
+}
+
+/// Keeps track of the low data overrides that are used up, without removing them
+/// until we know that we won't need to run again
+private final class PendingLowDataOverrides {
+    private let downloads: InstallDownloads
+    private var used = [String]()
+
+    init(_ downloads: InstallDownloads) {
+        self.downloads = downloads
+    }
+
+    func use(_ name: String) {
+        used.append(name)
+    }
+
+    func commit() {
+        used.forEach(downloads.removeLowDataOverride)
+    }
+}
+
+/// Collects the downloads that processInstall() asks for, and does several at a time
+final class ParallelDownloader {
+    typealias SpaceCheck = (_ pkginfo: PlistDict, _ installInfo: PlistDict, _ reservedKBytes: Int) -> Bool
+
+    /// What makes two downloads the same
+    private struct Key: Hashable {
+        let location: String?
+        let hash: String?
+        let completeURL: String?
+        let baseURL: String?
+
+        init(_ pkginfo: PlistDict) {
+            location = pkginfo["installer_item_location"] as? String
+            hash = pkginfo["installer_item_hash"] as? String
+            completeURL = pkginfo["PackageCompleteURL"] as? String
+            baseURL = pkginfo["PackageURL"] as? String
+        }
+
+        /// the file in our cache; different downloads can have the same one
+        var cacheName: String? {
+            return location.map(baseName)
+        }
+    }
+
+    private struct Item {
+        let key: Key
+        let pkginfo: PlistDict
+        /// as it was when processInstall() asked for the download
+        let installInfo: PlistDict
+
+        var kBytes: Int {
+            return pkginfo["installer_item_size"] as? Int ?? 0
+        }
+    }
+
+    private struct Download {
+        /// true if it was downloaded, false if it was already cached
+        let isNew: Bool
+        let seconds: TimeInterval
+    }
+
+    private let limit: Int
+    private let downloads: InstallDownloads
+    private let hasSpace: SpaceCheck
+    private var items = [Item]()
+
+    /// guards the rest, and is signalled when a download finishes
+    private let condition = NSCondition()
+    private var results = [Key: Result<Download, Error>]()
+    private var kBytesInProgress = [Key: Int]()
+    private var fractionsDone = [Key: Double]()
+
+    init(limit: Int, downloads: InstallDownloads, hasSpace: @escaping SpaceCheck) {
+        self.limit = limit
+        self.downloads = downloads
+        self.hasSpace = hasSpace
+    }
+
+    /// True if every download that was asked for is now in the cache
+    var allSucceeded: Bool {
+        return items.allSatisfy {
+            if case .success = results[$0.key] { return true }
+            return false
+        }
+    }
+
+    /// For the first run: notes what to download, and pretends that it succeeded
+    fileprivate func planning(_ overrides: PendingLowDataOverrides) -> InstallDownloads {
+        return with(overrides) { [self] pkginfo, installInfo in
+            items.append(Item(key: Key(pkginfo), pkginfo: pkginfo, installInfo: installInfo))
+            return false
+        }
+    }
+
+    /// For the second run: returns the results we have, and downloads anything else
+    fileprivate func replaying(_ overrides: PendingLowDataOverrides) -> InstallDownloads {
+        return with(overrides) { [self] pkginfo, installInfo in
+            switch results[Key(pkginfo)] {
+            case .success:
+                return false
+            case let .failure(error):
+                throw error
+            case nil:
+                return try downloads.download(pkginfo, installInfo)
+            }
+        }
+    }
+
+    private func with(
+        _ overrides: PendingLowDataOverrides,
+        download: @escaping (PlistDict, PlistDict) throws -> Bool
+    ) -> InstallDownloads {
+        var result = downloads
+        result.download = download
+        result.removeLowDataOverride = overrides.use
+        return result
+    }
+
+    /// Does the downloads. Skips those that have to wait for another one to be
+    /// processed first, that don't fit on the disk, or that we were told to stop for.
+    func run() {
+        var seen = Set<Key>()
+        var cacheNames = Set<String?>()
+        var waiting = items.filter {
+            seen.insert($0.key).inserted && cacheNames.insert($0.key.cacheName).inserted
+        }[...]
+        guard !waiting.isEmpty else { return }
+        let totalKBytes = max(waiting.map(\.kBytes).reduce(0, +), 1)
+        let sizes = Dictionary(uniqueKeysWithValues: waiting.map { ($0.key, $0.kBytes) })
+        if waiting.count > 1 {
+            display.info("Downloading \(waiting.count) items, up to \(limit) at a time...")
+        }
+
+        var shownPercent = -1
+        // how many downloads were done when the next one didn't fit on the disk
+        var doneWhenFull: Int?
+        condition.lock()
+        defer { condition.unlock() }
+        while true {
+            while let item = waiting.first, kBytesInProgress.count < limit, doneWhenFull != results.count {
+                let reserved = kBytesInProgress.values.reduce(0, +)
+                condition.unlock()
+                let isStopping = stopRequested()
+                let fits = !isStopping && hasSpace(item.pkginfo, item.installInfo, reserved)
+                condition.lock()
+                if isStopping {
+                    waiting = []
+                } else if fits {
+                    waiting.removeFirst()
+                    start(item)
+                } else if kBytesInProgress.isEmpty {
+                    waiting.removeFirst()
+                } else {
+                    // try again when one of the others is done
+                    doneWhenFull = results.count
+                }
+            }
+            if kBytesInProgress.isEmpty, waiting.isEmpty { return }
+
+            let done = fractionsDone.map { $1 * Double(sizes[$0] ?? 0) }.reduce(0, +)
+            let percent = min(Int(done / Double(totalKBytes) * 100), 100)
+            if percent != shownPercent, DisplayOptions.munkistatusoutput {
+                munkiStatusPercent(percent)
+            }
+            shownPercent = percent
+
+            if Thread.isMainThread {
+                // let anything that is waiting for the main thread run, such as
+                // our signal handlers
+                condition.unlock()
+                RunLoop.current.run(mode: .default, before: Date())
+                condition.lock()
+            }
+            if !kBytesInProgress.isEmpty {
+                condition.wait(until: Date(timeIntervalSinceNow: 0.1))
+            }
+        }
+    }
+
+    /// Starts a download in its own thread. Caller must hold the condition's lock.
+    private func start(_ item: Item) {
+        kBytesInProgress[item.key] = item.kBytes
+        Thread.detachNewThread { [self] in
+            let started = ProcessInfo.processInfo.systemUptime
+            let result = Result {
+                try GurlProgress.$handler.withValue({ self.update($0, for: item.key) }) {
+                    try Download(
+                        isNew: downloads.download(item.pkginfo, item.installInfo),
+                        seconds: ProcessInfo.processInfo.systemUptime - started
+                    )
+                }
+            }
+            condition.lock()
+            results[item.key] = result
+            kBytesInProgress[item.key] = nil
+            fractionsDone[item.key] = 1
+            condition.signal()
+            condition.unlock()
+        }
+    }
+
+    private func update(_ progress: GurlProgress, for key: Key) {
+        guard progress.percentComplete >= 0 else { return }
+        condition.lock()
+        fractionsDone[key] = Double(progress.percentComplete) / 100
+        condition.unlock()
+    }
+
+    /// Records the speed of each download, for the InstallResults output
+    fileprivate func recordSpeeds(in installInfo: inout PlistDict) {
+        guard var managedInstalls = installInfo["managed_installs"] as? [PlistDict] else { return }
+        for item in items {
+            guard case let .success(download) = results[item.key],
+                  download.isNew, download.seconds > 0, item.kBytes >= 1024,
+                  let index = managedInstalls.firstIndex(where: {
+                      $0["installer_item"] != nil
+                          && $0["name"] as? String == item.pkginfo["name"] as? String
+                          && $0["version_to_install"] as? String == item.pkginfo["version"] as? String
+                  })
+            else {
+                continue
+            }
+            let kbytesPerSec = Int(Double(item.kBytes) / download.seconds)
+            managedInstalls[index]["download_kbytes_per_sec"] = kbytesPerSec
+            display.detail("\(item.key.cacheName ?? "") downloaded at \(kbytesPerSec) KB/sec")
+        }
+        installInfo["managed_installs"] = managedInstalls
+    }
+}

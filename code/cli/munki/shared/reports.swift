@@ -25,19 +25,28 @@ class Report {
 
     var report: PlistDict
 
+    /// guards changes to the report by downloads that run at the same time
+    private let lock = NSLock()
+
     private init() {
         report = PlistDict()
     }
 
     func record(_ value: Any, to key: String) {
+        lock.lock()
+        defer { lock.unlock() }
         report[key] = value
     }
 
     func retrieve(key: String) -> Any? {
+        lock.lock()
+        defer { lock.unlock() }
         return report[key]
     }
 
     func add(string newValue: String, to key: String) {
+        lock.lock()
+        defer { lock.unlock() }
         if var value = report[key] as? [String] {
             value.append(newValue)
             report[key] = value
@@ -47,6 +56,8 @@ class Report {
     }
 
     func add(dict newValue: PlistDict, to key: String) {
+        lock.lock()
+        defer { lock.unlock() }
         if var value = report[key] as? [PlistDict] {
             value.append(newValue)
             report[key] = value
