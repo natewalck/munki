@@ -699,13 +699,7 @@ func generateInstalledPackages() async -> [String: String] {
         "/usr/sbin/pkgutil", arguments: ["--regexp", "--pkg-info-plist", ".*"]
     )
     if results.exitcode == 0 {
-        var out = results.output
-        while !out.isEmpty {
-            let (pliststr, tempOut) = parseFirstPlist(fromString: out)
-            out = tempOut
-            if pliststr.isEmpty {
-                break
-            }
+        for pliststr in allPlists(inString: results.output) {
             if let plist = try? readPlist(fromString: pliststr) as? PlistDict,
                let pkgid = plist["pkgid"] as? String,
                let version = plist["pkg-version"] as? String
