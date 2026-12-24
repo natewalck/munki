@@ -26,8 +26,7 @@ private let display = DisplayAndLog.main
 func generateMachineFacts() async -> PlistDict {
     // these all call system_profiler so see if we can do
     // them concurrently
-    async let ip4addresses = await getIPAddresses("IPv4")
-    async let ip6addresses = await getIPAddresses("IPv6")
+    async let ipAddresses = await getIPAddresses()
     async let iBridgeInfo = await getIBridgeInfo()
 
     var machine = PlistDict()
@@ -55,8 +54,8 @@ func generateMachineFacts() async -> PlistDict {
     machine["os_build_number"] = getOSBuild()
     machine["machine_model"] = hardwareModel()
     machine["munki_version"] = getVersion()
-    machine["ipv4_address"] = await ip4addresses
-    machine["ipv6_address"] = await ip6addresses
+    machine["ipv4_address"] = await ipAddresses.ipv4
+    machine["ipv6_address"] = await ipAddresses.ipv6
     machine["serial_number"] = serialNumber()
     machine["product_name"] = productName()
     machine["ibridge_model_name"] = await iBridgeInfo["ibridge_model_name"] as? String ?? "NO IBRIDGE CHIP"

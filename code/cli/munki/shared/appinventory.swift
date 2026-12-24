@@ -32,20 +32,37 @@ func findAppsInDirs(_ dirList: [String]) -> [[String: String]] {
     let query = NSMetadataQuery()
     query.predicate = NSPredicate(format: "(kMDItemKind = \"Application\")")
     query.searchScopes = dirList
-    query.start()
+    // Gather these along with the results. Otherwise each value we read below is a
+    // separate request to Spotlight, which takes far longer than the search itself.
+    query.valueListAttributes = [
+        NSMetadataItemPathKey,
+        NSMetadataItemFSNameKey,
+        NSMetadataItemCFBundleIdentifierKey,
+        NSMetadataItemVersionKey,
+    ]
     // Spotlight isGathering phase - this is the initial search. After the
     // isGathering phase Spotlight keeps running returning live results from
     // filesystem changes. We are not interested in that phase.
-    // Run for 0.1 seconds then check if isGathering has completed.
-    let maxRuntime = 20.0
-    var runtime = 0.0
-    while query.isGathering, runtime <= maxRuntime {
-        runtime += 0.1
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+    let runLoop = CFRunLoopGetCurrent()
+    let observer = NotificationCenter.default.addObserver(
+        forName: .NSMetadataQueryDidFinishGathering, object: query, queue: nil
+    ) { _ in
+        CFRunLoopStop(runLoop)
     }
+    defer { NotificationCenter.default.removeObserver(observer) }
+    let deadline = Date(timeIntervalSinceNow: 20)
+    query.start()
+    while query.isGathering, Date() < deadline {
+        // returns early when the search is done
+        if CFRunLoopRunInMode(.defaultMode, 0.1, false) == .finished {
+            // there was nothing to wait for
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+    let timedOut = query.isGathering
     query.stop()
 
-    if runtime >= maxRuntime {
+    if timedOut {
         display.warning(
             "Spotlight search for applications terminated due to excessive time. Possible causes: Spotlight indexing is turned off for a volume; Spotlight is reindexing a volume."
         )
@@ -174,7 +191,11 @@ func getAppData() -> [[String: String]] {
                 let name = ((item["path"] ?? "") as NSString).lastPathComponent
                 updatedItem["name"] = (name as NSString).deletingPathExtension
             }
-            updatedItem["version"] = getBundleVersion(path)
+            // only reads the bundle's files again if there's no version in its Info.plist
+            updatedItem["version"] = getVersionString(plist: bundleInfo)
+            if (updatedItem["version"] ?? "").isEmpty {
+                updatedItem["version"] = getBundleVersion(path)
+            }
             if (updatedItem["version"] ?? "").isEmpty {
                 updatedItem["version"] = item["version"] ?? "0.0.0.0.0"
             }

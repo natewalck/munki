@@ -327,11 +327,7 @@ func evidenceThisIsInstalled(_ pkginfo: PlistDict) async -> Bool {
        !receipts.isEmpty
     {
         display.debug2("Checking receipts...")
-        let pkgdata = await analyzeInstalledPkgs()
-
-        if let installedNames = pkgdata["installed_names"] as? [String],
-           installedNames.contains(itemName)
-        {
+        if await analyzeInstalledPkgs().installedNames.contains(itemName) {
             display.debug2("Found matching receipts")
             return true
         }

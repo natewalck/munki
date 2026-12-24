@@ -349,7 +349,7 @@ enum ForceInstallStatus: Int {
 /// This method modifies InstallInfo and/or AppleUpdates in one scenario:
 /// It enables the unattended_install flag on all packages which need to be
 /// force installed and do not have a RestartAction.
-func forceInstallPackageCheck() -> ForceInstallStatus {
+func forceInstallPackageCheck(infoDir: String = managedInstallsDir()) -> ForceInstallStatus {
     // This many hours before a force install deadline, start notifying the user.
     let FORCE_INSTALL_WARNING_HOURS = 4.0
 
@@ -368,10 +368,11 @@ func forceInstallPackageCheck() -> ForceInstallStatus {
     let nowPlusWarningHours = Date(timeIntervalSinceNow: FORCE_INSTALL_WARNING_HOURS * 3600)
 
     for (infoPlist, plistKey) in installInfoTypes {
-        let infoPlistPath = managedInstallsDir(subpath: infoPlist)
+        let infoPlistPath = (infoDir as NSString).appendingPathComponent(infoPlist)
         guard var installInfo = (try? readPlist(fromFile: infoPlistPath)) as? PlistDict, let installList = installInfo[plistKey] as? [PlistDict] else {
             continue
         }
+        var updatedList = installList
         var writeback = false
 
         for (index, install) in installList.enumerated() {
@@ -398,9 +399,7 @@ func forceInstallPackageCheck() -> ForceInstallStatus {
                     display.debug1("Setting unattended install for \(name)")
                     var mutableInstall = install
                     mutableInstall["unattended_install"] = true
-                    var mutableList = installList
-                    mutableList[index] = mutableInstall
-                    installInfo[plistKey] = mutableList
+                    updatedList[index] = mutableInstall
                     writeback = true
                 }
             }
@@ -409,6 +408,7 @@ func forceInstallPackageCheck() -> ForceInstallStatus {
             }
         }
         if writeback {
+            installInfo[plistKey] = updatedList
             try? writePlist(installInfo, toFile: infoPlistPath)
         }
     }
