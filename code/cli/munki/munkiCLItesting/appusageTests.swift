@@ -276,10 +276,15 @@ struct applicationUsageLockingTests {
         // hold an exclusive lock on the database, and release it shortly after the write starts
         let locker = try SQL3Connection(db.path)
         try locker.execute("BEGIN EXCLUSIVE")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+        // (use a thread of our own: other tests running in parallel can keep the global queue
+        // busy for longer than the write is willing to wait)
+        let unlocker = Thread {
+            Thread.sleep(forTimeInterval: 0.3)
             try? locker.execute("COMMIT")
             try? locker.close()
         }
+        unlocker.qualityOfService = .userInitiated
+        unlocker.start()
 
         try db.recorder().logInstallRequest(["event": "install", "name": "Chrome", "version": "1.0"])
         #expect(try db.installRequestRowCount() == 2)
