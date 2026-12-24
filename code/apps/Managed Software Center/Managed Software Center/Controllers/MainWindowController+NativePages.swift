@@ -58,6 +58,12 @@ struct NativePageState {
     static let maxViews = 5
 }
 
+/// Takes keyboard focus like the web view does. Otherwise the search field would get it
+/// when a page appears.
+private final class NativePageHostingView: NSHostingView<NativePageView> {
+    override var acceptsFirstResponder: Bool { return true }
+}
+
 extension MainWindowController {
     /// The native page that is in front of the web view. It stays there until the web page
     /// that replaces it is ready, to avoid a glimpse of the previous one.
@@ -97,8 +103,10 @@ extension MainWindowController {
         if page.view == nil {
             insertView(for: page)
         }
-        hideNativePages(except: page)
+        let hadFocus = pageHasFocus
         page.view?.isHidden = false
+        moveFocus(to: page.view, ifPageHadFocus: hadFocus)
+        hideNativePages(except: page)
         page.model?.isVisible = true
         webView.isHidden = true
         highlightSidebarItem(forPageURL: page.url, fallback: page.sidebarURL)
@@ -126,7 +134,7 @@ extension MainWindowController {
 
     private func insertView(for page: NativePage) {
         guard let model = page.model, let superview = webView.superview else { return }
-        let view = NSHostingView(rootView: NativePageView(model: model))
+        let view = NativePageHostingView(rootView: NativePageView(model: model))
         view.translatesAutoresizingMaskIntoConstraints = false
         superview.addSubview(view, positioned: .above, relativeTo: webView)
         // same position as the web view
@@ -193,8 +201,26 @@ extension MainWindowController {
                 knownPages: webHistory.backList + [page] + webHistory.forwardList)
         }
         removeViewsOfForgottenPages(oldNativePages)
-        hideNativePages(except: nil)
+        let hadFocus = pageHasFocus
         webView.isHidden = false
+        moveFocus(to: webView, ifPageHadFocus: hadFocus)
+        hideNativePages(except: nil)
+    }
+
+    /// True if keyboard focus is in a page, or nowhere. False if it's in the search field or
+    /// the sidebar, where it has to stay.
+    private var pageHasFocus: Bool {
+        guard let focusedView = window?.firstResponder as? NSView else { return true }
+        guard let pageArea = webView.superview else { return false }
+        return focusedView.isDescendant(of: pageArea)
+    }
+
+    /// Hiding a view that has focus would move it to the search field, so call this first.
+    private func moveFocus(to view: NSView?, ifPageHadFocus hadFocus: Bool) {
+        window?.initialFirstResponder = view
+        if hadFocus {
+            window?.makeFirstResponder(view)
+        }
     }
 
     /// Call when the web view could not load a page
