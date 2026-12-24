@@ -26,6 +26,7 @@ let defaultUpdatesLayout: [String: Any] = [
         pendingUpdatesHeader,
         ["type": "divider"],
         statusResults,
+        gapWithoutUpdates,
         ["type": "list", "items": UpdatesSection.updates.rawValue, "blocks": [updateRow]]
             .merging(updateListStyle) { $1 },
         section(.problemUpdates, count: "${problem_updates_header_message}", row: updateRow),
@@ -70,13 +71,20 @@ private let pendingUpdatesHeader: [String: Any] = [
 /// Shown while Munki is busy, or if there is nothing to list
 private let statusResults: [String: Any] = [
     "type": "column", "alignment": "center", "show_if": "primary_status_text",
-    "padding_top": 100, "padding_bottom": 120, "blocks": [
+    "padding_top": 100, "padding_bottom": 100, "blocks": [
         ["type": "text", "text": "${primary_status_text}", "alignment": "center",
          "font_size": 20, "font_weight": "bold", "padding_bottom": 6],
         ["type": "text", "text": "${secondary_status_text}", "alignment": "center",
          "font_size": 14, "color": "secondary"],
         ["type": "progress", "value": "${progress}", "width": 300,
          "padding_top": 8, "show_if": "checking"],
+    ] as [[String: Any]],
+]
+
+/// Keeps the other sections away from the header if there are no pending updates
+private let gapWithoutUpdates: [String: Any] = [
+    "type": "column", "hide_if": "primary_status_text", "blocks": [
+        ["type": "column", "height": 20, "hide_if": "has_updates"],
     ] as [[String: Any]],
 ]
 

@@ -91,6 +91,6 @@ struct UpdatesPageLayoutTests {
         #expect(layout.placeholders.isSuperset(of: [
             "update_count", "install_btn_label", "primary_status_text", "short_action_text", "low_data_action_text",
         ]))
-        #expect(layout.blocks.count == 10)
+        #expect(layout.blocks.count == 11)
     }
 }
