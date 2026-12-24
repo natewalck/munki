@@ -15,6 +15,7 @@ private final class TestHTTPServer {
     private let lock = NSLock()
     private var connections = [Int32]()
     private var requests = [String]()
+    private var sentByteCount = 0
     let port: UInt16
 
     var connectionCount: Int {
@@ -27,6 +28,13 @@ private final class TestHTTPServer {
         lock.lock()
         defer { lock.unlock() }
         return requests
+    }
+
+    /// Bytes handed to the network so far, including any still in its buffers
+    var bytesSent: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return sentByteCount
     }
 
     init(content: Data, etag: String = "\"1\"") throws {
@@ -116,12 +124,15 @@ private final class TestHTTPServer {
                     let flags = Int32(MSG_NOSIGNAL)
                 #endif
                 #if canImport(Darwin)
-                    let sent = Darwin.send(connection, bytes.baseAddress! + offset, bytes.count - offset, flags)
+                    let sent = Darwin.send(connection, bytes.baseAddress! + offset, min(bytes.count - offset, 65536), flags)
                 #else
-                    let sent = Glibc.send(connection, bytes.baseAddress! + offset, bytes.count - offset, flags)
+                    let sent = Glibc.send(connection, bytes.baseAddress! + offset, min(bytes.count - offset, 65536), flags)
                 #endif
                 if sent <= 0 { return false }
                 offset += sent
+                lock.lock()
+                sentByteCount += sent
+                lock.unlock()
             }
             return true
         }
@@ -295,18 +306,34 @@ final class gurlTests {
     /// The limit must slow down what the server sends, and not only what we
     /// write to disk
     @Test func throttleSlowsDownServer() throws {
-        let content = randomData(1024 * 1024) + Data(count: 63 * 1024 * 1024)
-        let server = try TestHTTPServer(content: content)
+        let server = try TestHTTPServer(content: Data(count: 128 * 1024 * 1024))
         defer { server.stop() }
         var options = options(server, "a.pkg")
         options.throttle = DownloadThrottle(kBytesPerSecond: 512)
         let gurl = Gurl(options: options)
         gurl.start()
-        Thread.sleep(forTimeInterval: 3)
-        let received = gurl.waitForProgress(after: GurlProgress()).percentComplete
+        Thread.sleep(forTimeInterval: 4)
+        let sent = server.bytesSent
         gurl.cancel()
         finish(gurl)
-        // 1.5 MB is allowed by now. The rest is what may be in flight when we pause.
-        #expect(received < 25)
+        #expect(sent > 0)
+        // 2 MB is allowed by now. The rest is what the network buffers and
+        // URLSession may hold; without a limit all 128 MB are sent by now.
+        #expect(sent < 32 * 1024 * 1024)
+    }
+
+    /// A canceled download doesn't finish its pause first
+    @Test func cancelEndsPause() throws {
+        let server = try TestHTTPServer(content: Data(count: 1024 * 1024))
+        defer { server.stop() }
+        var options = options(server, "a.pkg")
+        options.throttle = DownloadThrottle(kBytesPerSecond: 1)
+        let gurl = Gurl(options: options)
+        gurl.start()
+        Thread.sleep(forTimeInterval: 0.5)
+        let canceled = Date()
+        gurl.cancel()
+        finish(gurl)
+        #expect(Date().timeIntervalSince(canceled) < 5)
     }
 }

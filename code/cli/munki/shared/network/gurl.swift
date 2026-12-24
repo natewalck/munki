@@ -86,8 +86,9 @@ class Gurl {
     private var progress = GurlProgress()
     private var lastByteCountReport = 0.0
 
-    private var isPaused = false
-    private var pausedUntil = 0.0
+    /// guards isCanceled, and is signalled when it changes, to end a pause early
+    private let cancelCondition = NSCondition()
+    private var isCanceled = false
 
     init(options: GurlOptions) {
         self.options = options
@@ -159,6 +160,10 @@ class Gurl {
 
     /// Cancel the request
     func cancel() {
+        cancelCondition.lock()
+        isCanceled = true
+        cancelCondition.broadcast()
+        cancelCondition.unlock()
         task?.cancel()
     }
 
@@ -275,16 +280,6 @@ class Gurl {
 
     /// The request is complete
     func didComplete(error: (any Error)?) {
-        // The last of the data may have arrived before we could pause. Finish
-        // when the limit would have let it through, or else small files would
-        // not be limited at all.
-        let remaining = pausedUntil - ProcessInfo.processInfo.systemUptime
-        if error == nil, remaining > 0.01 {
-            GurlSessions.shared.queue.asyncAfter(deadline: .now() + remaining) { [self] in
-                didComplete(error: nil)
-            }
-            return
-        }
         try? destination?.close()
         destination = nil
         if restartFailedResume {
@@ -526,33 +521,24 @@ class Gurl {
             reportProgress()
         }
         if let throttle = options.throttle {
-            pause(for: throttle.pauseNeeded(afterReceiving: data.count, now: now), now: now)
+            pause(for: throttle.pauseNeeded(afterReceiving: data.count, now: now))
         }
     }
 
     /// Stops accepting content for a while. The connection stays open, and the
     /// server stops sending once the network buffers are full.
-    private func pause(for interval: TimeInterval, now: TimeInterval) {
-        // Data can still arrive after we suspend the task, so always note the
-        // new time, even if we are already paused. Don't bother suspending for
-        // very short pauses; they add up until they are worth it.
-        pausedUntil = now + interval
-        guard !isPaused, interval > 0.05, let task else { return }
-        isPaused = true
-        task.suspend()
-        resume(task, after: interval)
-    }
-
-    /// Resumes the task once pausedUntil has passed
-    private func resume(_ task: URLSessionTask, after interval: TimeInterval) {
-        GurlSessions.shared.queue.asyncAfter(deadline: .now() + interval) { [self] in
-            let remaining = pausedUntil - ProcessInfo.processInfo.systemUptime
-            if remaining > 0.01 {
-                resume(task, after: remaining)
-            } else {
-                isPaused = false
-                task.resume()
-            }
-        }
+    ///
+    /// This holds up the queue that delivers content on purpose: that is what
+    /// makes URLSession stop reading. URLSessionTask.suspend() does not; macOS
+    /// keeps receiving data for a suspended task. The other requests have to
+    /// wait as well, but the limit is for all of them together, so no content
+    /// may arrive for them now either.
+    private func pause(for interval: TimeInterval) {
+        // Don't bother with very short pauses; they add up until they are worth it
+        guard interval > 0.05 else { return }
+        let end = Date(timeIntervalSinceNow: interval)
+        cancelCondition.lock()
+        defer { cancelCondition.unlock() }
+        while !isCanceled, cancelCondition.wait(until: end) {}
     }
 }
