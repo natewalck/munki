@@ -446,3 +446,44 @@ struct validateSourceAndDestinationTests {
         ) == nil)
     }
 }
+
+struct forceInstallPackageCheckTests {
+    /// Runs the check on the given items and returns its result and the names
+    /// of the items that are unattended afterwards
+    private func check(_ items: [PlistDict]) throws -> (status: ForceInstallStatus, unattended: [String]) {
+        let dir = NSTemporaryDirectory() + UUID().uuidString
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = dir + "/InstallInfo.plist"
+        try writePlist(["managed_installs": items] as PlistDict, toFile: path)
+        let status = forceInstallPackageCheck(infoDir: dir)
+        let installInfo = try #require(try readPlist(fromFile: path) as? PlistDict)
+        let checked = try #require(installInfo["managed_installs"] as? [PlistDict])
+        #expect(names(checked) == names(items))
+        return (status, names(checked.filter { $0["unattended_install"] as? Bool ?? false }))
+    }
+
+    private let overdue: PlistDict = ["force_install_after_date": Date(timeIntervalSinceNow: -48 * 3600)]
+    private let later: PlistDict = ["force_install_after_date": Date(timeIntervalSinceNow: 48 * 3600)]
+
+    @Test func marksEveryOverdueItem() throws {
+        let result = try check([
+            item("A", overdue), item("B", overdue), item("Later", later), item("NoDate"), item("C", overdue),
+        ])
+        #expect(result.status == .now)
+        #expect(result.unattended == ["A", "B", "C"])
+    }
+
+    @Test func leavesItemsWithARestartActionAlone() throws {
+        let restart = overdue.merging(["RestartAction": "RequireRestart"]) { $1 }
+        let result = try check([item("A", overdue), item("Restart", restart), item("B", overdue)])
+        #expect(result.status == .restart)
+        #expect(result.unattended == ["A", "B"])
+    }
+
+    @Test func changesNothingBeforeTheDate() throws {
+        let result = try check([item("Later", later), item("NoDate")])
+        #expect(result.status == .none)
+        #expect(result.unattended.isEmpty)
+    }
+}

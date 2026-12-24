@@ -1058,225 +1058,154 @@ func processOptionalUninstall(
     installInfo["optional_uninstalls"] = optionalUninstalls
 }
 
-/// Processes a manifest item; attempts to determine if it
-/// needs to be removed, and if it can be removed.
-///
-/// Unlike installs, removals aren't really version-specific -
-/// If we can figure out how to remove the currently installed
-/// version, we do, unless the admin specifies a specific version
-/// number in the manifest. In that case, we only attempt a
-/// removal if the version installed matches the specific version
-/// in the manifest.
-///
-/// Any items dependent on the given item need to be removed first.
-/// Items to be removed are added to installinfo['removals'].
-///
-/// Calls itself recursively as it processes dependencies.
-/// Returns a boolean; when processing dependencies, a false return
-/// will stop the removal of a dependent item.
-func processRemoval(
-    _ manifestItem: String,
-    catalogList: [String],
-    installInfo: inout PlistDict
-) async -> Bool {
-    func getReceiptsToRemove(_ item: PlistDict) async -> [String] {
-        // Returns a list of (installed/present) receipts to remove for item
-        if let name = item["name"] as? String {
-            let pkgdata = await analyzeInstalledPkgs()
-            if let receiptsForName = pkgdata["receipts_for_name"] as? [String: [String]] {
-                return receiptsForName[name] ?? [String]()
-            }
-        }
-        return [String]()
-    }
-
-    func appendToProcessedRemovals(_ item: PlistDict) {
-        // helper function
-        var removals = installInfo["removals"] as? [PlistDict] ?? []
-        removals.append(item)
-        installInfo["removals"] = removals
-    }
-
-    let manifestItemNameWithVersion = (manifestItem as NSString).lastPathComponent
-    display.debug1("* Processing manifest item \(manifestItemNameWithVersion) for removal")
-
-    let (manifestItemName, manifestItemVersion) = nameAndVersion(manifestItemNameWithVersion, onlySplitOnHyphens: true)
-
-    // have we processed this item already?
-    let processedInstalls = installInfo["processed_installs"] as? [String] ?? []
-    let processedInstallsNames = processedInstalls.map {
-        nameAndVersion($0, onlySplitOnHyphens: true).0
-    }
-    if processedInstallsNames.contains(manifestItemName) {
-        display.warning("Will not attempt to remove \(manifestItemName) because some version of it is in the list of managed installs, or it is required by another managed install.")
+/// Returns whether we can remove an item with its uninstall_method. Warns if we can't.
+func canUninstall(_ pkginfo: PlistDict, manifestItemName: String) async -> Bool {
+    let name = pkginfo["name"] as? String ?? "<unknown>"
+    let version = pkginfo["version"] as? String ?? "<unknown>"
+    guard pkginfo["uninstallable"] as? Bool ?? false else {
+        display.warning("Item \(name)-\(version) is not marked as uninstallable.")
         return false
     }
-    var processedUninstallsNames = installInfo["processed_uninstalls"] as? [String] ?? []
-    if processedUninstallsNames.contains(manifestItemName) {
-        display.debug1("\(manifestItemName) has already been processed for removal.")
-        return true
-    }
-    processedUninstallsNames.append(manifestItemName)
-    installInfo["processed_uninstalls"] = processedUninstallsNames
-
-    var pkginfos = [PlistDict]()
-    if !manifestItemVersion.isEmpty {
-        // a specific version was specified
-        if let pkginfo = await getItemDetail(manifestItemName, catalogList: catalogList, version: manifestItemVersion) {
-            pkginfos.append(pkginfo)
-        }
-    } else {
-        // get all items matching the name provided
-        pkginfos = getAllItemsWithName(manifestItemName, catalogList: catalogList)
-    }
-
-    if pkginfos.isEmpty {
-        display.warning("Could not process item \(manifestItemName) for removal. No pkginfo found in catalogs: \(catalogList)")
+    let uninstallMethod = pkginfo["uninstall_method"] as? String ?? ""
+    switch uninstallMethod {
+    case "":
+        display.warning("No uninstall_method in \(name)-\(version).")
         return false
-    }
-
-    var installEvidence = false
-    var foundItem = PlistDict()
-    for pkginfo in pkginfos {
-        let name = pkginfo["name"] as? String ?? "<unknown>"
-        let version = pkginfo["version"] as? String ?? "<unknown>"
-        display.debug2("Considering item \(name)-\(version) for removal info")
-        if await evidenceThisIsInstalled(pkginfo) {
-            installEvidence = true
-            foundItem = pkginfo
-            break
-        }
-        display.debug2("\(name)-\(version) is not installed")
-    }
-
-    if !installEvidence {
-        display.detail("\(manifestItemNameWithVersion) doesn\'t appear to be installed.")
-        var processedItem = PlistDict()
-        processedItem["name"] = manifestItemName
-        processedItem["installed"] = false
-        appendToProcessedRemovals(processedItem)
-        return true
-    }
-
-    // if we get here, installEvidence is true, and foundItem
-    // holds the item we found install evidence for, so we
-    // should use that item to do the removal
-    var uninstallItem = PlistDict()
-    var packagesToRemove = [String]()
-    let foundItemName = foundItem["name"] as? String ?? "<unknown>"
-    let foundItemVersion = foundItem["version"] as? String ?? "<unknown>"
-    let uninstallable = foundItem["uninstallable"] as? Bool ?? false
-    let uninstallMethod = foundItem["uninstall_method"] as? String ?? ""
-    if !uninstallable {
-        display.warning("Item \(foundItemName)-\(foundItemVersion) is not marked as uninstallable.")
-    } else if uninstallMethod.isEmpty {
-        display.warning("No uninstall_method in \(foundItemName)-\(foundItemVersion).")
-    } else if uninstallMethod.hasPrefix("Adobe") {
+    case _ where uninstallMethod.hasPrefix("Adobe"):
         display.warning("Adobe-specific uninstall methods are no longer supported.")
-    } else if ["remove_app", "remove_profile"].contains(uninstallMethod) {
+        return false
+    case "remove_app", "remove_profile":
         display.warning("Uninstall method \(uninstallMethod) is no longer supported.")
-    } else if uninstallMethod == "removepackages" {
-        packagesToRemove = await getReceiptsToRemove(foundItem)
-        if !packagesToRemove.isEmpty {
-            uninstallItem = foundItem
-        } else {
-            display.warning("uninstall_method for \(manifestItemNameWithVersion) is removepackages, but no packages found to remove")
+        return false
+    case "removepackages":
+        if await installedPackages(for: pkginfo).isEmpty {
+            display.warning("uninstall_method for \(manifestItemName) is removepackages, but no packages found to remove")
+            return false
         }
-    } else if ["remove_copied_items", "uninstall_script", "uninstall_package"].contains(uninstallMethod) {
-        uninstallItem = foundItem
-    } else {
+        return true
+    case "remove_copied_items", "uninstall_script", "uninstall_package":
+        return true
+    default:
         // might be a path to a locally-installed script/executable
         if pathIsExecutableFile(uninstallMethod) {
-            uninstallItem = foundItem
-        } else {
-            display.warning("Uninstall method \(uninstallMethod) is not a valid method.")
+            return true
         }
-    }
-
-    if uninstallItem.isEmpty {
-        // could not find usable uninstall_method
+        display.warning("Uninstall method \(uninstallMethod) is not a valid method.")
         return false
     }
+}
 
-    // if we got this far, we have enough info to attempt an uninstall.
-    // the pkginfo is in uninstall_item
-    // Now check for dependent items
-    //
-    // First, look through catalogs for items that are required by this item;
-    // if any are installed, we need to remove them as well
-    //
+/// Returns the installed packages (receipts) that belong to an item, which other items may also use
+private func installedPackages(for pkginfo: PlistDict) async -> [String] {
+    guard let name = pkginfo["name"] as? String else { return [] }
+    return await analyzeInstalledPkgs().receiptsForName[name] ?? []
+}
+
+/// Returns the installed packages that belong to an item and to no other installed item.
+/// Warns if there are none.
+private func packagesToRemove(for pkginfo: PlistDict) async -> [String] {
+    let name = pkginfo["name"] as? String ?? "<unknown>"
+    let pkgReferences = await analyzeInstalledPkgs().pkgReferences
+    var packagesToRemove = [String]()
+    var messages = [String]()
+    for pkg in await installedPackages(for: pkginfo) {
+        display.debug1("Considering \(pkg) for removal...")
+        guard let references = pkgReferences[pkg] else {
+            // This shouldn't happen
+            display.warning("pkg id \(pkg) missing from pkgdata")
+            continue
+        }
+        let message = "Package \(pkg) references are: \(references)"
+        display.debug1(message)
+        messages.append(message)
+        if references == [name] {
+            display.debug1("Adding \(pkg) to removal list.")
+            packagesToRemove.append(pkg)
+        } else if references.contains(name) {
+            display.debug1("Will not attempt to remove \(pkg)")
+        }
+    }
+    if packagesToRemove.isEmpty {
+        // no packages that belong to this item only
+        display.warning("could not find unique packages to remove for \(name)")
+        messages.forEach { display.warning($0) }
+    }
+    return packagesToRemove
+}
+
+/// Returns the ways that `requires` and `update_for` can refer to an item: by name alone, or
+/// with its version after one or two hyphens
+private func referencesTo(_ pkginfo: PlistDict) -> [String] {
+    let name = pkginfo["name"] as? String ?? "<unknown>"
+    let version = pkginfo["version"] as? String ?? "<unknown>"
+    return [name, "\(name)-\(version)", "\(name)--\(version)"]
+}
+
+/// Processes the removal of installed items that require this item.
+/// Returns false if any of them can't be removed.
+private func removeItemsThatRequire(
+    _ pkginfo: PlistDict,
+    manifestItemName: String,
+    catalogList: [String],
+    installInfo: inout PlistDict,
+    download: RemovalDownload
+) async -> Bool {
     // still not sure how to handle references to specific versions --
     // if another package says it requires SomePackage--1.0.0.0.0
     // and we're supposed to remove SomePackage--1.0.1.0.0... what do we do?
-    var dependentItemsRemoved = true
-    let uninstallItemName = uninstallItem["name"] as? String ?? "<unknown>"
-    let uninstallItemVersion = uninstallItem["version"] as? String ?? "<unknown>"
-    let uninstallItemNameWVersion = "\(uninstallItemName)-\(uninstallItemVersion)"
-    let altUninstallItemNameWVersion = "\(uninstallItemName)--\(uninstallItemVersion)"
-    var processedNames = [String]()
+    let references = referencesTo(pkginfo)
+    var allRemoved = true
+    // only the first item we find with a given name counts
+    var processedNames = Set<String>()
     for catalogName in catalogList {
-        guard let catalogDB = Catalogs.shared.get(catalogName) else {
-            // in case the list refers to a non-existent catalog
-            continue
-        }
-        let catalogItems = catalogDB["items"] as? [PlistDict] ?? []
-        for catalogItem in catalogItems {
+        // the list might refer to a non-existent catalog
+        for catalogItem in Catalogs.shared.get(catalogName)?.items ?? [] {
             let name = catalogItem["name"] as? String ?? "<unknown>"
             if processedNames.contains(name) {
-                // already added
                 continue
             }
-            guard let requires = catalogItem["requires"] as? [String] else {
-                // no requires, so skip to next
-                processedNames.append(name)
-                continue
-            }
-            if requires.contains(uninstallItemName) ||
-                requires.contains(uninstallItemNameWVersion) ||
-                requires.contains(altUninstallItemNameWVersion)
+            if let requires = catalogItem["requires"] as? [String],
+               references.contains(where: requires.contains)
             {
                 display.debug1("\(name) requires \(manifestItemName), checking to see if it's installed...")
                 if await evidenceThisIsInstalled(catalogItem) {
                     display.detail("\(name) requires \(manifestItemName). \(name) must be removed as well.")
-                    let success = await processRemoval(
-                        name, catalogList: catalogList, installInfo: &installInfo
+                    let removed = await processRemoval(
+                        name, catalogList: catalogList, installInfo: &installInfo, download: download
                     )
-                    if !success {
-                        dependentItemsRemoved = false
+                    if !removed {
+                        // skip the rest of this catalog
+                        allRemoved = false
                         break
                     }
                 }
             }
-            processedNames.append(name)
+            processedNames.insert(name)
         }
     }
-    if !dependentItemsRemoved {
-        display.warning("Will not attempt to remove \(uninstallItemName) because could not remove all items dependent on it.")
-        return false
-    }
+    return allRemoved
+}
 
-    // Finally! We can record the removal information!
-    var processedItem = PlistDict()
-    processedItem["name"] = uninstallItemName
-    processedItem["display_name"] = uninstallItem["display_name"]
-    processedItem["description"] = "Will be removed."
+/// Returns the information that removals of any kind need
+private func removalRecord(for pkginfo: PlistDict) -> PlistDict {
+    let name = pkginfo["name"] as? String ?? "<unknown>"
+    var record = PlistDict()
+    record["name"] = name
+    record["display_name"] = pkginfo["display_name"]
+    record["description"] = "Will be removed."
+    record["installed"] = true
+    record["installed_version"] = pkginfo["version"] as? String ?? "<unknown>"
 
     // we will ignore the unattended_uninstall key if the item needs a restart
     // or logout...
-    if (uninstallItem["unattended_uninstall"] as? Bool ?? false) || (uninstallItem["forced_uninstall"] as? Bool ?? false) {
-        let restartAction: String
-        let restartActionLabel: String
-        if let restartActionForUninstall = uninstallItem["RestartActionForUninstall"] as? String {
-            restartAction = restartActionForUninstall
-            restartActionLabel = "RestartActionForUninstall"
-        } else {
-            restartAction = uninstallItem["RestartAction"] as? String ?? "None"
-            restartActionLabel = "RestartAction"
-        }
+    if (pkginfo["unattended_uninstall"] as? Bool ?? false) || (pkginfo["forced_uninstall"] as? Bool ?? false) {
+        let restartActionKey = pkginfo["RestartActionForUninstall"] is String
+            ? "RestartActionForUninstall" : "RestartAction"
+        let restartAction = pkginfo[restartActionKey] as? String ?? "None"
         if restartAction != "None" {
-            display.warning("Ignoring unattended_uninstall key for \(uninstallItemName) because \(restartActionLabel) is \(restartAction).")
+            display.warning("Ignoring unattended_uninstall key for \(name) because \(restartActionKey) is \(restartAction).")
         } else {
-            processedItem["unattended_uninstall"] = true
+            record["unattended_uninstall"] = true
         }
     }
 
@@ -1298,114 +1227,188 @@ func processRemoval(
         "PayloadIdentifier",
     ]
     for key in optionalKeys {
-        processedItem[key] = uninstallItem[key]
+        record[key] = pkginfo[key]
     }
-    copyAssistedQuitMetadata(from: uninstallItem, to: &processedItem)
+    copyAssistedQuitMetadata(from: pkginfo, to: &record)
 
-    if processedItem["apple_item"] == nil {
-        // admin did not explicitly mark this item; let's determine if
-        // it's from Apple
-        if isAppleItem(uninstallItem) {
-            munkiLog("Marking \(uninstallItemName) as an apple_item - this will block Apple SUS updates")
-            processedItem["apple_item"] = true
+    if record["apple_item"] == nil, isAppleItem(pkginfo) {
+        // admin did not explicitly mark this item, but it's from Apple
+        munkiLog("Marking \(name) as an apple_item - this will block Apple SUS updates")
+        record["apple_item"] = true
+    }
+    return record
+}
+
+/// Adds what an item's uninstall_method needs to its removal record, and downloads its
+/// uninstaller if it has one. Returns false, with a warning, if something is missing.
+private func addUninstallInfo(
+    from pkginfo: PlistDict,
+    to record: inout PlistDict,
+    installInfo: PlistDict,
+    download: RemovalDownload
+) async -> Bool {
+    let name = pkginfo["name"] as? String ?? "<unknown>"
+    let uninstallMethod = pkginfo["uninstall_method"] as? String ?? ""
+    record["uninstall_method"] = uninstallMethod
+    switch uninstallMethod {
+    case "removepackages":
+        let packages = await packagesToRemove(for: pkginfo)
+        if packages.isEmpty {
+            return false
         }
+        record["packages"] = packages
+    case "remove_copied_items":
+        guard let itemsToCopy = pkginfo["items_to_copy"] as? [PlistDict] else {
+            display.warning("Can't uninstall \(name) because there is no info on installed items.")
+            return false
+        }
+        record["items_to_remove"] = itemsToCopy
+    case "uninstall_script":
+        guard let uninstallScript = pkginfo["uninstall_script"] as? String else {
+            display.warning("Can't uninstall \(name) because uninstall_script is undefined or invalid.")
+            return false
+        }
+        record["uninstall_script"] = uninstallScript
+    case "uninstall_package":
+        guard let location = pkginfo["uninstaller_item_location"] as? String else {
+            display.warning("Can't uninstall \(name) because there is no URL for the uninstall package.")
+            return false
+        }
+        do {
+            _ = try download(pkginfo, installInfo)
+        } catch FetchError.verification {
+            display.warning("Can't uninstall \(name) because the integrity check for the uninstall package failed.")
+            return false
+        } catch {
+            display.warning("Failed to download the uninstaller for \(name) because \(error.localizedDescription)")
+            return false
+        }
+        record["uninstaller_item"] = baseName(location)
+    default:
+        // a locally-installed executable, which needs nothing else
+        break
+    }
+    return true
+}
+
+/// Downloads an item's uninstaller. Tests can supply their own.
+typealias RemovalDownload = (_ pkginfo: PlistDict, _ installInfo: PlistDict) throws -> Bool
+
+/// Processes a manifest item; attempts to determine if it
+/// needs to be removed, and if it can be removed.
+///
+/// Unlike installs, removals aren't really version-specific -
+/// If we can figure out how to remove the currently installed
+/// version, we do, unless the admin specifies a specific version
+/// number in the manifest. In that case, we only attempt a
+/// removal if the version installed matches the specific version
+/// in the manifest.
+///
+/// Any items dependent on the given item need to be removed first.
+/// Items to be removed are added to installinfo['removals'].
+///
+/// Calls itself recursively as it processes dependencies.
+/// Returns a boolean; when processing dependencies, a false return
+/// will stop the removal of a dependent item.
+func processRemoval(
+    _ manifestItem: String,
+    catalogList: [String],
+    installInfo: inout PlistDict,
+    download: RemovalDownload = { try downloadInstallerItem($0, installInfo: $1, uninstalling: true) }
+) async -> Bool {
+    func addToRemovals(_ record: PlistDict) {
+        let removals = installInfo["removals"] as? [PlistDict] ?? []
+        installInfo["removals"] = removals + [record]
     }
 
-    if !packagesToRemove.isEmpty {
-        // remove references for each package
-        var packagesToReallyRemove = [String]()
-        let pkgdata = await analyzeInstalledPkgs()
-        let pkgReferences = pkgdata["pkg_references"] as? [String: [String]] ?? [:]
-        var pkgReferencesMessages = [String]()
-        for pkg in packagesToRemove {
-            display.debug1("Considering \(pkg) for removal...")
-            // find pkg in pkgdata["pkg_references"] and remove the reference
-            // so we only remove packages if we're the only reference to it
-            // pkgdata["pkg_references"] is [String:[String]]
-            guard let references = pkgReferences[pkg] else {
-                // This shouldn't happen
-                display.warning("pkg id \(pkg) missing from pkgdata")
-                continue
-            }
-            let msg = "Package \(pkg) references are: \(references)"
-            display.debug1(msg)
-            pkgReferencesMessages.append(msg)
-            if references.contains(uninstallItemName) {
-                let filteredReferences = references.filter {
-                    $0 != uninstallItemName
-                }
-                if filteredReferences.isEmpty {
-                    // no other references than this item
-                    display.debug1("Adding \(pkg) to removal list.")
-                    packagesToReallyRemove.append(pkg)
-                } else {
-                    display.debug1("Will not attempt to remove \(pkg)")
-                }
-            }
-        }
-        if !packagesToReallyRemove.isEmpty {
-            processedItem["packages"] = packagesToReallyRemove
-        } else {
-            // no packages that belong to this item only
-            display.warning("could not find unique packages to remove for \(uninstallItemName)")
-            for msg in pkgReferencesMessages {
-                display.warning(msg)
-            }
-            return false
-        }
+    let manifestItemNameWithVersion = (manifestItem as NSString).lastPathComponent
+    display.debug1("* Processing manifest item \(manifestItemNameWithVersion) for removal")
+
+    let (manifestItemName, manifestItemVersion) = nameAndVersion(manifestItemNameWithVersion, onlySplitOnHyphens: true)
+
+    // have we processed this item already?
+    let processedInstalls = installInfo["processed_installs"] as? [String] ?? []
+    if processedInstalls.contains(where: { nameAndVersion($0, onlySplitOnHyphens: true).0 == manifestItemName }) {
+        display.warning("Will not attempt to remove \(manifestItemName) because some version of it is in the list of managed installs, or it is required by another managed install.")
+        return false
     }
-    processedItem["uninstall_method"] = uninstallMethod
-    if uninstallMethod == "remove_copied_items" {
-        if let itemsToCopy = uninstallItem["items_to_copy"] as? [PlistDict] {
-            processedItem["items_to_remove"] = itemsToCopy
-        } else {
-            display.warning("Can't uninstall \(uninstallItemName) because there is no info on installed items.")
-            return false
-        }
-    } else if uninstallMethod == "uninstall_script" {
-        if let uninstallScript = uninstallItem["uninstall_script"] as? String {
-            processedItem["uninstall_script"] = uninstallScript
-        } else {
-            display.warning("Can't uninstall \(uninstallItemName) because uninstall_script is undefined or invalid.")
-            return false
-        }
-    } else if uninstallMethod == "uninstall_package" {
-        if let location = uninstallItem["uninstaller_item_location"] as? String {
-            do {
-                _ = try downloadInstallerItem(
-                    uninstallItem, installInfo: installInfo, uninstalling: true
-                )
-                processedItem["uninstaller_item"] = baseName(location)
-            } catch FetchError.verification {
-                display.warning("Can't uninstall \(uninstallItemName) because the integrity check for the uninstall package failed.")
-                return false
-            } catch {
-                display.warning("Failed to download the uninstaller for \(uninstallItemName) because \(error.localizedDescription)")
-                return false
-            }
-        } else {
-            display.warning("Can't uninstall \(uninstallItemName) because there is no URL for the uninstall package.")
-            return false
-        }
+    let processedUninstalls = installInfo["processed_uninstalls"] as? [String] ?? []
+    if processedUninstalls.contains(manifestItemName) {
+        display.debug1("\(manifestItemName) has already been processed for removal.")
+        return true
     }
+    installInfo["processed_uninstalls"] = processedUninstalls + [manifestItemName]
+
+    let pkginfos: [PlistDict] = if manifestItemVersion.isEmpty {
+        // get all items matching the name provided
+        getAllItemsWithName(manifestItemName, catalogList: catalogList)
+    } else {
+        // a specific version was specified
+        await [getItemDetail(manifestItemName, catalogList: catalogList, version: manifestItemVersion)].compactMap { $0 }
+    }
+    if pkginfos.isEmpty {
+        display.warning("Could not process item \(manifestItemName) for removal. No pkginfo found in catalogs: \(catalogList)")
+        return false
+    }
+
+    // we use the item we find evidence of installation for to do the removal
+    var installedItem: PlistDict?
+    for pkginfo in pkginfos {
+        let name = pkginfo["name"] as? String ?? "<unknown>"
+        let version = pkginfo["version"] as? String ?? "<unknown>"
+        display.debug2("Considering item \(name)-\(version) for removal info")
+        if await evidenceThisIsInstalled(pkginfo) {
+            installedItem = pkginfo
+            break
+        }
+        display.debug2("\(name)-\(version) is not installed")
+    }
+    guard let installedItem else {
+        display.detail("\(manifestItemNameWithVersion) doesn't appear to be installed.")
+        addToRemovals(["name": manifestItemName, "installed": false])
+        return true
+    }
+
+    guard await canUninstall(installedItem, manifestItemName: manifestItemNameWithVersion) else {
+        return false
+    }
+
+    // if we got this far, we have enough info to attempt an uninstall.
+    // Items that require this one need to be removed as well
+    guard await removeItemsThatRequire(
+        installedItem,
+        manifestItemName: manifestItemName,
+        catalogList: catalogList,
+        installInfo: &installInfo,
+        download: download
+    ) else {
+        let name = installedItem["name"] as? String ?? "<unknown>"
+        display.warning("Will not attempt to remove \(name) because could not remove all items dependent on it.")
+        return false
+    }
+
+    var record = removalRecord(for: installedItem)
+    guard await addUninstallInfo(
+        from: installedItem, to: &record, installInfo: installInfo, download: download
+    ) else {
+        return false
+    }
+
     // before we add this removal to the list,
     // check for installed updates and add them to the
     // removal list as well
-    var updateList = lookForUpdatesFor(uninstallItemName, catalogList: catalogList)
-    updateList += lookForUpdatesFor(uninstallItemNameWVersion, catalogList: catalogList)
-    updateList += lookForUpdatesFor(altUninstallItemNameWVersion, catalogList: catalogList)
-    updateList = Array(Set(updateList))
-    for updateItem in updateList {
+    var updates = [String]()
+    for reference in referencesTo(installedItem) {
+        for update in lookForUpdatesFor(reference, catalogList: catalogList) where !updates.contains(update) {
+            updates.append(update)
+        }
+    }
+    for update in updates {
         // call us recursively
-        _ = await processRemoval(
-            updateItem, catalogList: catalogList, installInfo: &installInfo
-        )
+        _ = await processRemoval(update, catalogList: catalogList, installInfo: &installInfo, download: download)
     }
 
-    // finish recording info for this removal
-    processedItem["installed"] = true
-    processedItem["installed_version"] = uninstallItemVersion
-    appendToProcessedRemovals(processedItem)
+    addToRemovals(record)
     display.detail("Removal of \(manifestItemNameWithVersion) added to managedsoftwareupdate tasks.")
     return true
 }
