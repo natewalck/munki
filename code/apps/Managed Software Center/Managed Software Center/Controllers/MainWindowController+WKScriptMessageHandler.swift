@@ -131,7 +131,7 @@ extension MainWindowController: WKScriptMessageHandler {
         // this method is called from JavaScript when a user clicks
         // the cancel or add button in the updates list
         if let item = optionalItem(forName: item_name) {
-            if (item["status"] as? String ?? "" == "update-available" &&
+            if (item.status == .updateAvailable &&
                     item["preupgrade_alert"] != nil) {
                 displayPreInstallUninstallAlert(item["preupgrade_alert"] as? PlistDict ?? PlistDict(),
                                                 action: updateOptionalInstallButtonBeginAction,
@@ -160,16 +160,16 @@ extension MainWindowController: WKScriptMessageHandler {
         // the Install/Remove/Cancel button in the list or detail view
         if let item = optionalItem(forName: item_name) {
             var showAlert = true
-            let status = item["status"] as? String ?? ""
-            if status == "not-installed" && item["preinstall_alert"] != nil {
+            let status = item.status
+            if status == .notInstalled && item["preinstall_alert"] != nil {
                 displayPreInstallUninstallAlert(item["preinstall_alert"] as? PlistDict ?? PlistDict(),
                                                 action: actionButtonPerformAction,
                                                 item: item_name)
-            } else if status == "installed" && item["preuninstall_alert"] != nil {
+            } else if status == .installed && item["preuninstall_alert"] != nil {
                 displayPreInstallUninstallAlert(item["preuninstall_alert"] as? PlistDict ?? PlistDict(),
                                                 action: actionButtonPerformAction,
                                                 item: item_name)
-            } else if status == "update-available" && item["preupgrade_alert"] != nil {
+            } else if status == .updateAvailable && item["preupgrade_alert"] != nil {
                 displayPreInstallUninstallAlert(item["preupgrade_alert"] as? PlistDict ?? PlistDict(),
                                                 action: actionButtonPerformAction,
                                                 item: item_name)

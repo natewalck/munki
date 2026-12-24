@@ -146,7 +146,7 @@ extension GenericItem {
         my["display_name_escaped"] = escapeHTML(self["display_name"] as? String ?? "")
         my["developer_escaped"] = escapeHTML(self["developer"] as? String ?? "")
         my["display_version_escaped"] = escapeHTML(self["display_version"] as? String ?? "")
-        if my["status"] as? String ?? "" == "will-be-removed" {
+        if status == .willBeRemoved {
             my["display_version_escaped_and_size"] = ""
         } else {
             let intSize = my["installed_size"] as? Int ?? 0
@@ -211,7 +211,7 @@ extension GenericItem {
                 {
                     ( $0["category"] as? String == category &&
                       $0["name"] as? String != item_name &&
-                      $0["status"] as? String != "installed" &&
+                      $0.status != .installed &&
                       $0["developer"] as? String != developer
                     )
                 }
@@ -244,7 +244,7 @@ extension GenericItem {
                     ( !excludeFromMoreByDeveloperNames.contains($0["name"] as? String ?? "") &&
                       $0["developer"] as? String == developer &&
                       $0["name"] as? String != item_name &&
-                      $0["status"] as? String != "installed"
+                      $0.status != .installed
                     )
                 }
             )
@@ -596,7 +596,7 @@ func buildUpdatesPage() throws {
     var apple_update_list = [UpdateItem]()
     for var item in getAppleUpdates() {
         item["developer"] = "Apple"
-        item["status"] = "will-be-installed"
+        item["status"] = ItemStatus.willBeInstalled.rawValue
         item["apple_update"] = true
         item["note"] = ""
         apple_update_list.append(UpdateItem(item))
@@ -623,7 +623,7 @@ func buildUpdatesPage() throws {
         // find any optional installs with update available
         // that aren't already in our list of updates
         other_updates = getOptionalInstallItems().filter(
-            { ($0["status"] as? String ?? "") == "update-available" &&
+            { $0.status == .updateAvailable &&
                 !update_names.contains($0["name"] as? String ?? "")
             }
         )
@@ -632,7 +632,7 @@ func buildUpdatesPage() throws {
         // note)
         let blocked_optional_updates = getOptionalInstallItems().filter(
             {
-                (($0["status"] as? String ?? "") == "installed" &&
+                ($0.status == .installed &&
                  !(($0["note"] as? String ?? "").isEmpty))
             }
         )
@@ -648,7 +648,7 @@ func buildUpdatesPage() throws {
     if show_additional_updates {
         optional_uninstall_items = getOptionalInstallItems().filter(
             { ($0["uninstall_only"] as? Bool ?? false) &&
-              ($0["status"] as? String ?? "") == "installed" }
+              $0.status == .installed }
         )
         for item in optional_uninstall_items {
             item["added_class"] = ""

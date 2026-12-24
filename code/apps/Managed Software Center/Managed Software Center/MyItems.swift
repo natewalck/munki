@@ -150,7 +150,7 @@ func layoutItem(from item: GenericItem, for content: NativePageModel.Content) ->
     }
     return LayoutItem(
         id: item["name"] as? String ?? "",
-        status: item["status"] as? String ?? "",
+        status: item.raw_status,
         values: values
     )
 }
@@ -164,7 +164,7 @@ private let keysWithHTML: Set<String> = [
 ]
 
 private func displayVersionAndSize(of item: GenericItem) -> String {
-    if item["status"] as? String == "will-be-removed" {
+    if item.status == .willBeRemoved {
         return ""
     }
     let version = item["display_version"] as? String ?? ""
