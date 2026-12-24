@@ -9,93 +9,95 @@ import Cocoa
 import SwiftUI
 import WebKit
 
-// My Items is a native view that sits on top of the web view, which still shows all
-// other pages. The web view's history knows nothing about My Items, so we keep track
-// of which web pages were opened from it to make the Back button work.
+// Native pages are views that sit on top of the web view, which shows all other pages.
+// The web view's history knows nothing about native pages, so the Back button uses ours.
+
+/// Returns the page with this name, or nil if we don't have a native one
+func nativePage(named name: String) -> NativePage? {
+    switch name {
+    case "myitems": return MyItemsPage()
+    default: return nil
+    }
+}
 
 struct NativePageState {
-    /// True if My Items is the current page
-    var isShowingMyItems = false
-    /// True from the moment we ask for a web page until it's there to replace My Items
-    var isLeavingMyItems = false
-    /// True if the page we're leaving for is new, and not one we're going back to
-    var isOpeningNewPage = false
-    /// True if the user got to My Items with the Back button
-    var didGoBackToMyItems = false
-    /// Web pages for which the Back button leads to My Items
-    var pagesOpenedFromMyItems = [WKBackForwardListItem]()
+    /// A web page we asked for that hasn't appeared yet
+    enum WebPageRequest {
+        /// It will be added to the history
+        case newPage
+        /// It's already in the history, and what comes after it will be removed
+        case previousPage
+    }
 
-    var myItemsModel: NativePageModel?
-    var myItemsView: NSView?
+    var history = PageHistory<NativePage, WKBackForwardListItem>()
+    var webPageRequest: WebPageRequest?
+
+    /// Pages other than these lose their view, and with it their scroll position
+    static let maxViews = 5
 }
 
 extension MainWindowController {
-    var isShowingMyItems: Bool {
-        return nativePages.isShowingMyItems
-    }
-
-    func isMyItemsPage(_ name: String) -> Bool {
-        return ["myitems", "myitems.html"].contains(name)
+    /// The native page that is in front of the web view. It stays there until the web page
+    /// that replaces it is ready, to avoid a glimpse of the previous one.
+    var currentNativePage: NativePage? {
+        return nativePages.webPageRequest == nil ? nativePages.history.currentNativePage : nil
     }
 
     // MARK: Showing and updating
 
-    func showMyItemsPage(goingBack: Bool = false) {
-        msc_debug_log("Showing native My Items page")
-        nativePages.isLeavingMyItems = false
-        nativePages.isOpeningNewPage = false
-        nativePages.didGoBackToMyItems = goingBack
-        nativePages.isShowingMyItems = true
+    /// Shows the native page with this name, if there is one
+    func showNativePage(named name: String) -> Bool {
+        if let page = currentNativePage, page.name == name {
+            page.refresh(in: self)
+            return true
+        }
+        guard let page = nativePage(named: name) else { return false }
+        nativePages.history.open(page)
+        showCurrentNativePage()
+        return true
+    }
+
+    private func showCurrentNativePage() {
+        guard let page = nativePages.history.currentNativePage else { return }
+        msc_debug_log("Showing native page \(page.name)")
+        nativePages.webPageRequest = nil
         if webView.isLoading {
             webView.stopLoading()
         }
         pageLoadProgress?.stopAnimation(self)
-        updateMyItemsPage()
-        if nativePages.myItemsView == nil {
-            insertMyItemsView()
+        page.refresh(in: self)
+        if page.view == nil {
+            insertView(for: page)
         }
-        nativePages.myItemsView?.isHidden = false
+        hideNativePages(except: page)
+        page.view?.isHidden = false
+        page.model?.isVisible = true
         webView.isHidden = true
-        highlightMyItemsInSidebar()
+        highlightSidebarItem(forPageURL: page.url, fallback: page.sidebarURL)
         updateNavigateBackControls()
     }
 
-    /// Displays the current items, layout and wording
-    func updateMyItemsPage() {
-        let revision = (nativePages.myItemsModel?.content.revision ?? 0) + 1
-        let content = myItemsPageContent(revision: revision)
-        let items = myItemsLayoutItems(for: content)
-        if let model = nativePages.myItemsModel {
-            model.content = content
-            model.items = items
-            return
-        }
-        nativePages.myItemsModel = NativePageModel(
-            content: content,
-            items: items,
-            performAction: { [weak self] action, item in
-                switch action {
-                case .itemAction:
-                    self?.actionButtonClicked(item.id)
-                }
-            },
-            openLink: { [weak self] link in
-                self?.openNativePageLink(link)
+    private func hideNativePages(except currentPage: NativePage?) {
+        for page in nativePages.history.nativePages where page !== currentPage {
+            page.view?.isHidden = true
+            if page.model?.isVisible == true {
+                page.model?.isVisible = false
             }
-        )
-    }
-
-    /// Displays the current status of one item
-    func updateMyItemsPage(for item: OptionalItem) {
-        if let model = nativePages.myItemsModel {
-            model.update(layoutItem(from: item, for: model.content))
+        }
+        for page in nativePages.history.nativePages.filter({ $0.view != nil })
+            .dropFirst(NativePageState.maxViews)
+        {
+            removeView(of: page)
         }
     }
 
-    private func insertMyItemsView() {
-        guard let model = nativePages.myItemsModel, let superview = webView.superview else {
-            return
-        }
+    private func removeView(of page: NativePage) {
+        page.view?.removeFromSuperview()
+        page.view = nil
+    }
+
+    private func insertView(for page: NativePage) {
+        guard let model = page.model, let superview = webView.superview else { return }
         let view = NSHostingView(rootView: NativePageView(model: model))
         view.translatesAutoresizingMaskIntoConstraints = false
         superview.addSubview(view, positioned: .above, relativeTo: webView)
@@ -106,11 +108,21 @@ extension MainWindowController {
             view.topAnchor.constraint(equalTo: webView.topAnchor),
             view.bottomAnchor.constraint(equalTo: webView.bottomAnchor),
         ])
-        nativePages.myItemsView = view
+        page.view = view
     }
 
-    private func openNativePageLink(_ link: String) {
-        guard let url = URL(string: link), let scheme = url.scheme else {
+    /// Opens a link from a native page
+    func openNativePageLink(_ link: String) {
+        let munkiScheme = "munki://"
+        if link.hasPrefix(munkiScheme) {
+            // names of categories and developers can have characters that aren't
+            // allowed in the host part of a URL
+            let name = pageName(fromFilename: unquote(String(link.dropFirst(munkiScheme.count))))
+            if showNativePage(named: name) {
+                return
+            }
+        }
+        guard let url = URL(string: link), let scheme = url.scheme?.lowercased() else {
             msc_debug_log("Could not parse link \(link)")
             return
         }
@@ -124,77 +136,82 @@ extension MainWindowController {
         }
     }
 
-    // MARK: Moving between My Items and web pages
+    /// Names can have dots in them, so only our own extension is removed
+    func pageName(fromFilename filename: String) -> String {
+        return filename.hasSuffix(".html") ? String(filename.dropLast(5)) : filename
+    }
 
-    /// Call before asking the web view for another page. My Items stays visible until
-    /// the web page is ready, to avoid a glimpse of the previous one.
-    func leaveMyItemsPage(openingNewPage: Bool) {
-        guard nativePages.isShowingMyItems else { return }
-        nativePages.isShowingMyItems = false
-        nativePages.isLeavingMyItems = true
-        nativePages.isOpeningNewPage = openingNewPage
+    // MARK: Moving between pages
+
+    /// Call before asking the web view for a page that isn't in the history
+    func willRequestWebPage() {
+        nativePages.webPageRequest = .newPage
     }
 
     /// Call when the web view starts to display a page
     func webPageDidAppear() {
-        guard nativePages.isLeavingMyItems else { return }
-        nativePages.isLeavingMyItems = false
-        nativePages.myItemsView?.isHidden = true
+        let request = nativePages.webPageRequest
+        if request == nil, nativePages.history.currentNativePage != nil {
+            // the user has opened a native page in the meantime
+            return
+        }
+        nativePages.webPageRequest = nil
+        let oldNativePages = nativePages.history.nativePages
+        let webHistory = webView.backForwardList
+        if let page = webHistory.currentItem {
+            nativePages.history.webPageDidAppear(
+                page, isNew: request == .newPage,
+                knownPages: webHistory.backList + [page] + webHistory.forwardList)
+        }
+        removeViewsOfForgottenPages(oldNativePages)
+        hideNativePages(except: nil)
         webView.isHidden = false
-        guard nativePages.isOpeningNewPage else { return }
-        nativePages.isOpeningNewPage = false
-        let history = webView.backForwardList
-        // forget pages that are no longer in the web view's history
-        nativePages.pagesOpenedFromMyItems.removeAll { page in
-            !history.backList.contains { $0 === page }
-        }
-        if let page = history.currentItem {
-            nativePages.pagesOpenedFromMyItems.append(page)
-        }
     }
 
     /// Call when the web view could not load a page
     func webPageDidFail(withError error: Error) {
         // a cancelled load means that we have already asked for something else
-        if nativePages.isLeavingMyItems, (error as NSError).code != NSURLErrorCancelled {
-            showMyItemsPage(goingBack: nativePages.didGoBackToMyItems)
+        if nativePages.webPageRequest != nil, (error as NSError).code != NSURLErrorCancelled {
+            nativePages.webPageRequest = nil
+            showCurrentNativePage()
         }
     }
 
     func navigateBack() {
-        if nativePages.isShowingMyItems {
-            leaveMyItemsPage(openingNewPage: false)
-            if nativePages.didGoBackToMyItems {
-                // the web view still has the page that was opened from My Items
-                webView.goBack()
-            } else {
-                // the web view still has the page that was there before My Items
+        guard let previousPage = nativePages.history.previous else { return }
+        switch previousPage {
+        case .native:
+            let oldNativePages = nativePages.history.nativePages
+            nativePages.history.removeCurrent()
+            removeViewsOfForgottenPages(oldNativePages)
+            showCurrentNativePage()
+        case let .web(page):
+            nativePages.webPageRequest = .previousPage
+            if webView.backForwardList.currentItem === page {
+                // it's still there, behind the native page
                 webView.reload()
+            } else {
+                webView.go(to: page)
             }
-        } else if wasCurrentWebPageOpenedFromMyItems {
-            showMyItemsPage(goingBack: true)
-        } else {
-            webView.goBack()
         }
     }
 
-    private var wasCurrentWebPageOpenedFromMyItems: Bool {
-        guard let currentPage = webView.backForwardList.currentItem else { return false }
-        return nativePages.pagesOpenedFromMyItems.contains { $0 === currentPage }
+    private func removeViewsOfForgottenPages(_ oldPages: [NativePage]) {
+        let pages = nativePages.history.nativePages
+        for page in oldPages where !pages.contains(where: { $0 === page }) {
+            removeView(of: page)
+        }
     }
 
+    /// Updates the Back button. There is none on pages that are in the sidebar.
     func updateNavigateBackControls() {
-        let canGoBack: Bool
-        let pageURL: URL?
-        if nativePages.isShowingMyItems {
-            canGoBack = nativePages.didGoBackToMyItems ? webView.canGoBack : webView.url != nil
-            pageURL = URL(string: MunkiURL.myItems.rawValue)
-        } else {
-            canGoBack = webView.canGoBack || wasCurrentWebPageOpenedFromMyItems
-            pageURL = webView.url
+        let pageURL = currentNativePage?.url ?? webView.url?.absoluteString ?? ""
+        if sidebarHasItemWithURL(pageURL) != -1 {
+            let oldNativePages = nativePages.history.nativePages
+            nativePages.history.removeAllButCurrent()
+            removeViewsOfForgottenPages(oldNativePages)
         }
-        let onSidebarPage = pageURL.map { sidebarHasItemWithURL($0) != -1 } ?? false
-        navigateBackMenuItem.isEnabled = canGoBack && !onSidebarPage
+        navigateBackMenuItem.isEnabled = nativePages.history.previous != nil
         if navigateBackMenuItem.isEnabled {
             showNavigationToolbarItem()
         } else {
@@ -202,7 +219,13 @@ extension MainWindowController {
         }
     }
 
-    private func highlightMyItemsInSidebar() {
-        highlightSidebarItemByPage(MunkiURL.myItems.rawValue)
+    func highlightSidebarItem(forPageURL pageURL: String, fallback: MunkiURL?) {
+        let itemIndex = sidebarHasItemWithURL(pageURL)
+        if itemIndex != -1 {
+            highlightSidebarItemByIndex(itemIndex)
+        } else {
+            // if we have no idea what type of page it is, highlight nothing
+            highlightSidebarItemByPage(fallback?.rawValue ?? "")
+        }
     }
 }

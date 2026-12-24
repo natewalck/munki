@@ -22,7 +22,8 @@ struct LayoutText: Equatable {
 
     private let segments: [Segment]
 
-    init(_ text: String) {
+    /// `prefix` is added to the names of all placeholders
+    init(_ text: String, prefix: String = "") {
         var segments = [Segment]()
         var remaining = Substring(text)
         while let start = remaining.range(of: "${"),
@@ -31,7 +32,7 @@ struct LayoutText: Equatable {
             if start.lowerBound > remaining.startIndex {
                 segments.append(.literal(String(remaining[..<start.lowerBound])))
             }
-            segments.append(.placeholder(String(remaining[start.upperBound ..< end.lowerBound])))
+            segments.append(.placeholder(prefix + remaining[start.upperBound ..< end.lowerBound]))
             remaining = remaining[end.upperBound...]
         }
         if !remaining.isEmpty {
@@ -46,6 +47,8 @@ struct LayoutText: Equatable {
             return nil
         }
     }
+
+    var isEmpty: Bool { return segments.isEmpty }
 
     /// Replaces the placeholders. Names with no value become empty strings.
     func resolved(with values: [String: String]) -> String {
@@ -88,6 +91,11 @@ struct LayoutColor: Equatable {
 
     let value: Value
 
+    /// The same color in light and dark mode
+    init(rgb: RGB) {
+        value = .custom(light: rgb, dark: rgb)
+    }
+
     /// Accepts a color name, "#RRGGBB", or a dictionary with "light" and "dark" hex values
     init?(_ source: Any?) {
         if let string = source as? String {
@@ -109,7 +117,7 @@ struct LayoutColor: Equatable {
     }
 }
 
-struct LayoutStyle {
+struct LayoutStyle: Equatable {
     enum Alignment: String {
         case leading, center, trailing
     }
@@ -127,9 +135,14 @@ struct LayoutStyle {
     let paddingTop: Double
     let paddingBottom: Double
     let width: Double?
+    let minWidth: Double?
     let height: Double?
     let lineLimit: Int?
     let uppercase: Bool
+    /// True if the user can select the text
+    let selectable: Bool
+    /// True for rows and columns that reach the edges of the page
+    let fullWidth: Bool
 
     init(_ source: [String: Any]) {
         func number(_ key: String) -> Double? {
@@ -147,20 +160,65 @@ struct LayoutStyle {
         paddingTop = number("padding_top") ?? 0
         paddingBottom = number("padding_bottom") ?? 0
         width = number("width")
+        minWidth = number("min_width")
         height = number("height")
         lineLimit = number("line_limit").flatMap { $0 >= 1 && $0 <= 1000 ? Int($0) : nil }
         uppercase = (source["uppercase"] as? NSNumber)?.boolValue ?? false
+        selectable = (source["selectable"] as? NSNumber)?.boolValue ?? false
+        fullWidth = (source["full_width"] as? NSNumber)?.boolValue ?? false
     }
 }
 
-struct LayoutBlock: Identifiable {
+/// How many columns a list or grid has
+struct LayoutColumns: Equatable {
+    /// Least page width for one column, two columns, and so on
+    let breakpoints: [Double]
+    let spacing: Double
+
+    /// Same breakpoints as the HTML pages
+    static let defaultBreakpoints: [Double] = [0, 0, 1000, 1400]
+
+    init(_ source: [String: Any]) {
+        if let columns = (source["columns"] as? NSNumber)?.intValue, (1 ... 12).contains(columns) {
+            breakpoints = Array(repeating: 0, count: columns)
+        } else if let numbers = source["column_breakpoints"] as? [NSNumber],
+                  (1 ... 12).contains(numbers.count)
+        {
+            breakpoints = numbers.map { $0.doubleValue }
+        } else {
+            breakpoints = LayoutColumns.defaultBreakpoints
+        }
+        let spacing = (source["column_spacing"] as? NSNumber)?.doubleValue ?? 0
+        self.spacing = spacing.isFinite ? max(spacing, 0) : 0
+    }
+
+    func count(forPageWidth width: Double) -> Int {
+        return max(breakpoints.prefix { $0 <= width }.count, 1)
+    }
+}
+
+struct LayoutBlock: Identifiable, Equatable {
     enum Kind: String {
-        case text, image, link, button, row, column, list, divider, spinner
+        case text, image, link, button, row, column, list, grid, divider, spacer, spinner, progress, info
+        case formattedText = "formatted_text"
+        case linkList = "link_list"
+        case slideshow
     }
 
     enum Action: String {
         /// Install, remove, update or cancel, depending on the item's status
         case itemAction = "item_action"
+        /// Download an item that was put off because of a low data connection
+        case downloadAnyway = "download_anyway"
+        /// Install all updates, check for updates, or stop
+        case updateAll = "update_all"
+        case showAppleUpdates = "show_apple_updates"
+    }
+
+    struct Slide: Equatable {
+        let source: LayoutText
+        let url: LayoutText
+        let label: LayoutText
     }
 
     /// Position among its siblings. Layouts never change once loaded, so this is stable.
@@ -173,16 +231,36 @@ struct LayoutBlock: Identifiable {
     let url: LayoutText
     /// Description for assistive technologies, for blocks that have no text
     let label: LayoutText
+    /// How much of a progress bar is filled, from 0 to 100
+    let value: LayoutText
+    /// Name of the link that shows all of a text that was cut off, and
+    /// what to show below the text
+    let moreLabel: LayoutText
+    let moreText: LayoutText
     let action: Action?
-    /// Contents of a row, column or link, or the layout of each item in a list
+    /// Name of the list that a list block shows. Empty for the page's main list.
+    let listName: String
+    /// Contents of a row, column, grid or link, or the layout of each item in a list
     let blocks: [LayoutBlock]
     /// What a list shows when it has no items
     let emptyBlocks: [LayoutBlock]
-    /// Fixed number of columns for a list. By default this follows the window's width.
-    let columns: Int?
+    let columns: LayoutColumns
+    /// Most rows a list shows, or nil for all
+    let maxRows: Int?
+    /// True if a list has a line between its rows
+    let rowDividers: Bool
+    /// What a link list has between its links
+    let separator: String
+    let slides: [Slide]
+    /// Seconds before the next slide
+    let interval: Double
     let style: LayoutStyle
     private let showForStatus: Set<String>?
     private let hideForStatus: Set<String>
+    // names of values that have to be there, or must not be there
+    private let showIf: String
+    private let hideIf: String
+    private let disableIf: String
 
     /// Returns nil for blocks we don't recognize, so that a layout written for a
     /// newer version still loads.
@@ -190,12 +268,14 @@ struct LayoutBlock: Identifiable {
         guard let kind = Kind(rawValue: source["type"] as? String ?? "") else {
             return nil
         }
+        // formatted text is the only kind of block that understands HTML
+        let prefix = kind == .formattedText ? LayoutBlock.htmlPrefix : ""
         func text(_ key: String) -> LayoutText {
             return LayoutText(source[key] as? String ?? "")
         }
-        func localizedText(_ key: String) -> LayoutText {
+        func localizedText(_ key: String, prefix: String = "") -> LayoutText {
             let value = source[key] as? String ?? ""
-            return LayoutText(value.isEmpty ? value : localize(value))
+            return LayoutText(value.isEmpty ? value : localize(value), prefix: prefix)
         }
         let action = Action(rawValue: source["action"] as? String ?? "")
         if kind == .button, action == nil {
@@ -204,19 +284,42 @@ struct LayoutBlock: Identifiable {
         self.id = id
         self.kind = kind
         self.action = action
-        self.text = localizedText("text")
+        self.text = localizedText("text", prefix: prefix)
         self.source = text("source")
         url = text("url")
         label = localizedText("label")
+        value = text("value")
+        moreLabel = localizedText("more_label")
+        moreText = localizedText("more_text")
+        listName = source["items"] as? String ?? ""
         blocks = LayoutBlock.parse(source["blocks"], localize: localize)
         emptyBlocks = LayoutBlock.parse(source["empty_blocks"], localize: localize)
-        columns = (source["columns"] as? NSNumber).flatMap {
-            (1 ... 12).contains($0.intValue) ? $0.intValue : nil
+        columns = LayoutColumns(source)
+        maxRows = (source["max_rows"] as? NSNumber).flatMap {
+            (1 ... 1000).contains($0.intValue) ? $0.intValue : nil
         }
+        rowDividers = (source["row_dividers"] as? NSNumber)?.boolValue ?? false
+        separator = source["separator"] as? String ?? ""
+        slides = (source["slides"] as? [Any] ?? []).compactMap { element in
+            guard let slide = element as? [String: Any], let image = slide["source"] as? String else {
+                return nil
+            }
+            return Slide(source: LayoutText(image),
+                         url: LayoutText(slide["url"] as? String ?? ""),
+                         label: LayoutText((slide["label"] as? String).map(localize) ?? ""))
+        }
+        let interval = (source["interval"] as? NSNumber)?.doubleValue ?? 7.5
+        self.interval = interval.isFinite ? max(interval, 1) : 7.5
         style = LayoutStyle(source)
         showForStatus = (source["show_for_status"] as? [String]).map { Set($0) }
         hideForStatus = Set(source["hide_for_status"] as? [String] ?? [])
+        showIf = source["show_if"] as? String ?? ""
+        hideIf = source["hide_if"] as? String ?? ""
+        disableIf = source["disable_if"] as? String ?? ""
     }
+
+    /// Marks the placeholders whose values are wanted as HTML
+    static let htmlPrefix = "html:"
 
     static func parse(_ source: Any?, localize: (String) -> String) -> [LayoutBlock] {
         guard let sources = source as? [Any] else { return [] }
@@ -226,16 +329,36 @@ struct LayoutBlock: Identifiable {
         }
     }
 
-    func isVisible(forStatus status: String) -> Bool {
-        if let showForStatus, !showForStatus.contains(status) {
+    func isVisible(for item: LayoutItem) -> Bool {
+        if let showForStatus, !showForStatus.contains(item.status) {
             return false
         }
-        return !hideForStatus.contains(status)
+        return !hideForStatus.contains(item.status)
+            && (showIf.isEmpty || item.hasValue(showIf))
+            && !item.hasValue(hideIf)
     }
 
-    /// Names of all placeholders used by this block and the blocks inside it
+    /// Statuses for which the item action button only shows information
+    private static let inactiveStatuses: Set<String> = [
+        "installed-not-removable", "unavailable", "installing",
+        "must-be-installed", "update-must-be-installed", "removing",
+    ]
+
+    func isDisabled(for item: LayoutItem) -> Bool {
+        if action == .itemAction, LayoutBlock.inactiveStatuses.contains(item.status) {
+            return true
+        }
+        return item.hasValue(disableIf)
+    }
+
+    /// Names of all placeholders and values used by this block and the blocks inside it
     var placeholders: Set<String> {
-        var names = Set([text, source, url, label].flatMap { $0.placeholders })
+        var texts = [text, source, url, label, value, moreLabel, moreText]
+        for slide in slides {
+            texts += [slide.source, slide.url, slide.label]
+        }
+        var names = Set(texts.flatMap { $0.placeholders })
+        names.formUnion([showIf, hideIf, disableIf].filter { !$0.isEmpty })
         for block in blocks + emptyBlocks {
             names.formUnion(block.placeholders)
         }
@@ -260,25 +383,28 @@ struct NativeLayout {
 
 /// The values one item (or the page itself) offers to a layout
 struct LayoutItem: Identifiable, Equatable {
+    /// Unique in its list. Empty for a page that isn't about one item.
     let id: String
+    /// The Munki item's name. Differs from the id if a list has the same item twice.
+    let name: String
     let status: String
     let values: [String: String]
+
+    func hasValue(_ name: String) -> Bool {
+        return !(values[name] ?? "").isEmpty
+    }
+
+    func replacingValues(with newValues: [String: String]) -> LayoutItem {
+        return LayoutItem(id: id, name: name, status: status,
+                          values: values.merging(newValues) { $1 })
+    }
 }
 
 /// Removes markup from text that was written for our HTML pages
 func plainText(fromHTML html: String) -> String {
     guard html.contains(where: { $0 == "<" || $0 == "&" }) else { return html }
-    var text = html.replacingOccurrences(
+    let text = html.replacingOccurrences(
         of: "(?i)<br\\s*/?>", with: "\n", options: .regularExpression)
-    text = text.replacingOccurrences(
-        of: "</?[A-Za-z][^>]*>", with: "", options: .regularExpression)
-    // &amp; has to be last, so that "&amp;lt;" becomes "&lt;" and not "<"
-    let entities = [
-        ("&nbsp;", " "), ("&bull;", "•"), ("&lt;", "<"), ("&gt;", ">"),
-        ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&"),
-    ]
-    for (entity, character) in entities {
-        text = text.replacingOccurrences(of: entity, with: character)
-    }
-    return text
+    return decodingHTMLEntities(text.replacingOccurrences(
+        of: "</?[A-Za-z][^>]*>", with: "", options: .regularExpression))
 }

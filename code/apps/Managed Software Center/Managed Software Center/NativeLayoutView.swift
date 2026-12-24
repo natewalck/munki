@@ -5,52 +5,108 @@
 //  Copyright © 2026 The Munki Project. All rights reserved.
 //
 
-import ImageIO
 import SwiftUI
 
 // Draws the layouts described in NativeLayout.swift. Must run on macOS 12.
 
-/// What a native page shows, and what happens when the user clicks something
+/// What a native page shows, and what happens when the user clicks something.
+///
+/// The page's values and each of its lists can be observed separately. That way progress,
+/// which arrives several times a second, doesn't cause the lists to be drawn again.
 final class NativePageModel: ObservableObject {
     struct Content {
         /// Page name used by the CustomPages preference, such as "myitems"
         let name: String
         let layout: NativeLayout
         let footer: NativeLayout
-        /// Values that belong to the page and not to one of its items
-        let page: LayoutItem
         /// Changes when the page is refreshed, so that updated icons are noticed
         let revision: Int
+
+        var placeholders: Set<String> {
+            return layout.placeholders.union(footer.placeholders)
+        }
     }
 
-    @Published var content: Content
-    @Published var items: [LayoutItem]
+    /// Values that belong to the page and not to the items in its lists
+    final class Page: ObservableObject {
+        @Published var item: LayoutItem
+
+        init(_ item: LayoutItem) {
+            self.item = item
+        }
+    }
+
+    final class ItemList: ObservableObject {
+        @Published var items = [LayoutItem]()
+    }
+
+    @Published private(set) var content: Content
+    /// False while another page is in front of this one
+    @Published var isVisible = true
+    let page: Page
+    private(set) var lists = [String: ItemList]()
 
     let performAction: (LayoutBlock.Action, LayoutItem) -> Void
     let openLink: (String) -> Void
 
     init(content: Content,
-         items: [LayoutItem],
+         pageItem: LayoutItem,
+         lists: [String: [LayoutItem]],
          performAction: @escaping (LayoutBlock.Action, LayoutItem) -> Void,
          openLink: @escaping (String) -> Void)
     {
         self.content = content
-        self.items = items
+        page = Page(pageItem)
         self.performAction = performAction
         self.openLink = openLink
-    }
-
-    /// Accessibility identifier for a part of an item, such as myitems.action.Firefox.
-    /// Rows can have buttons with the same label, so UI tests need these to tell them apart.
-    func identifier(_ part: String, for item: LayoutItem) -> String {
-        return item.id.isEmpty ? "" : "\(content.name).\(part).\(item.id)"
-    }
-
-    /// Replaces one item, leaving the others alone
-    func update(_ item: LayoutItem) {
-        if let index = items.firstIndex(where: { $0.id == item.id }), items[index] != item {
-            items[index] = item
+        for (name, items) in lists {
+            list(named: name).items = items
         }
+    }
+
+    func list(named name: String) -> ItemList {
+        if let list = lists[name] {
+            return list
+        }
+        let list = ItemList()
+        lists[name] = list
+        return list
+    }
+
+    /// Replaces everything on the page
+    func show(_ content: Content, pageItem: LayoutItem, lists newLists: [String: [LayoutItem]],
+              animated: Bool)
+    {
+        withAnimation(animated ? .easeInOut(duration: 0.5) : nil) {
+            self.content = content
+            page.item = pageItem
+            for name in Set(lists.keys).union(newLists.keys) {
+                let list = self.list(named: name)
+                let items = newLists[name] ?? []
+                if list.items != items {
+                    list.items = items
+                }
+            }
+        }
+    }
+
+    /// Accessibility identifier for a part of the page, such as updates.update_all, or for
+    /// a part of an item, such as myitems.action.Firefox. Rows can have buttons with the
+    /// same label, so UI tests need these to tell them apart.
+    func identifier(_ part: String, for item: LayoutItem) -> String {
+        return item.id.isEmpty ? "\(content.name).\(part)" : "\(content.name).\(part).\(item.id)"
+    }
+}
+
+/// What all blocks on a page need to know
+struct LayoutContext: Equatable {
+    let model: NativePageModel
+    let pageWidth: Double
+    let revision: Int
+
+    static func == (lhs: LayoutContext, rhs: LayoutContext) -> Bool {
+        return lhs.model === rhs.model && lhs.pageWidth == rhs.pageWidth
+            && lhs.revision == rhs.revision
     }
 }
 
@@ -59,40 +115,70 @@ struct NativePageView: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let context = LayoutContext(model: model,
+                                        pageWidth: Double(geometry.size.width),
+                                        revision: model.content.revision)
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    LayoutBlocksView(blocks: model.content.layout.blocks,
-                                     item: model.content.page,
-                                     model: model,
-                                     pageWidth: geometry.size.width)
+                VStack(spacing: 0) {
+                    TopLevelBlocksView(blocks: model.content.layout.blocks,
+                                       page: model.page, context: context)
                     // keeps the footer at the bottom of the window on short pages
                     Spacer(minLength: 20)
-                    VStack(spacing: 0) {
-                        LayoutBlocksView(blocks: model.content.footer.blocks,
-                                         item: model.content.page,
-                                         model: model,
-                                         pageWidth: geometry.size.width)
-                    }
-                    .frame(maxWidth: .infinity)
+                    TopLevelBlocksView(blocks: model.content.footer.blocks, alignment: .center,
+                                       page: model.page, context: context)
                 }
-                .padding(.horizontal, 40)
-                .frame(maxWidth: 1600, minHeight: geometry.size.height)
+                .frame(minHeight: geometry.size.height)
                 .frame(maxWidth: .infinity)
+            }
+        }
+        // links inside text
+        .environment(\.openURL, OpenURLAction { [model] url in
+            model.openLink(url.absoluteString)
+            return .handled
+        })
+    }
+}
+
+/// The blocks of a page or footer. Keeps them away from the edges of the page, except for
+/// those that are meant to reach them.
+private struct TopLevelBlocksView: View {
+    let blocks: [LayoutBlock]
+    var alignment = Alignment.topLeading
+    @ObservedObject var page: NativePageModel.Page
+    let context: LayoutContext
+
+    var body: some View {
+        ForEach(blocks) { block in
+            if block.isVisible(for: page.item) {
+                if block.style.fullWidth {
+                    LayoutBlockView(block: block, item: page.item, context: context)
+                } else {
+                    LayoutBlockView(block: block, item: page.item, context: context)
+                        .frame(maxWidth: .infinity, alignment: alignment)
+                        .insideMargins()
+                }
             }
         }
     }
 }
 
-private struct LayoutBlocksView: View {
+private extension View {
+    func insideMargins() -> some View {
+        return padding(.horizontal, 40)
+            .frame(maxWidth: 1600)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+struct LayoutBlocksView: View {
     let blocks: [LayoutBlock]
     let item: LayoutItem
-    let model: NativePageModel
-    let pageWidth: CGFloat
+    let context: LayoutContext
 
     var body: some View {
         ForEach(blocks) { block in
-            if block.isVisible(forStatus: item.status) {
-                LayoutBlockView(block: block, item: item, model: model, pageWidth: pageWidth)
+            if block.isVisible(for: item) {
+                LayoutBlockView(block: block, item: item, context: context)
             }
         }
     }
@@ -101,10 +187,10 @@ private struct LayoutBlocksView: View {
 private struct LayoutBlockView: View {
     let block: LayoutBlock
     let item: LayoutItem
-    let model: NativePageModel
-    let pageWidth: CGFloat
+    let context: LayoutContext
 
     private var style: LayoutStyle { return block.style }
+    private var model: NativePageModel { return context.model }
 
     var body: some View {
         content
@@ -117,71 +203,120 @@ private struct LayoutBlockView: View {
         switch block.kind {
         case .text:
             styledText
-                .accessibilityIdentifier(
-                    block.text.placeholders.contains("status_text") ? model.identifier("status", for: item) : "")
+                .selectable(style.selectable)
+                .accessibilityIdentifier(textIdentifier)
+        case .formattedText:
+            FormattedTextView(block: block, item: item, revision: context.revision)
+        case .linkList:
+            LayoutLinkList(block: block, list: model.list(named: block.listName))
         case .image:
             LayoutImage(source: block.source.resolved(with: item.values),
                         width: style.width ?? style.height ?? 32,
                         height: style.height ?? style.width ?? 32,
-                        revision: model.content.revision)
+                        revision: context.revision)
                 .accessibilityLabel(block.label.resolved(with: item.values))
+        case .slideshow:
+            LayoutSlideshow(block: block, item: item, context: context)
         case .link:
-            Button {
-                model.openLink(block.url.resolved(with: item.values))
-            } label: {
-                if block.blocks.isEmpty {
-                    styledText
-                } else {
+            link
+        case .button:
+            button
+        case .row:
+            container {
+                HStack(alignment: .top, spacing: style.spacing) {
+                    children
+                }
+                .frame(width: optional(style.width), height: optional(style.height), alignment: .topLeading)
+            }
+        case .column:
+            container {
+                VStack(alignment: style.alignment.horizontal, spacing: style.spacing) {
+                    children
+                }
+                .frame(width: optional(style.width), height: optional(style.height),
+                       alignment: style.alignment.frame)
+                .frame(maxWidth: style.width == nil ? .infinity : nil,
+                       alignment: style.alignment.frame)
+            }
+        case .grid:
+            container {
+                LayoutGrid(block: block, pageWidth: context.pageWidth) {
                     children
                 }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(linkLabel)
-        case .button:
-            Button(block.text.resolved(with: item.values)) {
-                if let action = block.action {
-                    model.performAction(action, item)
-                }
-            }
-            .buttonStyle(PillButtonStyle(style: style))
-            .disabled(LayoutBlockView.inactiveStatuses.contains(item.status))
-            .accessibilityIdentifier(model.identifier("action", for: item))
-        case .row:
-            HStack(alignment: .top, spacing: style.spacing) {
-                children
-            }
-            .frame(width: optional(style.width), height: optional(style.height), alignment: .topLeading)
-        case .column:
-            VStack(alignment: style.alignment.horizontal, spacing: style.spacing) {
-                children
-            }
-            .frame(width: optional(style.width), height: optional(style.height),
-                   alignment: style.alignment.frame)
-            .frame(maxWidth: style.width == nil ? .infinity : nil,
-                   alignment: style.alignment.frame)
         case .list:
-            LayoutList(block: block, page: item, model: model, pageWidth: pageWidth)
+            LayoutList(block: block, context: context, list: model.list(named: block.listName))
+                .equatable()
         case .divider:
             Divider()
+        case .spacer:
+            Spacer(minLength: 0)
         case .spinner:
             ProgressView()
                 .controlSize(.small)
+        case .progress:
+            progressBar
+        case .info:
+            LayoutInfoButton(block: block, item: item, revision: context.revision)
         }
     }
 
-    /// Statuses for which the action button only shows information
-    private static let inactiveStatuses: Set<String> = [
-        "installed-not-removable", "unavailable", "installing",
-        "must-be-installed", "update-must-be-installed", "removing",
-    ]
-
     private var children: some View {
-        LayoutBlocksView(blocks: block.blocks, item: item, model: model, pageWidth: pageWidth)
+        LayoutBlocksView(blocks: block.blocks, item: item, context: context)
+    }
+
+    /// Adds what rows, columns and grids have in common
+    @ViewBuilder
+    private func container<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if style.fullWidth {
+            content()
+                .frame(maxWidth: .infinity, alignment: style.alignment.frame)
+                .insideMargins()
+                .background(style.backgroundColor?.color ?? .clear)
+        } else {
+            content()
+                .background(style.backgroundColor?.color ?? .clear)
+        }
+    }
+
+    private var link: some View {
+        Button {
+            model.openLink(block.url.resolved(with: item.values))
+        } label: {
+            if block.blocks.isEmpty {
+                styledText
+            } else {
+                children
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(linkLabel)
     }
 
     private var linkLabel: String {
         let label = block.label.resolved(with: item.values)
         return label.isEmpty ? block.text.resolved(with: item.values) : label
+    }
+
+    private var button: some View {
+        Button(block.text.resolved(with: item.values)) {
+            if let action = block.action {
+                model.performAction(action, item)
+            }
+        }
+        .buttonStyle(PillButtonStyle(style: style))
+        .disabled(block.isDisabled(for: item))
+        .accessibilityIdentifier(buttonIdentifier)
+    }
+
+    private var buttonIdentifier: String {
+        guard let action = block.action else { return "" }
+        return model.identifier(action == .itemAction ? "action" : action.rawValue, for: item)
+    }
+
+    private var textIdentifier: String {
+        let showsStatus = block.text.placeholders.contains("status_text") && !item.id.isEmpty
+        return showsStatus ? model.identifier("status", for: item) : ""
     }
 
     private var styledText: some View {
@@ -194,53 +329,109 @@ private struct LayoutBlockView: View {
             .truncationMode(.tail)
     }
 
+    @ViewBuilder
+    private var progressBar: some View {
+        Group {
+            // anything but a positive number means that we don't know how long it will take
+            if let value = Double(block.value.resolved(with: item.values)), value >= 0 {
+                ProgressView(value: min(value, 100), total: 100)
+            } else {
+                ProgressView()
+            }
+        }
+        .progressViewStyle(.linear)
+        .frame(width: optional(style.width))
+        .accessibilityLabel(block.label.resolved(with: item.values))
+    }
+
     private func optional(_ value: Double?) -> CGFloat? {
         return value.map { CGFloat($0) }
     }
 }
 
-private struct LayoutList: View {
-    let block: LayoutBlock
-    let page: LayoutItem
-    @ObservedObject var model: NativePageModel
-    let pageWidth: CGFloat
+extension View {
+    @ViewBuilder
+    func selectable(_ isSelectable: Bool) -> some View {
+        if isSelectable {
+            textSelection(.enabled)
+        } else {
+            self
+        }
+    }
+}
 
-    /// Same breakpoints as the HTML pages
+// MARK: Lists and grids
+
+private struct LayoutGrid<Content: View>: View {
+    let block: LayoutBlock
+    let pageWidth: Double
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let column = GridItem(.flexible(), spacing: CGFloat(block.columns.spacing), alignment: .topLeading)
+        // lazy, so only the items that can be seen are drawn and have icons in memory
+        LazyVGrid(columns: Array(repeating: column, count: block.columns.count(forPageWidth: pageWidth)),
+                  alignment: .leading,
+                  spacing: block.style.spacing) {
+            content
+        }
+    }
+}
+
+private struct LayoutList: View, Equatable {
+    let block: LayoutBlock
+    let context: LayoutContext
+    @ObservedObject var list: NativePageModel.ItemList
+
+    /// Changes to the list's items cause it to be drawn again in any case
+    static func == (lhs: LayoutList, rhs: LayoutList) -> Bool {
+        return lhs.list === rhs.list && lhs.context == rhs.context && lhs.block == rhs.block
+    }
+
     private var columnCount: Int {
-        if let columns = block.columns {
-            return columns
-        }
-        if pageWidth >= 1400 {
-            return 4
-        }
-        return pageWidth >= 1000 ? 3 : 2
+        return block.columns.count(forPageWidth: context.pageWidth)
+    }
+
+    private var items: ArraySlice<LayoutItem> {
+        guard let maxRows = block.maxRows else { return list.items[...] }
+        return list.items.prefix(maxRows * columnCount)
     }
 
     var body: some View {
-        if model.items.isEmpty {
-            VStack(spacing: 0) {
-                LayoutBlocksView(blocks: block.emptyBlocks, item: page, model: model, pageWidth: pageWidth)
-            }
-            .frame(maxWidth: .infinity)
+        if list.items.isEmpty {
+            EmptyListView(blocks: block.emptyBlocks, page: context.model.page, context: context)
         } else {
-            // lazy, so only the items that can be seen are drawn and have icons in memory
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 0, alignment: .topLeading),
-                               count: columnCount),
-                alignment: .leading,
-                spacing: block.style.spacing
-            ) {
-                ForEach(model.items) { item in
+            let firstRow = Set(block.rowDividers ? items.prefix(columnCount).map { $0.id } : [])
+            LayoutGrid(block: block, pageWidth: context.pageWidth) {
+                ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 0) {
-                        LayoutBlocksView(blocks: block.blocks, item: item, model: model, pageWidth: pageWidth)
+                        if block.rowDividers, !firstRow.contains(item.id) {
+                            Divider()
+                        }
+                        LayoutBlocksView(blocks: block.blocks, item: item, context: context)
                     }
                     .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier(model.identifier("row", for: item))
+                    .accessibilityIdentifier(context.model.identifier("row", for: item))
                 }
             }
         }
     }
 }
+
+private struct EmptyListView: View {
+    let blocks: [LayoutBlock]
+    @ObservedObject var page: NativePageModel.Page
+    let context: LayoutContext
+
+    var body: some View {
+        VStack(spacing: 0) {
+            LayoutBlocksView(blocks: blocks, item: page.item, context: context)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: Buttons
 
 private struct PillButtonStyle: ButtonStyle {
     let style: LayoutStyle
@@ -266,6 +457,7 @@ private struct PillButton: View {
             .lineLimit(1)
             .foregroundColor(isEnabled ? style.color?.color ?? PillButton.defaultTextColor : .secondary)
             .padding(.horizontal, 10)
+            .frame(minWidth: style.minWidth.map { CGFloat($0) })
             .frame(height: CGFloat(style.height ?? 24))
             .background(
                 Capsule().fill(isEnabled ? style.backgroundColor?.color ?? PillButton.defaultBackground : .clear)
@@ -278,103 +470,9 @@ private struct PillButton: View {
     }
 }
 
-// MARK: Images
-
-private struct LayoutImage: View {
-    let source: String
-    let width: Double
-    let height: Double
-    let revision: Int
-    @State private var image: NSImage?
-
-    var body: some View {
-        ZStack {
-            Color.clear
-            if let image {
-                Image(nsImage: image)
-                    .resizable()
-                    .scaledToFit()
-            }
-        }
-        .frame(width: CGFloat(width), height: CGFloat(height))
-        .task(id: "\(revision)|\(source)") {
-            image = await LayoutImageCache.shared.image(atPath: path, maxDimension: max(width, height))
-        }
-    }
-
-    /// Images are found in our html directory, as they are for the HTML pages. It
-    /// holds Munki's icons and any custom resources. Paths that lead out of it are refused.
-    private var path: String {
-        let relativePath = unquote(source)
-        if relativePath.isEmpty || relativePath.hasPrefix("/")
-            || relativePath.split(separator: "/").contains("..")
-        {
-            return ""
-        }
-        return NSString.path(withComponents: [html_dir(), relativePath])
-    }
-}
-
-/// Icons are often 512 or 1024 pixels wide. This keeps copies at the size we draw
-/// them, and reads them away from the main thread.
-private final class LayoutImageCache {
-    static let shared = LayoutImageCache()
-
-    /// NSImage is only marked as Sendable since macOS 14. Ours never change once loaded.
-    private struct LoadedImage: @unchecked Sendable {
-        let image: NSImage
-    }
-
-    // NSCache is safe to use from any thread
-    private let cache = NSCache<NSString, NSImage>()
-
-    private init() {
-        cache.countLimit = 200
-    }
-
-    func image(atPath path: String, maxDimension: Double) async -> NSImage? {
-        if path.isEmpty {
-            return nil
-        }
-        let cache = self.cache
-        return await Task.detached(priority: .userInitiated) { () -> LoadedImage? in
-            // resolve symlinks, since the date of a link itself doesn't change
-            let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-            let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-            let key = "\(url.path)|\(modified)|\(maxDimension)" as NSString
-            if let image = cache.object(forKey: key) {
-                return LoadedImage(image: image)
-            }
-            guard let image = LayoutImageCache.loadImage(at: url, maxDimension: maxDimension) else {
-                return nil
-            }
-            cache.setObject(image, forKey: key)
-            return LoadedImage(image: image)
-        }.value?.image
-    }
-
-    private static func loadImage(at url: URL, maxDimension: Double) -> NSImage? {
-        // twice the size in points, for Retina displays
-        let options = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: Int(maxDimension * 2),
-        ] as [CFString: Any] as CFDictionary
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options)
-        else {
-            // formats that ImageIO can't read, such as SVG
-            return NSImage(contentsOf: url)
-        }
-        return NSImage(cgImage: thumbnail, size: .zero)
-    }
-}
-
 // MARK: Converting layout values to SwiftUI
 
-private extension LayoutColor {
+extension LayoutColor {
     var color: Color {
         switch value {
         case .named(.primary): return .primary
@@ -399,7 +497,7 @@ private extension LayoutColor {
     }
 }
 
-private extension LayoutStyle.Weight {
+extension LayoutStyle.Weight {
     var font: Font.Weight {
         switch self {
         case .regular: return .regular
@@ -410,7 +508,7 @@ private extension LayoutStyle.Weight {
     }
 }
 
-private extension LayoutStyle.Alignment {
+extension LayoutStyle.Alignment {
     var horizontal: HorizontalAlignment {
         switch self {
         case .leading: return .leading

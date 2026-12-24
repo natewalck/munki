@@ -663,13 +663,16 @@ class MainWindowController: NSWindowController {
         // Record the current page before updating the window mode, since that
         // update can intentionally navigate to Updates.
         let pageURL = webView.url
-        let filename = isShowingMyItems ? "myitems.html" : pageURL?.lastPathComponent ?? ""
+        let nativePage = currentNativePage
+        let filename = nativePage.map { $0.name + ".html" } ?? pageURL?.lastPathComponent ?? ""
         // Enable/disable controls as needed. If this selects Updates, it has
         // already performed the one navigation this refresh needs.
         let name = (filename as NSString).deletingPathExtension
         let key = name.components(separatedBy: "-")[0]
         let didLoadUpdatesPage = determineIfUpdateOnlyWindowOrUpdateAndOptionalWindowMode()
-        if !didLoadUpdatesPage {
+        if !didLoadUpdatesPage, let nativePage {
+            nativePage.refresh(in: self)
+        } else if !didLoadUpdatesPage {
             switch key {
             case "detail", "updatedetail":
                 load_page(filename)
@@ -677,8 +680,6 @@ class MainWindowController: NSWindowController {
                 updateListPage()
             case "categories":
                 updateCategoriesPage()
-            case "myitems":
-                updateMyItemsPage()
             case "updates":
                 load_page("updates.html")
             default:
@@ -1137,11 +1138,10 @@ class MainWindowController: NSWindowController {
         // outside htmlDir is blocked. Will not navigate to remote URLs — callers
         // that need to load an admin-configured http(s) URL must use load_url().
         msc_debug_log("load_page request for \(name)")
-        if isMyItemsPage(name) {
-            showMyItemsPage()
+        if showNativePage(named: pageName(fromFilename: name)) {
             return
         }
-        leaveMyItemsPage(openingNewPage: true)
+        willRequestWebPage()
         let baseURL = URL(fileURLWithPath: htmlDir).standardizedFileURL
         let requestURL = baseURL.appendingPathComponent(name).standardizedFileURL
 
@@ -1196,7 +1196,7 @@ class MainWindowController: NSWindowController {
             cachePolicy: .reloadIgnoringLocalCacheData,
             timeoutInterval: TimeInterval(10.0)
         )
-        leaveMyItemsPage(openingNewPage: true)
+        willRequestWebPage()
         webView.load(request)
     }
     
@@ -1494,8 +1494,8 @@ class MainWindowController: NSWindowController {
         // Update displayed status of an item
         let item_name = item["name"] as? String ?? ""
         msc_debug_log("Called updateDOMforOptionalItem for \(item_name)")
-        if isShowingMyItems {
-            updateMyItemsPage(for: item)
+        if let currentNativePage {
+            currentNativePage.update(item)
             return
         }
         let btn_id = "\(item_name)_action_button_text"
@@ -1613,8 +1613,8 @@ class MainWindowController: NSWindowController {
         setFilterStagedOSUpdate(false)
         checkForUpdates()
         URLCache.shared.removeAllCachedResponses()
-        if isShowingMyItems {
-            updateMyItemsPage()
+        if let currentNativePage {
+            currentNativePage.refresh(in: self)
         } else {
             webView.reload(sender)
         }

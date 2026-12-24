@@ -63,6 +63,17 @@
 		A1D0F00120FA000100000012 /* NativeLayoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000002 /* NativeLayoutView.swift */; };
 		A1D0F00120FA000100000013 /* MyItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000003 /* MyItems.swift */; };
 		A1D0F00120FA000100000014 /* MainWindowController+NativePages.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000004 /* MainWindowController+NativePages.swift */; };
+		A1D0F00120FA000100000015 /* NativePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000005 /* NativePage.swift */; };
+		A1D0F00120FA000100000016 /* PageHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000006 /* PageHistory.swift */; };
+		A1D0F00120FA000100000017 /* FormattedText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000007 /* FormattedText.swift */; };
+		A1D0F00120FA000100000018 /* FormattedTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000008 /* FormattedTextView.swift */; };
+		A1D0F00120FA000100000019 /* LayoutImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000009 /* LayoutImage.swift */; };
+		A1D0F00120FA000100000031 /* PageHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000021 /* PageHistoryTests.swift */; };
+		A1D0F00120FA000100000032 /* FormattedTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000022 /* FormattedTextTests.swift */; };
+		A1D0F00120FA000100000033 /* NativeLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000023 /* NativeLayoutTests.swift */; };
+		A1D0F00120FA000100000041 /* NativeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000001 /* NativeLayout.swift */; };
+		A1D0F00120FA000100000046 /* PageHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000006 /* PageHistory.swift */; };
+		A1D0F00120FA000100000047 /* FormattedText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000007 /* FormattedText.swift */; };
 		A7C5E0022F0A000100D1E5A7 /* ItemStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C5E0012F0A000100D1E5A7 /* ItemStatus.swift */; };
 		A7C5E0032F0A000100D1E5A7 /* ItemStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C5E0012F0A000100D1E5A7 /* ItemStatus.swift */; };
 		A7C5E0052F0A000100D1E5A7 /* ItemStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C5E0042F0A000100D1E5A7 /* ItemStatusTests.swift */; };
@@ -199,6 +210,14 @@
 		A1D0F00120FA000100000002 /* NativeLayoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeLayoutView.swift; sourceTree = "<group>"; };
 		A1D0F00120FA000100000003 /* MyItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyItems.swift; sourceTree = "<group>"; };
 		A1D0F00120FA000100000004 /* MainWindowController+NativePages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MainWindowController+NativePages.swift"; sourceTree = "<group>"; };
+		A1D0F00120FA000100000005 /* NativePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePage.swift; sourceTree = "<group>"; };
+		A1D0F00120FA000100000006 /* PageHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageHistory.swift; sourceTree = "<group>"; };
+		A1D0F00120FA000100000007 /* FormattedText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattedText.swift; sourceTree = "<group>"; };
+		A1D0F00120FA000100000008 /* FormattedTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattedTextView.swift; sourceTree = "<group>"; };
+		A1D0F00120FA000100000009 /* LayoutImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutImage.swift; sourceTree = "<group>"; };
+		A1D0F00120FA000100000021 /* PageHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageHistoryTests.swift; sourceTree = "<group>"; };
+		A1D0F00120FA000100000022 /* FormattedTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattedTextTests.swift; sourceTree = "<group>"; };
+		A1D0F00120FA000100000023 /* NativeLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeLayoutTests.swift; sourceTree = "<group>"; };
 		A7C5E0012F0A000100D1E5A7 /* ItemStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemStatus.swift; sourceTree = "<group>"; };
 		A7C5E0042F0A000100D1E5A7 /* ItemStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemStatusTests.swift; sourceTree = "<group>"; };
 		A7C5E0062F0A000100D1E5A7 /* MSCLocalizedStringStub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MSCLocalizedStringStub.swift; sourceTree = "<group>"; };
@@ -309,6 +328,11 @@
 				A1D0F00120FA000100000003 /* MyItems.swift */,
 				A1D0F00120FA000100000002 /* NativeLayoutView.swift */,
 				A1D0F00120FA000100000001 /* NativeLayout.swift */,
+				A1D0F00120FA000100000005 /* NativePage.swift */,
+				A1D0F00120FA000100000006 /* PageHistory.swift */,
+				A1D0F00120FA000100000007 /* FormattedText.swift */,
+				A1D0F00120FA000100000008 /* FormattedTextView.swift */,
+				A1D0F00120FA000100000009 /* LayoutImage.swift */,
 			);
 			path = "Managed Software Center";
 			sourceTree = "<group>";
@@ -352,6 +376,9 @@
 			isa = PBXGroup;
 			children = (
 				A7C5E0042F0A000100D1E5A7 /* ItemStatusTests.swift */,
+				A1D0F00120FA000100000021 /* PageHistoryTests.swift */,
+				A1D0F00120FA000100000022 /* FormattedTextTests.swift */,
+				A1D0F00120FA000100000023 /* NativeLayoutTests.swift */,
 				A7C5E0062F0A000100D1E5A7 /* MSCLocalizedStringStub.swift */,
 			);
 			path = MSCTests;
@@ -588,6 +615,11 @@
 				A1D0F00120FA000100000013 /* MyItems.swift in Sources */,
 				A1D0F00120FA000100000012 /* NativeLayoutView.swift in Sources */,
 				A1D0F00120FA000100000011 /* NativeLayout.swift in Sources */,
+				A1D0F00120FA000100000015 /* NativePage.swift in Sources */,
+				A1D0F00120FA000100000016 /* PageHistory.swift in Sources */,
+				A1D0F00120FA000100000017 /* FormattedText.swift in Sources */,
+				A1D0F00120FA000100000018 /* FormattedTextView.swift in Sources */,
+				A1D0F00120FA000100000019 /* LayoutImage.swift in Sources */,
 				C0546BD820FDAD82003FE5A6 /* power.swift in Sources */,
 				849BF6362E104D9D004A020D /* MainWindowController+NSWindowDelegate.swift in Sources */,
 				C012D5342C25121F004FDB5A /* BlurredBackgroundController.swift in Sources */,
@@ -605,6 +637,12 @@
 			files = (
 				A7C5E0032F0A000100D1E5A7 /* ItemStatus.swift in Sources */,
 				A7C5E0052F0A000100D1E5A7 /* ItemStatusTests.swift in Sources */,
+				A1D0F00120FA000100000031 /* PageHistoryTests.swift in Sources */,
+				A1D0F00120FA000100000032 /* FormattedTextTests.swift in Sources */,
+				A1D0F00120FA000100000033 /* NativeLayoutTests.swift in Sources */,
+				A1D0F00120FA000100000041 /* NativeLayout.swift in Sources */,
+				A1D0F00120FA000100000046 /* PageHistory.swift in Sources */,
+				A1D0F00120FA000100000047 /* FormattedText.swift in Sources */,
 				A7C5E0072F0A000100D1E5A7 /* MSCLocalizedStringStub.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
