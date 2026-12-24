@@ -182,3 +182,116 @@ struct outputCompletenessTests {
         #expect(await runCliAsync("/bin/echo", arguments: ["hello"]).outputComplete)
     }
 }
+
+/// These check input, cancelling and waiting
+struct ProcessRunnerTests {
+    @Test func stdInReachesTheProcess() async {
+        #expect(runCLI("/bin/cat", stdIn: "hello").output == "hello")
+        #expect(await runCliAsync("/bin/cat", stdIn: "hello").output == "hello")
+    }
+
+    @Test func emptyStdInIsClosed() {
+        // cat would never exit if its stdin stayed open
+        let results = runCLI("/bin/cat")
+        #expect(results.exitcode == 0)
+        #expect(results.output.isEmpty)
+    }
+
+    @Test func stdInCanBeLargerThanAPipeHolds() {
+        let input = String(repeating: "x", count: 1_000_000)
+        #expect(runCLI("/bin/cat", stdIn: input).output == input)
+    }
+
+    @Test func processCanExitWithoutReadingItsStdIn() {
+        let input = String(repeating: "x", count: 1_000_000)
+        #expect(runCLI("/bin/sh", arguments: ["-c", "exit 3"], stdIn: input).exitcode == 3)
+    }
+
+    @Test func environmentReplacesOurs() {
+        let results = runCLI("/usr/bin/env", environment: ["MUNKI_TEST": "yes"])
+        #expect(results.output == "MUNKI_TEST=yes")
+    }
+
+    @Test func charactersSplitAcrossWritesAreKept() {
+        // the two bytes of an e with an acute accent, written separately
+        let results = runCLI("/bin/sh", arguments: ["-c", "printf 'caf\\303'; sleep 0.2; printf '\\251'"])
+        #expect(results.output == "café")
+    }
+
+    @Test func onlyTrailingNewlinesAreTrimmed() {
+        let results = runCLI("/bin/sh", arguments: ["-c", "echo; echo ' a'; echo 'b '; echo c >&2"])
+        #expect(results.output == "\n a\nb ")
+        #expect(results.error == "c")
+    }
+
+    @Test func failureToStartIsReported() async {
+        let proc = ProcessRunner("/bin/_does_not_exist")
+        await proc.run()
+        #expect(proc.results.exitcode == -1)
+        #expect(proc.results.failureDetail.contains("/bin/_does_not_exist"))
+    }
+
+    @Test func cancelStopsTheProcess() async throws {
+        let proc = ProcessRunner("/bin/sh", arguments: ["-c", "echo ready; exec sleep 30"])
+        async let finished: Void = proc.run()
+        // cancelling does nothing until the process is running
+        while proc.results.output.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let cancelled = Date()
+        proc.cancel()
+        await finished
+        #expect(Date().timeIntervalSince(cancelled) < 20)
+        #expect(proc.results.exitcode == Int(SIGTERM))
+        #expect(!proc.results.timedOut)
+    }
+
+    @Test func timeoutStopsTheProcessAndIsRecorded() async throws {
+        let marker = try #require(tempFile(), "Can't get a temp file path")
+        let proc = ProcessRunner("/bin/sh", arguments: ["-c", "trap 'echo stopped > \"\(marker)\"; exit 0' TERM; while :; do sleep 0.1; done"])
+        await #expect(throws: ProcessError.self) {
+            try await proc.run(timeout: 1)
+        }
+        #expect(proc.results.timedOut)
+        #expect(proc.results.exitcode == Int.max)
+        // the process was sent SIGTERM, so its trap runs
+        for _ in 0 ..< 100 where !FileManager.default.fileExists(atPath: marker) {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        #expect(FileManager.default.fileExists(atPath: marker))
+    }
+
+    @Test func zeroTimeoutMeansNoLimit() async throws {
+        let results = try await runCliAsync("/bin/echo", arguments: ["hello"], timeout: 0)
+        #expect(results.output == "hello")
+    }
+
+    /// A process we stopped waiting for must still be able to write its output
+    @Test func lateOutputIsStillReadAfterWeReturn() async throws {
+        let marker = try #require(tempFile(), "Can't get a temp file path")
+        // writes more than a pipe can hold after we've returned, then creates the marker
+        let script = "(sleep 2; head -c 300000 /dev/zero && touch \"\(marker)\") & echo first"
+        let results = runCLI("/bin/sh", arguments: ["-c", script])
+        #expect(results.output == "first")
+        #expect(!results.outputComplete)
+        for _ in 0 ..< 100 where !FileManager.default.fileExists(atPath: marker) {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        #expect(FileManager.default.fileExists(atPath: marker))
+    }
+
+    @Test func manyCanRunAtOnce() async {
+        await withTaskGroup(of: String.self) { group in
+            for index in 0 ..< 100 {
+                group.addTask {
+                    await runCliAsync("/bin/sh", arguments: ["-c", "sleep 0.2; echo \(index)"]).output
+                }
+            }
+            var outputs = Set<String>()
+            for await output in group {
+                outputs.insert(output)
+            }
+            #expect(outputs.count == 100)
+        }
+    }
+}

@@ -119,8 +119,8 @@ func displayInstallerOutput(_ text: String) {
     }
 }
 
-/// Subclass of AsyncProcessRunner that handles the progress output from /usr/sbin/installer
-class installerRunner: AsyncProcessRunner {
+/// Subclass of ProcessRunner that handles the progress output from /usr/sbin/installer
+class installerRunner: ProcessRunner {
     var remainingOutput = ""
     var lastProcessedOutputLine = ""
 
@@ -130,17 +130,6 @@ class installerRunner: AsyncProcessRunner {
                   stdIn: String = "")
     {
         super.init(tool, arguments: arguments, environment: environment, stdIn: stdIn)
-    }
-
-    func linesAndRemainderOf(_ str: String) -> ([String], String) {
-        var lines = str.components(separatedBy: "\n")
-        var remainder = ""
-        if lines.count > 0, !str.hasSuffix("\n") {
-            // last line of string did not end with a newline; might be a partial
-            remainder = lines.last ?? ""
-            lines.removeLast()
-        }
-        return (lines, remainder)
     }
 
     override func processOutput(_ str: String) {
