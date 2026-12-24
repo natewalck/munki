@@ -157,8 +157,8 @@ final class gurlTests {
     }
 
     private func randomData(_ count: Int) -> Data {
-        var generator = SystemRandomNumberGenerator()
-        return Data((0 ..< count).map { _ in UInt8.random(in: 0 ... 255, using: &generator) })
+        let words = (0 ... count / 8).map { _ in UInt64.random(in: .min ... .max) }
+        return words.withUnsafeBytes { Data($0.prefix(count)) }
     }
 
     private func options(_ server: TestHTTPServer, _ name: String) -> GurlOptions {
@@ -170,17 +170,27 @@ final class gurlTests {
         )
     }
 
+    /// Waits on a thread of its own. Swift runs all tests on a few shared
+    /// threads, so blocking one of those can make timing tests elsewhere fail.
     @discardableResult
-    private func finish(_ gurl: Gurl) -> GurlProgress {
-        var progress = GurlProgress()
-        while !progress.done {
-            progress = gurl.waitForProgress(after: progress)
+    private func finish(_ gurl: Gurl) async -> GurlProgress {
+        return await withCheckedContinuation { continuation in
+            Thread.detachNewThread {
+                var progress = GurlProgress()
+                while !progress.done {
+                    progress = gurl.waitForProgress(after: progress)
+                }
+                continuation.resume(returning: progress)
+            }
         }
-        return progress
+    }
+
+    private func sleep(seconds: Double) async throws {
+        try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }
 
     /// The hash calculated while downloading matches the file
-    @Test func hashesWhileDownloading() throws {
+    @Test func hashesWhileDownloading() async throws {
         let content = randomData(3_000_000)
         let server = try TestHTTPServer(content: content)
         defer { server.stop() }
@@ -188,7 +198,7 @@ final class gurlTests {
         options.calculateHash = true
         let gurl = Gurl(options: options)
         gurl.start()
-        let progress = finish(gurl)
+        let progress = await finish(gurl)
         #expect(gurl.error == nil)
         #expect(progress.status == 200)
         #expect(progress.percentComplete == 100)
@@ -197,12 +207,12 @@ final class gurlTests {
     }
 
     /// No hash unless asked for
-    @Test func doesNotHashByDefault() throws {
+    @Test func doesNotHashByDefault() async throws {
         let server = try TestHTTPServer(content: Data("hello".utf8))
         defer { server.stop() }
         let gurl = Gurl(options: options(server, "a.pkg"))
         gurl.start()
-        finish(gurl)
+        await finish(gurl)
         #expect(gurl.error == nil)
         #expect(gurl.sha256 == nil)
     }
@@ -214,7 +224,7 @@ final class gurlTests {
     }
 
     /// The hash of a resumed download covers the part we already had
-    @Test func hashesResumedDownload() throws {
+    @Test func hashesResumedDownload() async throws {
         let content = randomData(500_000)
         let server = try TestHTTPServer(content: content)
         defer { server.stop() }
@@ -224,7 +234,7 @@ final class gurlTests {
         let gurl = Gurl(options: options)
         try writePartial(content, count: 200_000, etag: "\"1\"", gurl: gurl)
         gurl.start()
-        let progress = finish(gurl)
+        let progress = await finish(gurl)
         #expect(progress.status == 206)
         #expect(FileManager.default.contents(atPath: path("a.pkg")) == content)
         #expect(gurl.sha256 == sha256hash(data: content))
@@ -232,7 +242,7 @@ final class gurlTests {
 
     /// If the file on the server has changed we start over, and the hash must
     /// not include the old partial file
-    @Test func restartsWhenServerFileChanged() throws {
+    @Test func restartsWhenServerFileChanged() async throws {
         let content = randomData(500_000)
         let server = try TestHTTPServer(content: content, etag: "\"2\"")
         defer { server.stop() }
@@ -242,7 +252,7 @@ final class gurlTests {
         let gurl = Gurl(options: options)
         try writePartial(randomData(500_000), count: 200_000, etag: "\"1\"", gurl: gurl)
         gurl.start()
-        let progress = finish(gurl)
+        let progress = await finish(gurl)
         #expect(gurl.error == nil)
         #expect(progress.status == 200)
         #expect(FileManager.default.contents(atPath: path("a.pkg")) == content)
@@ -250,13 +260,13 @@ final class gurlTests {
     }
 
     /// Requests made one after the other share a connection
-    @Test func reusesConnections() throws {
+    @Test func reusesConnections() async throws {
         let server = try TestHTTPServer(content: Data("hello".utf8))
         defer { server.stop() }
         for name in ["a", "b", "c"] {
             let gurl = Gurl(options: options(server, name))
             gurl.start()
-            finish(gurl)
+            await finish(gurl)
             #expect(gurl.error == nil)
         }
         #expect(server.receivedRequests.count == 3)
@@ -265,13 +275,13 @@ final class gurlTests {
 
     /// After a reset, for example because the client certificate has become
     /// available, we don't use the old connection
-    @Test func resetOpensNewConnection() throws {
+    @Test func resetOpensNewConnection() async throws {
         let server = try TestHTTPServer(content: Data("hello".utf8))
         defer { server.stop() }
         for name in ["a", "b"] {
             let gurl = Gurl(options: options(server, name))
             gurl.start()
-            finish(gurl)
+            await finish(gurl)
             #expect(gurl.error == nil)
             GurlSessions.shared.reset()
         }
@@ -279,7 +289,7 @@ final class gurlTests {
     }
 
     /// Simultaneous downloads together stay at or below the limit
-    @Test func throttleLimitsTotalOfAllDownloads() throws {
+    @Test func throttleLimitsTotalOfAllDownloads() async throws {
         let content = randomData(400 * 1024)
         let server = try TestHTTPServer(content: content)
         defer { server.stop() }
@@ -292,7 +302,9 @@ final class gurlTests {
             return Gurl(options: options)
         }
         gurls.forEach { $0.start() }
-        gurls.forEach { finish($0) }
+        for gurl in gurls {
+            await finish(gurl)
+        }
         let elapsed = Date().timeIntervalSince(started)
         // 800 KB at 400 KB/sec, less 0.25 seconds of credit
         #expect(elapsed > 1.7)
@@ -305,17 +317,17 @@ final class gurlTests {
 
     /// The limit must slow down what the server sends, and not only what we
     /// write to disk
-    @Test func throttleSlowsDownServer() throws {
+    @Test func throttleSlowsDownServer() async throws {
         let server = try TestHTTPServer(content: Data(count: 128 * 1024 * 1024))
         defer { server.stop() }
         var options = options(server, "a.pkg")
         options.throttle = DownloadThrottle(kBytesPerSecond: 512)
         let gurl = Gurl(options: options)
         gurl.start()
-        Thread.sleep(forTimeInterval: 4)
+        try await sleep(seconds: 4)
         let sent = server.bytesSent
         gurl.cancel()
-        finish(gurl)
+        await finish(gurl)
         #expect(sent > 0)
         // 2 MB is allowed by now. The rest is what the network buffers and
         // URLSession may hold; without a limit all 128 MB are sent by now.
@@ -323,17 +335,17 @@ final class gurlTests {
     }
 
     /// A canceled download doesn't finish its pause first
-    @Test func cancelEndsPause() throws {
+    @Test func cancelEndsPause() async throws {
         let server = try TestHTTPServer(content: Data(count: 1024 * 1024))
         defer { server.stop() }
         var options = options(server, "a.pkg")
         options.throttle = DownloadThrottle(kBytesPerSecond: 1)
         let gurl = Gurl(options: options)
         gurl.start()
-        Thread.sleep(forTimeInterval: 0.5)
+        try await sleep(seconds: 0.5)
         let canceled = Date()
         gurl.cancel()
-        finish(gurl)
+        await finish(gurl)
         #expect(Date().timeIntervalSince(canceled) < 5)
     }
 }
