@@ -20,7 +20,7 @@ import Foundation
 import Testing
 
 /// Keeps its items in memory, and has no paths, like a repo plugin for a web server
-final class MemoryRepo: Repo {
+final class InMemoryRepo: Repo {
     var items = [String: Data]()
 
     init(_: String) throws {}
@@ -95,8 +95,8 @@ struct repoPkgsIndexTests {
 struct makecatalogsTests {
     private func makecatalogs(
         _ plists: [String: Any], options: MakeCatalogOptions = MakeCatalogOptions()
-    ) async throws -> (repo: MemoryRepo, maker: CatalogsMaker) {
-        let repo = try MemoryRepo(plists)
+    ) async throws -> (repo: InMemoryRepo, maker: CatalogsMaker) {
+        let repo = try InMemoryRepo(plists)
         var maker = try await CatalogsMaker(repo: repo, options: options)
         await maker.makecatalogs()
         return (repo, maker)

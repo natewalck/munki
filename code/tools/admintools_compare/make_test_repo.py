@@ -67,7 +67,7 @@ def ordinary_item(rng, name, version, pkg, pkg_data):
     }
 
 
-def unusual_items(good_pkg, good_hash):
+def unusual_items(good_pkg, good_hash, case_sensitive):
     """(filename, bytes) for each unusual pkginfo"""
     def item(name, **changes):
         result = {
@@ -97,7 +97,7 @@ def unusual_items(good_pkg, good_hash):
         "string_catalogs": item("StringCatalogs", catalogs="testing"),
         "mixed_catalogs": item("MixedCatalogs", catalogs=["testing", 5]),
         "repeated_catalogs": item("RepeatedCatalogs", catalogs=["testing", "testing", "all"]),
-        "case_catalog": item("CaseCatalog", catalogs=["Testing", "Ünïcode catalog"]),
+        "case_catalog": item("CaseCatalog", catalogs=["Testing" if case_sensitive else "CaseTesting", "Ünïcode catalog"]),
         "missing_pkg": item("MissingPkg", installer_item_location="nope/missing.pkg"),
         "case_pkg": item("CasePkg", installer_item_location=good_pkg.upper()),
         "empty_pkg": item("EmptyPkg", installer_item_location=""),
@@ -153,7 +153,10 @@ def main():
     write(repo, "pkgs/special/Good-1.0.pkg", b"good")
     write(repo, "pkgs/special/Orphan-1.0.pkg", b"orphan")
     good_hash = hashlib.sha256(b"good").hexdigest()
-    for name, data in unusual_items("special/Good-1.0.pkg", good_hash):
+    # on a case-insensitive disk, upstream's makecatalogs writes "testing" and "Testing" to the
+    # same file in a random order, so there's nothing to compare
+    case_sensitive = not os.path.exists(os.path.join(repo, "PKGS"))
+    for name, data in unusual_items("special/Good-1.0.pkg", good_hash, case_sensitive):
         write(repo, f"pkgsinfo/special/{name}", data)
 
     for index in range(options.icons):

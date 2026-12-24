@@ -52,8 +52,10 @@ def hide_disk_image_details(data):
 
 def normalize_output(text):
     """Hides differences that are also there between two runs of the same build: the order
-    of "Created" lines, of names in some warnings, and of keys in printed dictionaries"""
-    lines = hide_creation_date(text).decode("utf-8", "replace").splitlines()
+    of "Created" lines, of names in some warnings, and of keys in printed dictionaries, and
+    the memory addresses in some errors"""
+    text = re.sub(r"0x[0-9a-f]+", "0x...", hide_creation_date(text).decode("utf-8", "replace"))
+    lines = text.splitlines()
     created = sorted(line for line in lines if line.startswith("Created catalogs/"))
     result = []
     for line in lines:
@@ -169,8 +171,8 @@ def make_installer_items(work):
     shutil.copy(pkg, folders["pkgdmg"])
     for target in [folders["app"], os.path.join(folders["suite"], "My Suite")]:
         os.makedirs(target, exist_ok=True)
-        subprocess.run(["ditto", app, os.path.join(target, "Calculator.app")], check=True)
-    subprocess.run(["ditto", "/System/Applications/Chess.app",
+        subprocess.run(["cp", "-R", app, os.path.join(target, "Calculator.app")], check=True)
+    subprocess.run(["cp", "-R", "/System/Applications/Chess.app",
                     os.path.join(folders["suite"], "My Suite", "Chess.app")], check=True)
     for name, kind in [("app", "UDZO"), ("suite", "UDZO"), ("pkgdmg", "UDZO"), ("noapp", "UDZO"), ("app", "UDRW")]:
         output = os.path.join(items, f"{name}{'-rw' if kind == 'UDRW' else ''}.dmg")
@@ -195,10 +197,10 @@ def compare_makepkginfo(run, items):
         "pkg dmg": [item("pkgdmg.dmg")],
         "pkg dmg with --pkgname": ["--pkgname", "Test-1.2.pkg", item("pkgdmg.dmg")],
         "dmg with nothing to install": [item("noapp.dmg")],
-        "dmg with --item": ["--item", "Calculator.app", item("app.dmg")],
-        "dmg with --item folder": ["--item", "My Suite", item("suite.dmg")],
-        "dmg with --item app in folder": ["--item", "My Suite/Chess.app", item("suite.dmg")],
-        "dmg with missing --item": ["--item", "Nope.app", item("app.dmg")],
+        "dmg with --itemname": ["--itemname", "Calculator.app", item("app.dmg")],
+        "dmg with --itemname folder": ["--itemname", "My Suite", item("suite.dmg")],
+        "dmg with --itemname app in folder": ["--itemname", "My Suite/Chess.app", item("suite.dmg")],
+        "dmg with missing --itemname": ["--itemname", "Nope.app", item("app.dmg")],
         "app dmg destination options": [
             "--destinationpath", "/Applications/Utilities", "--destinationitemname", "Calc.app",
             "--owner", "root", "--group", "admin", "--mode", "go-w", item("app.dmg")],

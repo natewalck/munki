@@ -31,7 +31,7 @@ struct catalogDatabaseTests {
              "installs": [["type": "application", "path": "/Applications/Foo.app"]]],
             ["name": "Partial", "version": "9", "receipts": [["packageid": "a", "version": "9"]]],
         ]
-        let repo = try MemoryRepo(["catalogs/all": catalog])
+        let repo = try InMemoryRepo(["catalogs/all": catalog])
         return await findMatchingPkginfo(repo, pkginfo)?["name"] as? String
     }
 
