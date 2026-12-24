@@ -565,6 +565,63 @@ extension manifestsTests {
                 expectSame(actual, expected)
             }
         }
+
+        /// Warnings about something we get only once, such as a catalog, must
+        /// survive the second run, in the same place
+        @Test func sameWarningsAsOneAtATime() async throws {
+            func warnings(limit: Int) async throws -> [String] {
+                func newWarnings() -> [String] {
+                    (Report.shared.retrieve(key: "Warnings") as? [String] ?? []).filter { $0.contains("WarningTest") }
+                }
+                let start = newWarnings().count
+                var isLoaded = false
+                var installInfo = PlistDict()
+                try await processWithParallelDownloads(
+                    installInfo: &installInfo,
+                    limit: limit,
+                    downloads: InstallDownloads(download: { _, _ in
+                        throw FetchError.download(errorCode: 404, description: "not found")
+                    }),
+                    hasSpace: { _, _, _ in true }
+                ) { installInfo, downloads in
+                    DisplayAndLog.main.warning("WarningTest: first")
+                    if !isLoaded {
+                        // no version, so this gives a warning
+                        _ = Report.shared.whileCaching { makeCatalogDB([["name": "WarningTest"]]) }
+                        isLoaded = true
+                    }
+                    if (try? downloads.download(["name": "a", "installer_item_location": "a.pkg"], installInfo)) == nil {
+                        DisplayAndLog.main.warning("WarningTest: failed")
+                    }
+                    DisplayAndLog.main.warning("WarningTest: last")
+                }
+                return Array(newWarnings().dropFirst(start))
+            }
+            let expected = try await warnings(limit: 1)
+            #expect(expected.count == 4)
+            #expect(try await warnings(limit: 4) == expected)
+        }
+
+        /// The first run looks at the updates for an item whose download then
+        /// fails. They must not stay in the report's Deployments.
+        @Test func sameDeploymentsAsOneAtATime() async throws {
+            seedCatalog([
+                pkgItem("Base", location: "Base.pkg"),
+                pkgItem("Other", location: "Other.pkg", extra: ["deployment": ["percent": 100]]),
+                pkgItem("Update", location: "Update.pkg", extra: [
+                    "update_for": ["Base"],
+                    "deployment": ["percent": 100],
+                ]),
+            ])
+            func deployed(limit: Int) async throws -> [String] {
+                DeploymentRecords.shared.reset()
+                defer { DeploymentRecords.shared.reset() }
+                _ = try await installAll(["Base", "Other"], failing: ["Base"], limit: limit)
+                return deploymentReportEntries().compactMap { $0["name"] as? String }
+            }
+            #expect(try await deployed(limit: 1) == ["Other"])
+            #expect(try await deployed(limit: 4) == ["Other"])
+        }
     }
 
     struct ProcessInstallTests {

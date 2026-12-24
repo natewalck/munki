@@ -42,7 +42,7 @@ func maxConcurrentDownloads() -> Int {
 /// require it, so processInstall() needs the result of each download right away.
 /// To get around that, we first run the section as if every download succeeds,
 /// and then do those downloads together. Usually they do all succeed, and we are
-/// done. If not, we put installInfo back and run the section again, now with the
+/// done. If not, we put everything back and run the section again, now with the
 /// actual results. Anything we did not download is then downloaded as usual, one
 /// at a time. The outcome is the same as without parallel downloads.
 func processWithParallelDownloads(
@@ -57,20 +57,20 @@ func processWithParallelDownloads(
         return
     }
 
-    let originalInstallInfo = installInfo
-    let originalMessages = ReportedMessages()
+    let originalState = CheckState(installInfo)
     let downloader = ParallelDownloader(limit: limit, downloads: downloads, hasSpace: hasSpace)
 
     var overrides = PendingLowDataOverrides(downloads)
     try await process(&installInfo, downloader.planning(overrides))
 
-    let plannedMessages = ReportedMessages()
+    let plannedMessages = PlannedMessages(since: originalState.messages)
     downloader.run()
     if !downloader.allSucceeded {
         display.detail("Not all downloads succeeded. Checking what can still be installed...")
-        installInfo = originalInstallInfo
-        // drop the messages that the second run will repeat
-        ReportedMessages.replace(plannedMessages, with: originalMessages)
+        installInfo = originalState.restore()
+        // the second run will repeat most messages
+        plannedMessages.remove()
+        defer { plannedMessages.addMissing() }
         overrides = PendingLowDataOverrides(downloads)
         try await process(&installInfo, downloader.replaying(overrides))
     }
@@ -100,25 +100,73 @@ func hasSpaceForParallelDownload(
     )
 }
 
-/// The errors and warnings in our report
-private struct ReportedMessages {
-    private static let keys = ["Errors", "Warnings"]
-    private let messages: [String: [String]]
+/// What processInstall() changes, as it was before the first run
+private struct CheckState {
+    let installInfo: PlistDict
+    let messages = reportedMessages()
+    private let deployments = DeploymentRecords.shared.reportEntries
+    private let hasStagedOSInstaller = pathExists(stagedOSInstallerInfoPath())
 
-    init() {
-        messages = Self.keys.reduce(into: [:]) {
-            $0[$1] = Report.shared.retrieve(key: $1) as? [String] ?? []
+    init(_ installInfo: PlistDict) {
+        self.installInfo = installInfo
+        // forget what was noted before the first run
+        messages.keys.forEach { _ = Report.shared.takeMessagesWhileCaching(for: $0) }
+    }
+
+    /// Puts everything but the messages back, and returns installInfo
+    func restore() -> PlistDict {
+        DeploymentRecords.shared.reportEntries = deployments
+        if !hasStagedOSInstaller {
+            removeStagedOSInstallerInfo()
+        }
+        return installInfo
+    }
+}
+
+/// Returns the errors and warnings in our report
+private func reportedMessages() -> [String: [String]] {
+    return ["Errors", "Warnings"].reduce(into: [:]) {
+        $0[$1] = Report.shared.retrieve(key: $1) as? [String] ?? []
+    }
+}
+
+/// The errors and warnings that the first run added to our report
+private struct PlannedMessages {
+    /// the range they have in each list
+    private var ranges = [String: Range<Int>]()
+    /// Those the second run won't repeat, because they are about something we
+    /// got only once, such as a catalog. With their position in the range.
+    private var unrepeated = [String: [(offset: Int, message: String)]]()
+
+    init(since original: [String: [String]]) {
+        for (key, messages) in reportedMessages() {
+            let start = original[key]?.count ?? 0
+            ranges[key] = start ..< max(start, messages.count)
+            unrepeated[key] = Report.shared.takeMessagesWhileCaching(for: key)
+                .filter { ranges[key]?.contains($0) == true }
+                .map { ($0 - start, messages[$0]) }
         }
     }
 
-    /// Replaces the first messages, and keeps those added after them
-    static func replace(_ old: ReportedMessages, with new: ReportedMessages) {
-        for (key, current) in ReportedMessages().messages {
-            let added = current.dropFirst(old.messages[key]?.count ?? 0)
-            let result = (new.messages[key] ?? []) + added
-            if result != current {
-                Report.shared.record(result, to: key)
+    /// Removes them, and keeps the messages added after them
+    func remove() {
+        for (key, range) in ranges where !range.isEmpty {
+            var messages = Report.shared.retrieve(key: key) as? [String] ?? []
+            messages.removeSubrange(range.clamped(to: messages.indices))
+            Report.shared.record(messages, to: key)
+        }
+    }
+
+    /// Puts back those that the second run did not repeat, where they would
+    /// have been
+    func addMissing() {
+        for (key, missing) in unrepeated where !missing.isEmpty {
+            var messages = Report.shared.retrieve(key: key) as? [String] ?? []
+            let start = ranges[key]?.lowerBound ?? 0
+            for (offset, message) in missing {
+                messages.insert(message, at: min(start + offset, messages.count))
             }
+            Report.shared.record(messages, to: key)
         }
     }
 }

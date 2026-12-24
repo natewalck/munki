@@ -28,6 +28,10 @@ class Report {
     /// guards changes to the report by downloads that run at the same time
     private let lock = NSLock()
 
+    /// Where the messages are that were added by whileCaching()
+    private var cachingDepth = 0
+    private var messagesWhileCaching = [String: [Int]]()
+
     private init() {
         report = PlistDict()
     }
@@ -47,6 +51,9 @@ class Report {
     func add(string newValue: String, to key: String) {
         lock.lock()
         defer { lock.unlock() }
+        if cachingDepth > 0 {
+            messagesWhileCaching[key, default: []].append((report[key] as? [String])?.count ?? 0)
+        }
         if var value = report[key] as? [String] {
             value.append(newValue)
             report[key] = value
@@ -64,6 +71,35 @@ class Report {
         } else {
             report[key] = [newValue]
         }
+    }
+
+    /// Use this to get something that we then keep for the rest of the run. It
+    /// notes the errors and warnings this gives, because getting it a second
+    /// time won't repeat them.
+    func whileCaching<T>(_ work: () throws -> T) rethrows -> T {
+        changeCachingDepth(by: 1)
+        defer { changeCachingDepth(by: -1) }
+        return try work()
+    }
+
+    func whileCaching<T>(_ work: () async throws -> T) async rethrows -> T {
+        changeCachingDepth(by: 1)
+        defer { changeCachingDepth(by: -1) }
+        return try await work()
+    }
+
+    private func changeCachingDepth(by change: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        cachingDepth += change
+    }
+
+    /// Returns the positions in the list for the given key of the messages that
+    /// were added by whileCaching() since the last call
+    func takeMessagesWhileCaching(for key: String) -> [Int] {
+        lock.lock()
+        defer { lock.unlock() }
+        return messagesWhileCaching.removeValue(forKey: key) ?? []
     }
 
     /// Returns path to report file

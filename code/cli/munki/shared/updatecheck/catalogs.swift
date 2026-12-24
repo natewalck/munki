@@ -829,7 +829,7 @@ func getCatalogs(_ catalogList: [String]) {
             if let catalogData = try readPlist(fromFile: catalogPath) as? [PlistDict] {
                 Catalogs.shared.set(
                     catalogName,
-                    to: makeCatalogDB(catalogData)
+                    to: Report.shared.whileCaching { makeCatalogDB(catalogData) }
                 )
             } else {
                 throw PlistError.readError(description: "plist is in wrong format")
