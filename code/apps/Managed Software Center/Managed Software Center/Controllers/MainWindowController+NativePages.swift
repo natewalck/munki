@@ -59,10 +59,48 @@ struct NativePageState {
 /// Takes keyboard focus like the web view does. Otherwise the search field would get it
 /// when a page appears. SwiftUI doesn't scroll with the keyboard, so this does.
 private final class NativePageHostingView: NSHostingView<NativePageView> {
-    /// Has the same place in the window's Tab order as the page
-    weak var webView: NSView?
+    private var focusObservation: NSKeyValueObservation?
+    /// True if a button in the page has focus. That needs full keyboard access.
+    private var hasFocusInside = false
 
     override var acceptsFirstResponder: Bool { return true }
+    override var canBecomeKeyView: Bool { return !isHiddenOrHasHiddenAncestor }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        focusObservation = window?.observe(\.firstResponder) { [weak self] _, _ in
+            self?.focusDidMove()
+        }
+    }
+
+    private func focusDidMove() {
+        let hadFocusInside = hasFocusInside
+        let focusedView = window?.firstResponder as? NSView
+        hasFocusInside = focusedView.map { $0 !== self && $0.isDescendant(of: self) } ?? false
+        if hasFocusInside, let focusedView {
+            // Tab also goes to buttons that are out of view. Some space around them makes
+            // the list load the rows that Tab goes to next.
+            focusedView.scrollToVisible(
+                focusedView.bounds.insetBy(dx: 0, dy: -bounds.height / 4))
+        } else if hadFocusInside, focusedView == nil {
+            // the button is gone, for example because its item is now installed
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window = self.window, window.firstResponder === window,
+                      self.canBecomeKeyView
+                else { return }
+                window.makeFirstResponder(self)
+            }
+        }
+    }
+
+    private var spacePressesButton: Bool {
+        if #available(macOS 27, *) {
+            return hasFocusInside
+        }
+        // Older versions may not give the focused button a view of its own, so leave Space
+        // to the page whenever its buttons can have focus.
+        return NSApp.isFullKeyboardAccessEnabled
+    }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
@@ -70,20 +108,12 @@ private final class NativePageHostingView: NSHostingView<NativePageView> {
     }
 
     override func keyDown(with event: NSEvent) {
-        if !moveFocus(with: event), !scroll(with: event) {
+        if event.specialKey == .backTab, window?.firstResponder === nextValidKeyView {
+            // SwiftUI would go from the first button to the last one
+            window?.selectKeyView(preceding: self)
+        } else if !scroll(with: event) {
             super.keyDown(with: event)
         }
-    }
-
-    /// Tab leaves the page, unless it goes through the page's buttons.
-    private func moveFocus(with event: NSEvent) -> Bool {
-        guard let webView, !NSApp.isFullKeyboardAccessEnabled else { return false }
-        switch event.specialKey {
-        case .tab?: window?.selectKeyView(following: webView)
-        case .backTab?: window?.selectKeyView(preceding: webView)
-        default: return false
-        }
-        return true
     }
 
     /// The same keys and distances as in a web page
@@ -103,9 +133,9 @@ private final class NativePageHostingView: NSHostingView<NativePageView> {
         case (.home?, []), (.upArrow?, .command): distance = -documentHeight
         case (.end?, []), (.downArrow?, .command): distance = documentHeight
         default:
-            // Space presses the button that has focus, if buttons can have it
+            // Space presses the button that has focus
             guard event.charactersIgnoringModifiers == " ", modifiers.isSubset(of: .shift),
-                  !NSApp.isFullKeyboardAccessEnabled
+                  !spacePressesButton
             else { return false }
             distance = modifiers == .shift ? -page : page
         }
@@ -191,7 +221,6 @@ extension MainWindowController {
     private func insertView(for page: NativePage) {
         guard let model = page.model, let superview = webView.superview else { return }
         let view = NativePageHostingView(rootView: NativePageView(model: model))
-        view.webView = webView
         view.translatesAutoresizingMaskIntoConstraints = false
         superview.addSubview(view, positioned: .above, relativeTo: webView)
         // same position as the web view
@@ -275,6 +304,9 @@ extension MainWindowController {
     /// Hiding a view that has focus would move it to the search field, so call this first.
     private func moveFocus(to view: NSView?, ifPageHadFocus hadFocus: Bool) {
         window?.initialFirstResponder = view
+        // Tab goes from the page to the search field, the sidebar and back to the page
+        view?.nextKeyView = searchField
+        sidebarList.nextKeyView = view
         if hadFocus {
             window?.makeFirstResponder(view)
         }
