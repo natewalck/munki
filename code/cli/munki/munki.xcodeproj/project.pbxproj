@@ -462,6 +462,9 @@
 		C5CA7A022F3E58D80029A293 /* catalogsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7A012F3E58D80029A293 /* catalogsTests.swift */; };
 		C5CA7A042F3E58D80029A293 /* processremovalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7A032F3E58D80029A293 /* processremovalTests.swift */; };
 		C5CA7B022F3E58D80029A293 /* updatecheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7B012F3E58D80029A293 /* updatecheckTests.swift */; };
+		C5CA7B102F3E58D80029A293 /* updatecheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0011CB12C7CDEC40004ED70 /* updatecheck.swift */; };
+		C5CA7B112F3E58D80029A293 /* autoconfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792ED2C75187E008CBC22 /* autoconfig.swift */; };
+		C5CA7B122F3E58D80029A293 /* licensing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792EA2C75089F008CBC22 /* licensing.swift */; };
 		C0AD962F2F3E58D80029A293 /* analyzeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD96182F3E58D80029A293 /* analyzeTests.swift */; };
 		C0D0A0052FE1000000000001 /* paralleldownloadsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0052FE1000000000002 /* paralleldownloadsTests.swift */; };
 		C0AD96302F3E58D80029A293 /* appleupdatesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD96192F3E58D80029A293 /* appleupdatesTests.swift */; };
@@ -2545,6 +2548,9 @@
 				C0D0A0052FE1000000000001 /* paralleldownloadsTests.swift in Sources */,
 				C5CA7A042F3E58D80029A293 /* processremovalTests.swift in Sources */,
 				C5CA7B022F3E58D80029A293 /* updatecheckTests.swift in Sources */,
+				C5CA7B102F3E58D80029A293 /* updatecheck.swift in Sources */,
+				C5CA7B112F3E58D80029A293 /* autoconfig.swift in Sources */,
+				C5CA7B122F3E58D80029A293 /* licensing.swift in Sources */,
 				C5CA7A022F3E58D80029A293 /* catalogsTests.swift in Sources */,
 				C0AD96302F3E58D80029A293 /* appleupdatesTests.swift in Sources */,
 				C0AD96312F3E58D80029A293 /* cliutilsTests.swift in Sources */,
