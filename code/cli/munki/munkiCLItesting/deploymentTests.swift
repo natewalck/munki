@@ -704,7 +704,7 @@ private func lookup(
         skipMinimumOSCheck: skipMinimumOSCheck,
         suppressWarnings: true
     )
-    return pkginfo?["version"] as? String
+    return pkginfo?.version
 }
 
 private func entry(_ installInfo: PlistDict, _ name: String) -> PlistDict? {

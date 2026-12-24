@@ -262,7 +262,7 @@ extension manifestsTests {
             seedCatalogs([item("Firefox", "1.0", uninstaller), item("Fonts", "1.0", uninstaller.merging(["requires": ["Firefox"]]) { _, new in new })])
             var downloaded = [String]()
             let (result, installInfo) = await remove("Firefox") { pkginfo, _ in
-                downloaded.append(pkginfo["name"] as? String ?? "")
+                downloaded.append(pkginfo.name ?? "")
                 return true
             }
             #expect(result)

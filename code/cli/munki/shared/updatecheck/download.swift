@@ -28,7 +28,7 @@ func getDownloadCachePath(_ urlString: String) -> String {
 
 /// Determine if there is enough disk space to download and install the installer item.
 func enoughDiskSpaceFor(
-    _ item: PlistDict,
+    _ item: PkgInfo,
     installList: [PlistDict] = [],
     uninstalling: Bool = false,
     warn: Bool = true,
@@ -38,19 +38,19 @@ func enoughDiskSpaceFor(
     // fudgefactor is 100MB
     let fudgefactor = 102_400 // KBytes
     var alreadyDownloadedSize = 0
-    if let installerItemLocation = item["installer_item_location"] as? String {
+    if let installerItemLocation = item.installerItemLocation {
         let downloadedPath = getDownloadCachePath(installerItemLocation)
         if pathExists(downloadedPath) {
             alreadyDownloadedSize = getSize(downloadedPath) / 1024 // KBytes
         }
     }
     display.debug2("\tAlready downloaded size: \(alreadyDownloadedSize)KB")
-    var installerItemSize = item["installer_item_size"] as? Int ?? 0 // KBytes
-    var installedSize = item["installed_size"] as? Int ?? installerItemSize // KBytes
+    var installerItemSize = item.installerItemSize ?? 0 // KBytes
+    var installedSize = item.installedSize ?? installerItemSize // KBytes
     if uninstalling {
         installedSize = 0
         installerItemSize = 0
-        if let uninstallerItemSize = item["uninstaller_item_size"] as? Int {
+        if let uninstallerItemSize = item.uninstallerItemSize {
             installerItemSize = uninstallerItemSize // KBytes
         }
     }
@@ -92,7 +92,7 @@ func enoughDiskSpaceFor(
 
     // we don't have enough space
     if warn {
-        let itemName = item["name"] as? String ?? "<unknown>"
+        let itemName = item.nameOrUnknown
         if uninstalling {
             display.warning("There is insufficient disk space to download the uninstaller for \(itemName)")
         } else {
@@ -107,17 +107,17 @@ func enoughDiskSpaceFor(
 /// Returns true if the item was downloaded, false if it was already cached.
 /// Throws an error if there are issues
 func downloadInstallerItem(
-    _ item: PlistDict,
+    _ item: PkgInfo,
     installInfo: PlistDict,
     uninstalling: Bool = false,
     precaching: Bool = false
 ) throws -> Bool {
-    let downloadItemKey = if uninstalling, item.keys.contains("uninstaller_item_location") {
+    let downloadItemKey = if uninstalling, item["uninstaller_item_location"] != nil {
         "uninstaller_item_location"
     } else {
         "installer_item_location"
     }
-    let itemHashKey = if uninstalling, item.keys.contains("uninstaller_item_location") {
+    let itemHashKey = if uninstalling, item["uninstaller_item_location"] != nil {
         "uninstaller_item_hash"
     } else {
         "installer_item_hash"
@@ -132,9 +132,9 @@ func downloadInstallerItem(
     // pkginfos support two keys that can essentially override the
     // normal URL generation for Munki repo items. But they are not
     // commonly used.
-    let alternatePkgURL: String = if let packageCompleteURL = item["PackageCompleteURL"] as? String {
+    let alternatePkgURL: String = if let packageCompleteURL = item.packageCompleteURL {
         packageCompleteURL
-    } else if let packageURL = item["PackageURL"] as? String {
+    } else if let packageURL = item.packageURL {
         composedURLWithBase(packageURL, adding: location)
     } else {
         ""
@@ -392,7 +392,7 @@ func precache() {
     for item in itemsToPrecache(installInfo) {
         do {
             _ = try downloadInstallerItem(
-                item, installInfo: installInfo, precaching: true
+                PkgInfo(item), installInfo: installInfo, precaching: true
             )
         } catch {
             let itemName = item["name"] as? String ?? "<unknown>"

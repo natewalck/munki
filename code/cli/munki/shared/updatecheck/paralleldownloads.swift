@@ -81,11 +81,11 @@ func processWithParallelDownloads(
 /// Returns true if there is room for an item, while reservedKBytes are still to
 /// be written by downloads in progress.
 func hasSpaceForParallelDownload(
-    _ pkginfo: PlistDict,
+    _ pkginfo: PkgInfo,
     installInfo: PlistDict,
     reservedKBytes: Int
 ) -> Bool {
-    if let location = pkginfo["installer_item_location"] as? String,
+    if let location = pkginfo.installerItemLocation,
        pathExists(getDownloadCachePath(location))
     {
         return true
@@ -192,7 +192,7 @@ private final class PendingLowDataOverrides {
 
 /// Collects the downloads that processInstall() asks for, and does several at a time
 final class ParallelDownloader {
-    typealias SpaceCheck = (_ pkginfo: PlistDict, _ installInfo: PlistDict, _ reservedKBytes: Int) -> Bool
+    typealias SpaceCheck = (_ pkginfo: PkgInfo, _ installInfo: PlistDict, _ reservedKBytes: Int) -> Bool
 
     /// What makes two downloads the same
     private struct Key: Hashable {
@@ -201,11 +201,11 @@ final class ParallelDownloader {
         let completeURL: String?
         let baseURL: String?
 
-        init(_ pkginfo: PlistDict) {
-            location = pkginfo["installer_item_location"] as? String
-            hash = pkginfo["installer_item_hash"] as? String
-            completeURL = pkginfo["PackageCompleteURL"] as? String
-            baseURL = pkginfo["PackageURL"] as? String
+        init(_ pkginfo: PkgInfo) {
+            location = pkginfo.installerItemLocation
+            hash = pkginfo.installerItemHash
+            completeURL = pkginfo.packageCompleteURL
+            baseURL = pkginfo.packageURL
         }
 
         /// the file in our cache; different downloads can have the same one
@@ -216,12 +216,12 @@ final class ParallelDownloader {
 
     private struct Item {
         let key: Key
-        let pkginfo: PlistDict
+        let pkginfo: PkgInfo
         /// as it was when processInstall() asked for the download
         let installInfo: PlistDict
 
         var kBytes: Int {
-            return pkginfo["installer_item_size"] as? Int ?? 0
+            return pkginfo.installerItemSize ?? 0
         }
     }
 
@@ -280,7 +280,7 @@ final class ParallelDownloader {
 
     private func with(
         _ overrides: PendingLowDataOverrides,
-        download: @escaping (PlistDict, PlistDict) throws -> Bool
+        download: @escaping (PkgInfo, PlistDict) throws -> Bool
     ) -> InstallDownloads {
         var result = downloads
         result.download = download
@@ -386,8 +386,8 @@ final class ParallelDownloader {
                   download.isNew, download.seconds > 0, item.kBytes >= 1024,
                   let index = managedInstalls.firstIndex(where: {
                       $0["installer_item"] != nil
-                          && $0["name"] as? String == item.pkginfo["name"] as? String
-                          && $0["version_to_install"] as? String == item.pkginfo["version"] as? String
+                          && $0["name"] as? String == item.pkginfo.name
+                          && $0["version_to_install"] as? String == item.pkginfo.version
                   })
             else {
                 continue

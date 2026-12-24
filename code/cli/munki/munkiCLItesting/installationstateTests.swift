@@ -21,7 +21,7 @@ import Testing
 struct installedStateTests {
     /// a pkginfo item with "OnDemand" == true should always be considered as not installed
     @Test func onDemandReturnsNotInstalled() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "OnDemand": true,
@@ -31,7 +31,7 @@ struct installedStateTests {
 
     /// If an installcheck_script returns 0, consider the item not installed
     @Test func installCheckScriptZeroExitReturnsNotInstalled() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installcheck_script": """
@@ -44,7 +44,7 @@ struct installedStateTests {
 
     /// If an installcheck_script returns non-zero, consider the item installed
     @Test func installCheckScriptNonZeroExitReturnsInstalled() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installcheck_script": """
@@ -57,7 +57,7 @@ struct installedStateTests {
 
     /// If version_script returns a higher version than the item's version, return .newerVersionInstalled
     @Test func versionScriptHigherVersionExitReturnsNewerVersionInstalled() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -70,7 +70,7 @@ struct installedStateTests {
 
     /// If version_script returns the same version as the item's version, return .thisVersionInstalled
     @Test func versionScriptSameVersionExitReturnsThisVersionInstalled() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -83,7 +83,7 @@ struct installedStateTests {
 
     /// If version_script returns a lower version than the item's version, return .thisVersionNotInstalled
     @Test func versionScriptLowerVersionReturnsNotInstalled() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -96,7 +96,7 @@ struct installedStateTests {
 
     /// If version_script returns nothing, return .thisVersionNotInstalled
     @Test func versionScriptNoOutputReturnsNotInstalled() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -109,7 +109,7 @@ struct installedStateTests {
 
     /// If version_script returns only whitespace, return .thisVersionNotInstalled
     @Test func versionScriptWhitespaceOutputReturnsNotInstalled() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -122,7 +122,7 @@ struct installedStateTests {
 
     /// If version_script exits non-zero, return .thisVersionNotInstalled
     @Test func versionScriptErrorReturnsNotInstalled() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -135,7 +135,7 @@ struct installedStateTests {
 
     /// If a receipt is not present, return .thisVersionNotInstalled
     @Test func receiptNotPresentReturnsNotInstalled() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "receipts": [
@@ -152,7 +152,7 @@ struct installedStateTests {
     @Test func receiptPresentReturnsInstalled() async {
         // this depends on a receipt installed by Apple that is present
         // on macOS Sequoia and Tahoe, but might go away in the future...
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "com.apple.files.data-template",
             "version": "0.1",
             "receipts": [
@@ -170,7 +170,7 @@ struct installedStateTests {
         // If there's no way to determine what's installed,
         // installedState() returns .thisVersionInstalled so that
         // Munki does _not_ try to install
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "0.1",
             "receipts": [],
@@ -182,7 +182,7 @@ struct installedStateTests {
     @Test func emptyInstallArrayAndNonexistentReceiptReturnsNotInstalled() async {
         // If the installs array is empty, the check should fail though to
         // use the receipts array, and should return .thisVersionNotInstalled
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installs": [],
@@ -200,7 +200,7 @@ struct installedStateTests {
 struct someVersionInstalledTests {
     /// someVersionInstalled() with an OnDemand item should return false
     @Test func itemIsOnDemandReturnsFalse() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "OnDemand": true,
@@ -210,7 +210,7 @@ struct someVersionInstalledTests {
 
     /// If an installcheck_script returns 0, consider the item not installed
     @Test func installCheckScriptZeroExitReturnsFalse() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installcheck_script": """
@@ -223,7 +223,7 @@ struct someVersionInstalledTests {
 
     /// If an installcheck_script returns non-zero, consider the item installed
     @Test func installCheckScriptNonZeroExitReturnsTrue() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installcheck_script": """
@@ -236,7 +236,7 @@ struct someVersionInstalledTests {
 
     /// If version_script returns a higher version than the item's version, return true
     @Test func versionScriptHigherVersionExitReturnsTrue() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -249,7 +249,7 @@ struct someVersionInstalledTests {
 
     /// If version_script returns the same version as the item's version, return true
     @Test func versionScriptSameVersionExitReturnsTrue() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -262,7 +262,7 @@ struct someVersionInstalledTests {
 
     /// If version_script returns a lower version than the item's version, return true
     @Test func versionScriptLowerVersionExitReturnsTrue() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -275,7 +275,7 @@ struct someVersionInstalledTests {
 
     /// If version_script returns nothing, return false
     @Test func versionScriptNoOutputReturnsFalse() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -288,7 +288,7 @@ struct someVersionInstalledTests {
 
     /// If version_script returns only whitespace, return false
     @Test func versionScriptWhitespaceOutputReturnsFalse() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -301,7 +301,7 @@ struct someVersionInstalledTests {
 
     /// If version_script exits non-zero, return false
     @Test func versionScriptErrorReturnsFalse() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -316,7 +316,7 @@ struct someVersionInstalledTests {
     @Test func emptyInstallArrayAndNonexistentReceiptReturnsNotInstalled() async {
         // If the installs array is empty, the check should fail though to
         // use the receipts array, and should return false
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installs": [],
@@ -334,7 +334,7 @@ struct someVersionInstalledTests {
 struct evidenceThisIsInstalledTests {
     /// someVersionInstalled() with an OnDemand item should return false
     @Test func itemIsOnDemandReturnsFalse() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "OnDemand": true,
@@ -344,7 +344,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If an uninstallcheck_script returns 0, consider the item not installed
     @Test func uninstallCheckScriptZeroExitReturnsTrue() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "uninstallcheck_script": """
@@ -357,7 +357,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If an uninstallcheck_script returns non-zero, consider the item installed
     @Test func uninstallCheckScriptNonZeroExitReturnsFalse() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "uninstallcheck_script": """
@@ -370,7 +370,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If an installcheck_script returns 0, consider the item not installed
     @Test func installCheckScriptZeroExitReturnsFalse() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installcheck_script": """
@@ -383,7 +383,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If an installcheck_script returns non-zero, consider the item installed
     @Test func installCheckScriptNonZeroExitReturnsTrue() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installcheck_script": """
@@ -396,7 +396,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If version_script returns a higher version than the item's version, return true
     @Test func versionScriptHigherVersionExitReturnsTrue() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -409,7 +409,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If version_script returns the same version as the item's version, return true
     @Test func versionScriptSameVersionExitReturnsTrue() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -422,7 +422,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If version_script returns a lower version than the item's version, return true
     @Test func versionScriptLowerVersionExitReturnsTrue() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -435,7 +435,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If version_script returns nothing, return false
     @Test func versionScriptNoOutputReturnsFalse() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -448,7 +448,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If version_script returns only whitespace, return false
     @Test func versionScriptWhitespaceOutputReturnsFalse() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -461,7 +461,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If version_script exits non-zero, return false
     @Test func versionScriptErrorReturnsFalse() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -474,7 +474,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If item is a startosinstall item, return true
     @Test func startOSInstallItemReturnsTrue() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installer_type": "startosinstall",
@@ -484,7 +484,7 @@ struct evidenceThisIsInstalledTests {
 
     /// If item is a startosinstall item, return true
     @Test func stageOSInstallerItemReturnsTrue() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installer_type": "stage_os_installer",
@@ -496,7 +496,7 @@ struct evidenceThisIsInstalledTests {
     @Test func emptyInstallArrayAndNonexistentReceiptReturnsNotInstalled() async {
         // If the installs array is empty, the check should fail though to
         // use the receipts array, and should return false
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installs": [],

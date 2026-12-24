@@ -21,7 +21,7 @@ import Testing
 
 struct assistedQuitMetadataTests {
     @Test func copiesLaunchArguments() {
-        let pkginfo: PlistDict = [
+        let pkginfo: PkgInfo = [
             "blocking_applications_with_launch_args": [
                 "Google Chrome.app": [
                     "--restore-last-session",
@@ -41,7 +41,7 @@ struct assistedQuitMetadataTests {
     }
 
     @Test func copiesAllAssistedQuitMetadata() {
-        let pkginfo: PlistDict = [
+        let pkginfo: PkgInfo = [
             "blocking_applications_manual_quit_only": true,
             "blocking_applications_quit_script": "#!/bin/sh\nexit 0",
             "blocking_applications_with_launch_args": [
@@ -148,7 +148,7 @@ struct blockingApplicationsForItemTests {
 struct shouldDeferDownloadForLowDataTests {
     /// Not on a low data connection: never defer, even a large "never" item
     @Test func notOnLowDataNeverDefers() {
-        let pkginfo: PlistDict = ["download_on_low_data": "never"]
+        let pkginfo: PkgInfo = ["download_on_low_data": "never"]
         #expect(shouldDeferDownloadForLowData(
             pkginfo, installerItemSize: 999_999,
             onLowDataConnection: false, maxSizeOverLowDataConnection: 1
@@ -157,7 +157,7 @@ struct shouldDeferDownloadForLowDataTests {
 
     /// download_on_low_data "always" does not defer when the threshold is positive
     @Test func alwaysDoesNotDefer() {
-        let pkginfo: PlistDict = ["download_on_low_data": "always"]
+        let pkginfo: PkgInfo = ["download_on_low_data": "always"]
         #expect(shouldDeferDownloadForLowData(
             pkginfo, installerItemSize: 999_999,
             onLowDataConnection: true, maxSizeOverLowDataConnection: 1
@@ -166,7 +166,7 @@ struct shouldDeferDownloadForLowDataTests {
 
     /// download_on_low_data "never" always defers on a low data connection
     @Test func neverDefers() {
-        let pkginfo: PlistDict = ["download_on_low_data": "never"]
+        let pkginfo: PkgInfo = ["download_on_low_data": "never"]
         #expect(shouldDeferDownloadForLowData(
             pkginfo, installerItemSize: 1,
             onLowDataConnection: true, maxSizeOverLowDataConnection: 1
@@ -175,7 +175,7 @@ struct shouldDeferDownloadForLowDataTests {
 
     /// a negative threshold disables low-data deferrals
     @Test func autoThresholdDisabledDownloads() {
-        let pkginfo: PlistDict = ["download_on_low_data": "auto"]
+        let pkginfo: PkgInfo = ["download_on_low_data": "auto"]
         #expect(shouldDeferDownloadForLowData(
             pkginfo, installerItemSize: 999_999,
             onLowDataConnection: true, maxSizeOverLowDataConnection: -1
@@ -184,7 +184,7 @@ struct shouldDeferDownloadForLowDataTests {
 
     /// a negative threshold disables even explicit low-data pkginfo rules
     @Test func disabledThresholdIgnoresNever() {
-        let pkginfo: PlistDict = ["download_on_low_data": "never"]
+        let pkginfo: PkgInfo = ["download_on_low_data": "never"]
         #expect(shouldDeferDownloadForLowData(
             pkginfo, installerItemSize: 999_999,
             onLowDataConnection: true, maxSizeOverLowDataConnection: -1
@@ -193,7 +193,7 @@ struct shouldDeferDownloadForLowDataTests {
 
     /// a zero threshold defers auto/default downloads
     @Test func zeroThresholdDefersAutoDownloads() {
-        let pkginfo: PlistDict = ["download_on_low_data": "auto"]
+        let pkginfo: PkgInfo = ["download_on_low_data": "auto"]
         #expect(shouldDeferDownloadForLowData(
             pkginfo, installerItemSize: 1,
             onLowDataConnection: true, maxSizeOverLowDataConnection: 0
@@ -202,7 +202,7 @@ struct shouldDeferDownloadForLowDataTests {
 
     /// download_on_low_data "always" can override a zero threshold
     @Test func alwaysOverridesZeroThreshold() {
-        let pkginfo: PlistDict = ["download_on_low_data": "always"]
+        let pkginfo: PkgInfo = ["download_on_low_data": "always"]
         #expect(shouldDeferDownloadForLowData(
             pkginfo, installerItemSize: 1,
             onLowDataConnection: true, maxSizeOverLowDataConnection: 0
@@ -211,7 +211,7 @@ struct shouldDeferDownloadForLowDataTests {
 
     /// auto, item larger than the threshold, defers
     @Test func autoOverThresholdDefers() {
-        let pkginfo: PlistDict = ["download_on_low_data": "auto"]
+        let pkginfo: PkgInfo = ["download_on_low_data": "auto"]
         #expect(shouldDeferDownloadForLowData(
             pkginfo, installerItemSize: 250_001,
             onLowDataConnection: true, maxSizeOverLowDataConnection: 250_000
@@ -220,7 +220,7 @@ struct shouldDeferDownloadForLowDataTests {
 
     /// auto, item at or under the threshold, downloads
     @Test func autoUnderThresholdDownloads() {
-        let pkginfo: PlistDict = ["download_on_low_data": "auto"]
+        let pkginfo: PkgInfo = ["download_on_low_data": "auto"]
         #expect(shouldDeferDownloadForLowData(
             pkginfo, installerItemSize: 250_000,
             onLowDataConnection: true, maxSizeOverLowDataConnection: 250_000
@@ -229,7 +229,7 @@ struct shouldDeferDownloadForLowDataTests {
 
     /// An absent key is treated as auto (follows the threshold)
     @Test func absentKeyFollowsThreshold() {
-        let pkginfo = PlistDict()
+        let pkginfo = PkgInfo([:])
         #expect(shouldDeferDownloadForLowData(
             pkginfo, installerItemSize: 300_000,
             onLowDataConnection: true, maxSizeOverLowDataConnection: 250_000
@@ -238,7 +238,7 @@ struct shouldDeferDownloadForLowDataTests {
 
     /// An unrecognized value is treated as auto (follows the threshold)
     @Test func unknownValueFollowsThreshold() {
-        let pkginfo: PlistDict = ["download_on_low_data": "bogus"]
+        let pkginfo: PkgInfo = ["download_on_low_data": "bogus"]
         #expect(shouldDeferDownloadForLowData(
             pkginfo, installerItemSize: 100,
             onLowDataConnection: true, maxSizeOverLowDataConnection: 250_000
@@ -247,7 +247,7 @@ struct shouldDeferDownloadForLowDataTests {
 
     /// A reached force_install_after_date wins over "never"
     @Test func passedDeadlineDownloads() {
-        let pkginfo: PlistDict = [
+        let pkginfo: PkgInfo = [
             "download_on_low_data": "never",
             "force_install_after_date": Date(timeIntervalSinceNow: -86400),
         ]
@@ -311,7 +311,7 @@ struct itemInInstallInfoTests {
 struct isAppleItemTests {
     /// startosinstall items should return true
     @Test func startOSinstallItemReturnsTrue() {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installer_type": "startosinstall",
@@ -321,7 +321,7 @@ struct isAppleItemTests {
 
     /// non startosinstall items should return false
     @Test func nonStartOSinstallItemReturnsFalse() {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installer_type": "",
@@ -337,7 +337,7 @@ struct isAppleItemTests {
 
     /// Item with an apple pkg receipt should return true
     @Test func appleReceiptReturnsTrue() {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "receipts": [
@@ -349,7 +349,7 @@ struct isAppleItemTests {
 
     /// Item with an installs item containing an Apple bundle identifier should return true
     @Test func appleInstallsItemReturnsTrue() {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "installs": [
@@ -472,12 +472,12 @@ private class FakeDownloads {
     var installDownloads: InstallDownloads {
         return InstallDownloads(
             download: { pkginfo, installInfo in
-                self.downloaded.append(pkginfo["name"] as? String ?? "")
+                self.downloaded.append(pkginfo.name ?? "")
                 self.earlierItems.append(names(installInfo))
                 if let error = self.error {
                     throw error
                 }
-                if self.cached.contains(pkginfo["installer_item_location"] as? String ?? "") {
+                if self.cached.contains(pkginfo.installerItemLocation ?? "") {
                     return false
                 }
                 // long enough to calculate a speed
@@ -507,7 +507,7 @@ extension manifestsTests {
             let downloads = InstallDownloads(
                 download: { pkginfo, _ in
                     Thread.sleep(forTimeInterval: 0.005)
-                    if failing.contains(pkginfo["name"] as? String ?? "") {
+                    if failing.contains(pkginfo.name ?? "") {
                         throw FetchError.download(errorCode: 404, description: "not found")
                     }
                     return true

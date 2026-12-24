@@ -32,17 +32,17 @@ enum InstallationState: Int {
 ///
 /// All tests must pass to be considered installed.
 /// Returns InstallationState
-func installedState(_ pkginfo: PlistDict) async -> InstallationState {
+func installedState(_ pkginfo: PkgInfo) async -> InstallationState {
     var foundNewer = false
-    if pkginfo["OnDemand"] as? Bool ?? false {
+    if pkginfo.onDemand {
         // we always need to install these items
         display.debug1("This is an OnDemand item. Must install.")
         return .thisVersionNotInstalled
     }
-    if pkginfo["installcheck_script"] is String {
+    if pkginfo.installcheckScript != nil {
         let retcode = await runEmbeddedScript(
             name: "installcheck_script",
-            pkginfo: pkginfo,
+            pkginfo: pkginfo.plist,
             suppressError: true
         )
         display.debug1("installcheck_script returned \(retcode)")
@@ -55,7 +55,7 @@ func installedState(_ pkginfo: PlistDict) async -> InstallationState {
         // return .thisVersionInstalled so we're marked as not needing to be installed
         return .thisVersionInstalled
     }
-    if pkginfo["version_script"] is String {
+    if pkginfo.versionScript != nil {
         // if a version_script is defined, use that to determine installedState
         let compareResult = await compareUsingVersionScript(pkginfo)
         if compareResult == .notPresent || compareResult == .older {
@@ -68,9 +68,9 @@ func installedState(_ pkginfo: PlistDict) async -> InstallationState {
             return .thisVersionInstalled
         }
     }
-    let installerType = pkginfo["installer_type"] as? String ?? ""
+    let installerType = pkginfo.installerType
     if installerType == "startosinstall",
-       var installerItemVersion = pkginfo["version"] as? String
+       var installerItemVersion = pkginfo.version
     {
         let currentOSVersion = getOSVersion() // just gets major.minor
         let installerVersionParts = installerItemVersion.components(separatedBy: ".")
@@ -91,7 +91,7 @@ func installedState(_ pkginfo: PlistDict) async -> InstallationState {
         return .thisVersionInstalled
     }
     if installerType == "stage_os_installer",
-       var installerItemVersion = pkginfo["version"] as? String
+       var installerItemVersion = pkginfo.version
     {
         // we return .newerVersionInstalled if the installed macOS is the same version
         // or higher than the version of this item
@@ -111,7 +111,7 @@ func installedState(_ pkginfo: PlistDict) async -> InstallationState {
             return .newerVersionInstalled
         }
         // installed OS version is lower; check to see if we've staged the os installer
-        for item in pkginfo["installs"] as? [PlistDict] ?? [] {
+        for item in pkginfo.installs ?? [] {
             do {
                 let compareResult = try compareItem(item)
                 if compareResult != .same {
@@ -127,7 +127,7 @@ func installedState(_ pkginfo: PlistDict) async -> InstallationState {
         return .thisVersionInstalled
     }
     // do we have installs items?
-    if let installItems = pkginfo["installs"] as? [PlistDict],
+    if let installItems = pkginfo.installs,
        !installItems.isEmpty
     {
         for item in installItems {
@@ -145,7 +145,7 @@ func installedState(_ pkginfo: PlistDict) async -> InstallationState {
                 return .thisVersionInstalled
             }
         }
-    } else if let receipts = pkginfo["receipts"] as? [PlistDict] {
+    } else if let receipts = pkginfo.receipts {
         // if there are no 'installs' items, then we'll use receipt info
         // to determine install status.
         for item in receipts {
@@ -174,19 +174,19 @@ func installedState(_ pkginfo: PlistDict) async -> InstallationState {
 }
 
 /// Checks to see if some version of a pkgitem is installed.
-func someVersionInstalled(_ pkginfo: PlistDict) async -> Bool {
-    if pkginfo["OnDemand"] as? Bool ?? false {
+func someVersionInstalled(_ pkginfo: PkgInfo) async -> Bool {
+    if pkginfo.onDemand {
         // These should never be counted as installed
         display.debug1("This is an OnDemand item.")
         return false
     }
-    if pkginfo["installcheck_script"] is String {
+    if pkginfo.installcheckScript != nil {
         // installcheck_script can really only tell us that an item needs
         // to be installed, or it doesn't.
         // it can't tell us that an older version of the item is installed
         let retcode = await runEmbeddedScript(
             name: "installcheck_script",
-            pkginfo: pkginfo,
+            pkginfo: pkginfo.plist,
             suppressError: true
         )
         display.debug1("installcheck_script returned \(retcode)")
@@ -196,7 +196,7 @@ func someVersionInstalled(_ pkginfo: PlistDict) async -> Bool {
         // that an install is not needed. We hope it's the latter.
         return retcode != 0
     }
-    if pkginfo["version_script"] is String {
+    if pkginfo.versionScript != nil {
         // if there's a version_script, let's use that to determine
         // if some version installed
         let comparisonResult = await compareUsingVersionScript(pkginfo)
@@ -205,14 +205,14 @@ func someVersionInstalled(_ pkginfo: PlistDict) async -> Bool {
         }
         return true
     }
-    if let installerType = pkginfo["installer_type"] as? String,
+    if let installerType = pkginfo.installerType,
        installerType == "startosinstall" || installerType == "stage_os_installer"
     {
         // Some version of macOS is always installed!
         return true
     }
     // do we have installs items?
-    if let installItems = pkginfo["installs"] as? [PlistDict],
+    if let installItems = pkginfo.installs,
        !installItems.isEmpty
     {
         for item in installItems {
@@ -226,7 +226,7 @@ func someVersionInstalled(_ pkginfo: PlistDict) async -> Bool {
                 return false
             }
         }
-    } else if let receipts = pkginfo["receipts"] as? [PlistDict] {
+    } else if let receipts = pkginfo.receipts {
         for item in receipts {
             do {
                 let compareResult = try await compareReceipt(item)
@@ -251,19 +251,19 @@ func someVersionInstalled(_ pkginfo: PlistDict) async -> Bool {
 /// If any tests pass, the item might be installed.
 /// This is used when determining if we can remove the item, thus
 /// the attention given to the uninstall method.
-func evidenceThisIsInstalled(_ pkginfo: PlistDict) async -> Bool {
-    if pkginfo["OnDemand"] as? Bool ?? false {
+func evidenceThisIsInstalled(_ pkginfo: PkgInfo) async -> Bool {
+    if pkginfo.onDemand {
         // These should never be counted as installed
         display.debug1("This is an OnDemand item.")
         return false
     }
-    if pkginfo["uninstallcheck_script"] is String {
+    if pkginfo.uninstallcheckScript != nil {
         // installcheck_script can really only tell us that an item needs
         // to be installed, or it doesn't.
         // it can't tell us that an older version of the item is installed
         let retcode = await runEmbeddedScript(
             name: "uninstallcheck_script",
-            pkginfo: pkginfo,
+            pkginfo: pkginfo.plist,
             suppressError: true
         )
         display.debug1("uninstallcheck_script returned \(retcode)")
@@ -273,13 +273,13 @@ func evidenceThisIsInstalled(_ pkginfo: PlistDict) async -> Bool {
         // that an uninstall is not needed.
         return retcode == 0
     }
-    if pkginfo["installcheck_script"] is String {
+    if pkginfo.installcheckScript != nil {
         // installcheck_script can really only tell us that an item needs
         // to be installed, or it doesn't.
         // it can't tell us that an older version of the item is installed
         let retcode = await runEmbeddedScript(
             name: "installcheck_script",
-            pkginfo: pkginfo,
+            pkginfo: pkginfo.plist,
             suppressError: true
         )
         display.debug1("installcheck_script returned \(retcode)")
@@ -289,7 +289,7 @@ func evidenceThisIsInstalled(_ pkginfo: PlistDict) async -> Bool {
         // that an install is not needed. We hope it's the latter.
         return retcode != 0
     }
-    if pkginfo["version_script"] is String {
+    if pkginfo.versionScript != nil {
         // if a comparison using a version_script returns anything
         // other than .notPresent that's evidence the item is installed
         let comparisonResult = await compareUsingVersionScript(pkginfo)
@@ -297,21 +297,21 @@ func evidenceThisIsInstalled(_ pkginfo: PlistDict) async -> Bool {
             return true
         }
     }
-    if let installerType = pkginfo["installer_type"] as? String,
+    if let installerType = pkginfo.installerType,
        installerType == "startosinstall" || installerType == "stage_os_installer"
     {
         // Some version of macOS is always installed!
         return true
     }
     var foundAllInstallItems = false
-    if let installItems = pkginfo["installs"] as? [PlistDict],
+    if let installItems = pkginfo.installs,
        !installItems.isEmpty,
-       (pkginfo["uninstall_method"] as? String ?? "") != "removepackages"
+       pkginfo.uninstallMethod != "removepackages"
     {
         display.debug2("Checking 'installs' items...")
         foundAllInstallItems = true
         for item in installItems {
-            if let path = item["path"] as? String, !pathExists(path) {
+            if let path = item.path, !pathExists(path) {
                 // this item isn't present
                 display.debug2("\(path) not found on disk.")
                 foundAllInstallItems = false
@@ -322,8 +322,8 @@ func evidenceThisIsInstalled(_ pkginfo: PlistDict) async -> Bool {
             return true
         }
     }
-    if let itemName = pkginfo["name"] as? String,
-       let receipts = pkginfo["receipts"] as? [PlistDict],
+    if let itemName = pkginfo.name,
+       let receipts = pkginfo.receipts,
        !receipts.isEmpty
     {
         display.debug2("Checking receipts...")

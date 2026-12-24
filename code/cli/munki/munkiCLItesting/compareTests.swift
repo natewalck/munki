@@ -30,7 +30,7 @@ struct compareVersionsTests {
 struct compareUsingVersionScriptTests {
     /// if version_script returns the same version as the item version, compareUsingVersionScript should return .same
     @Test func scriptSameVersionReturnSame() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -43,7 +43,7 @@ struct compareUsingVersionScriptTests {
 
     /// if version_script returns a higher version than the item version, compareUsingVersionScript should return .newer
     @Test func scriptHigherVersionReturnsNewer() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -56,7 +56,7 @@ struct compareUsingVersionScriptTests {
 
     /// if version_script returns a lower version than the item version, compareUsingVersionScript should return .older
     @Test func scriptLowerVersionReturnsOlder() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -69,7 +69,7 @@ struct compareUsingVersionScriptTests {
 
     /// if version_script returns empty result, compareUsingVersionScript should return .notPresent
     @Test func scriptWithEmptyResultReturnsNotPresent() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -82,7 +82,7 @@ struct compareUsingVersionScriptTests {
 
     /// if version_script exits non-zero, compareUsingVersionScript should return .notPresent
     @Test func scriptWithErrorReturnsNotPresent() async {
-        let item: PlistDict = [
+        let item: PkgInfo = [
             "name": "Foo",
             "version": "1.2.3",
             "version_script": """
@@ -103,7 +103,7 @@ struct comparePlistVersionTests {
 
     @Test func comparePlistVersionWithLowerVersionReturnsNewer() throws {
         try #require(!testInfoPath.isEmpty, "Could not get path for test info plist")
-        let item: PlistDict = [
+        let item: InstallsItem = [
             "path": testInfoPath,
             "CFBundleShortVersionString": "1.0",
         ]
@@ -112,7 +112,7 @@ struct comparePlistVersionTests {
 
     @Test func comparePlistVersionWithHigherVersionReturnsOlder() throws {
         try #require(!testInfoPath.isEmpty, "Could not get path for test info plist")
-        let item: PlistDict = [
+        let item: InstallsItem = [
             "path": testInfoPath,
             "CFBundleShortVersionString": "100.0",
         ]
@@ -121,7 +121,7 @@ struct comparePlistVersionTests {
 
     @Test func comparePlistVersionWithSameVersionReturnsSame() throws {
         try #require(!testInfoPath.isEmpty, "Could not get path for test info plist")
-        let item: PlistDict = [
+        let item: InstallsItem = [
             "path": testInfoPath,
             "CFBundleShortVersionString": "7.0.5.5403",
         ]
@@ -130,7 +130,7 @@ struct comparePlistVersionTests {
 
     @Test func comparePlistVersionWithAlternateVersionKey() throws {
         try #require(!testInfoPath.isEmpty, "Could not get path for test info plist")
-        let item: PlistDict = [
+        let item: InstallsItem = [
             "path": testInfoPath,
             "CFBundleVersion": "5403",
             "version_comparison_key": "CFBundleVersion",

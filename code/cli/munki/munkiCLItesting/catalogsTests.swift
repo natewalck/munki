@@ -39,8 +39,8 @@ private func receipts(_ pkgids: String..., version: String = "1.0") -> PlistDict
     return ["receipts": pkgids.map { ["packageid": $0, "version": version] }]
 }
 
-private func versions(_ items: [PlistDict]) -> [String] {
-    return items.map { $0["version"] as? String ?? "" }
+private func versions(_ items: [PkgInfo]) -> [String] {
+    return items.map { $0.version ?? "" }
 }
 
 /// These share singletons with the tests in manifestsTests, so they're nested in that
@@ -51,7 +51,7 @@ extension manifestsTests {
             let pkginfo = await getItemDetail(
                 name, catalogList: catalogs, version: version, suppressWarnings: true
             )
-            return pkginfo.map { "\($0["name"] ?? "") \($0["version"] ?? "")" }
+            return pkginfo.map { "\($0.name ?? "") \($0.version ?? "")" }
         }
 
         // MARK: getItemDetail
