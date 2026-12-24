@@ -59,6 +59,10 @@
 		C0FBF1BF20D4A0BB00FAD1BE /* Template.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FBF1BE20D4A0BB00FAD1BE /* Template.swift */; };
 		C0FD710A20D485A80018A002 /* HtmlFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FD710920D485A80018A002 /* HtmlFilter.swift */; };
 		C84025F1256DA0B2001D73DC /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C84025EF256DA0B2001D73DC /* InfoPlist.strings */; };
+		A1D0F00120FA000100000011 /* NativeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000001 /* NativeLayout.swift */; };
+		A1D0F00120FA000100000012 /* NativeLayoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000002 /* NativeLayoutView.swift */; };
+		A1D0F00120FA000100000013 /* MyItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000003 /* MyItems.swift */; };
+		A1D0F00120FA000100000014 /* MainWindowController+NativePages.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00120FA000100000004 /* MainWindowController+NativePages.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -187,6 +191,10 @@
 		C8D3346925767AC500A5044F /* en_GB */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en_GB; path = en_GB.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C8D3346A25767B0500A5044F /* en_AU */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en_AU; path = en_AU.lproj/MainMenu.strings; sourceTree = "<group>"; };
 		C8D3346B25767B0800A5044F /* en_CA */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en_CA; path = en_CA.lproj/MainMenu.strings; sourceTree = "<group>"; };
+		A1D0F00120FA000100000001 /* NativeLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeLayout.swift; sourceTree = "<group>"; };
+		A1D0F00120FA000100000002 /* NativeLayoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeLayoutView.swift; sourceTree = "<group>"; };
+		A1D0F00120FA000100000003 /* MyItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyItems.swift; sourceTree = "<group>"; };
+		A1D0F00120FA000100000004 /* MainWindowController+NativePages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MainWindowController+NativePages.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -280,6 +288,9 @@
 				56C33E802174D7A200D727DC /* MSCTableCellView.swift */,
 				C094C26B28B7E17800CFB0D8 /* osinstaller.swift */,
 				84B8FAC22E22E05400ACB45B /* MunkiURL.swift */,
+				A1D0F00120FA000100000003 /* MyItems.swift */,
+				A1D0F00120FA000100000002 /* NativeLayoutView.swift */,
+				A1D0F00120FA000100000001 /* NativeLayout.swift */,
 			);
 			path = "Managed Software Center";
 			sourceTree = "<group>";
@@ -298,6 +309,7 @@
 			children = (
 				C04F828C20BB32EA00F9C57D /* LogViewController.swift */,
 				C04CA61D20E6ADA100711461 /* MainWindowController.swift */,
+				A1D0F00120FA000100000004 /* MainWindowController+NativePages.swift */,
 				849BF6372E104F74004A020D /* MainWindowController+NSOutlineView.swift */,
 				849BF6352E104D9D004A020D /* MainWindowController+NSWindowDelegate.swift */,
 				8428C7E92E0CB59200D83D41 /* MainWindowController+Toolbar.swift */,
@@ -516,6 +528,10 @@
 				C04F828D20BB32EA00F9C57D /* LogViewController.swift in Sources */,
 				849BF63C2E1051BE004A020D /* MainWindowController+WKScriptMessageHandler.swift in Sources */,
 				84B8FAC32E22E05400ACB45B /* MunkiURL.swift in Sources */,
+				A1D0F00120FA000100000014 /* MainWindowController+NativePages.swift in Sources */,
+				A1D0F00120FA000100000013 /* MyItems.swift in Sources */,
+				A1D0F00120FA000100000012 /* NativeLayoutView.swift in Sources */,
+				A1D0F00120FA000100000011 /* NativeLayout.swift in Sources */,
 				C0546BD820FDAD82003FE5A6 /* power.swift in Sources */,
 				849BF6362E104D9D004A020D /* MainWindowController+NSWindowDelegate.swift in Sources */,
 				C012D5342C25121F004FDB5A /* BlurredBackgroundController.swift in Sources */,

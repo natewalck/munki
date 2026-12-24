@@ -47,6 +47,7 @@ class MainWindowController: NSWindowController {
     
     @IBOutlet weak var webViewPlaceholder: NSView!
     var webView: WKWebView!
+    var nativePages = NativePageState()
     
     var blurredBackground: BackgroundBlurrer?
     
@@ -662,7 +663,7 @@ class MainWindowController: NSWindowController {
         // Record the current page before updating the window mode, since that
         // update can intentionally navigate to Updates.
         let pageURL = webView.url
-        let filename = pageURL?.lastPathComponent ?? ""
+        let filename = isShowingMyItems ? "myitems.html" : pageURL?.lastPathComponent ?? ""
         // Enable/disable controls as needed. If this selects Updates, it has
         // already performed the one navigation this refresh needs.
         let name = (filename as NSString).deletingPathExtension
@@ -709,7 +710,6 @@ class MainWindowController: NSWindowController {
         wkContentController.add(self, name: "openExternalLink")
         wkContentController.add(self, name: "installButtonClicked")
         wkContentController.add(self, name: "showButtonClicked")
-        wkContentController.add(self, name: "myItemsButtonClicked")
         wkContentController.add(self, name: "actionButtonClicked")
         wkContentController.add(self, name: "changeSelectedCategory")
         wkContentController.add(self, name: "updateOptionalInstallButtonClicked")
@@ -1092,13 +1092,6 @@ class MainWindowController: NSWindowController {
         }
     }
     
-    func updateMyItemsPage() {
-        // Update the "My Items" page with current data.
-        // Modifies the DOM to avoid ugly browser refresh
-        let myitems_rows = buildMyItemsRows()
-        setInnerHTML(myitems_rows, elementID: "my_items_rows")
-    }
-    
     func updateCategoriesPage() {
         // Update the Categories page with current data.
         // Modifies the DOM to avoid ugly browser refresh
@@ -1144,6 +1137,11 @@ class MainWindowController: NSWindowController {
         // outside htmlDir is blocked. Will not navigate to remote URLs — callers
         // that need to load an admin-configured http(s) URL must use load_url().
         msc_debug_log("load_page request for \(name)")
+        if isMyItemsPage(name) {
+            showMyItemsPage()
+            return
+        }
+        leaveMyItemsPage(openingNewPage: true)
         let baseURL = URL(fileURLWithPath: htmlDir).standardizedFileURL
         let requestURL = baseURL.appendingPathComponent(name).standardizedFileURL
 
@@ -1198,6 +1196,7 @@ class MainWindowController: NSWindowController {
             cachePolicy: .reloadIgnoringLocalCacheData,
             timeoutInterval: TimeInterval(10.0)
         )
+        leaveMyItemsPage(openingNewPage: true)
         webView.load(request)
     }
     
@@ -1497,6 +1496,10 @@ class MainWindowController: NSWindowController {
         // Update displayed status of an item
         let item_name = item["name"] as? String ?? ""
         msc_debug_log("Called updateDOMforOptionalItem for \(item_name)")
+        if isShowingMyItems {
+            updateMyItemsPage(for: item)
+            return
+        }
         let btn_id = "\(item_name)_action_button_text"
         let status_line_id = "\(item_name)_status_text"
         
@@ -1565,8 +1568,7 @@ class MainWindowController: NSWindowController {
     
     @IBAction func navigateBackBtnClicked(_ sender: Any) {
         clearSearchField()
-        // Handle WebView back button
-        webView.goBack(self)
+        navigateBack()
         /*let page_url = webView.url
          let filename = page_url?.lastPathComponent ?? ""
          navigateBackButton.isHidden = !filename.hasPrefix("detail-")*/
@@ -1613,7 +1615,11 @@ class MainWindowController: NSWindowController {
         setFilterStagedOSUpdate(false)
         checkForUpdates()
         URLCache.shared.removeAllCachedResponses()
-        webView.reload(sender)
+        if isShowingMyItems {
+            updateMyItemsPage()
+        } else {
+            webView.reload(sender)
+        }
     }
     
 }
