@@ -154,7 +154,7 @@ Every block has a `type`. Blocks and keys that Managed Software Center doesn't k
 | `spacer` | | Empty space that pushes the blocks of a row or column apart |
 | `spinner` | | A progress spinner |
 | `progress` | `value`, `label` | A progress bar. `value` is a number from 0 to 100. If it is empty or negative, the bar only shows that something is going on |
-| `info` | `text`, `more_text`, `label` | An icon that opens a sheet with the text |
+| `info` | `text`, `more_text`, `label` | An icon that opens a sheet with the text. `font_size` and `color` are for the icon |
 
 Buttons can have these actions:
 
