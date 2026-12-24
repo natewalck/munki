@@ -58,6 +58,10 @@ struct GurlProgress: Equatable {
     var bytesReceived = 0
     var percentComplete = -1 // -1 if we don't know the expected size
     var done = false
+
+    /// Gets the progress of the downloads started inside withValue(), instead of
+    /// the display. For downloads that run at the same time.
+    @TaskLocal static var handler: ((GurlProgress) -> Void)?
 }
 
 /// A class for getting content from a URL using NSURLSession and friends.

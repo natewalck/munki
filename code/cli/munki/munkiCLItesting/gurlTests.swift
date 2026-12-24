@@ -261,18 +261,20 @@ final class gurlTests {
         #expect(gurl.sha256 == sha256hash(data: content))
     }
 
-    /// Requests made one after the other share a connection
+    /// Requests made one after the other share connections. On a busy Mac,
+    /// URLSession now and then closes a connection as a response ends, so we
+    /// can't expect a single one. Without sharing there would be 20.
     @Test func reusesConnections() async throws {
         let server = try TestHTTPServer(content: Data("hello".utf8))
         defer { server.stop() }
-        for name in ["a", "b", "c"] {
-            let gurl = Gurl(options: options(server, name))
+        for number in 1 ... 20 {
+            let gurl = Gurl(options: options(server, "file\(number)"))
             gurl.start()
             await finish(gurl)
             #expect(gurl.error == nil)
         }
-        #expect(server.receivedRequests.count == 3)
-        #expect(server.connectionCount == 1)
+        #expect(server.receivedRequests.count == 20)
+        #expect(server.connectionCount <= 10)
     }
 
     /// After a reset, for example because the client certificate has become

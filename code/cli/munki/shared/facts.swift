@@ -209,7 +209,7 @@ class PredicateInfo {
 
     func get() async -> PlistDict {
         if info.isEmpty {
-            info = await generatePredicateInfo()
+            info = await Report.shared.whileCaching { await generatePredicateInfo() }
         }
         return info
     }

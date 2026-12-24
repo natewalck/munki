@@ -110,6 +110,7 @@ let CONFIG_KEY_NAMES = [
     "LogToSyslog",
     "ManagedInstallDir",
     "ManifestURL",
+    "MaxConcurrentDownloads",
     "MaxDownloadKBytesPerSec",
     "MaxSizeOverLowDataConnection",
     "MSCAllowNotificationWindow",
