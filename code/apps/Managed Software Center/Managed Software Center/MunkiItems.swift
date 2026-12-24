@@ -98,7 +98,7 @@ class BaseItem {
     }
 
     /// The item's status, or nil if it has none or it isn't one we know.
-    /// It is stored as a string because templates substitute it by key.
+    /// It is stored as a string because layouts look it up by key.
     var status: ItemStatus? {
         get {
             return ItemStatus(rawValue: raw_status)

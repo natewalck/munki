@@ -85,18 +85,6 @@ struct UpdatesPageStateTests {
     }
 }
 
-struct UpdateIdentifierTests {
-    @Test func identifierHasNameAndVersion() {
-        #expect(updateNameAndVersion(fromIdentifier: "Firefox--version-1.2") == ("Firefox", "1.2"))
-        #expect(updateNameAndVersion(fromIdentifier: "Firefox--version-") == ("Firefox", ""))
-        #expect(updateNameAndVersion(fromIdentifier: "Firefox") == ("Firefox", ""))
-    }
-
-    @Test func repeatedNamesGetTheirOwnIdentifiers() {
-        #expect(uniqueIdentifiers(for: ["A", "B", "A", "A"]) == ["A", "B", "A#2", "A#3"])
-    }
-}
-
 struct UpdatesPageLayoutTests {
     @Test func builtInLayoutHasEverySection() throws {
         let layout = try #require(NativeLayout(defaultUpdatesLayout))

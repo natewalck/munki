@@ -94,12 +94,15 @@ private let updateRestartAction: [String: Any] = [
     "type": "row", "spacing": 4, "show_if": "restart_action_text", "blocks": [
         ["type": "text", "text": "${restart_action_text}", "font_size": 12, "color": "warning",
          "line_limit": 1],
-        ["type": "image", "source": "${restart_action_icon}", "width": 14, "height": 14],
+        ["type": "image", "source": "static/RestartReq.png", "width": 14, "height": 14,
+         "show_if": "requires_restart"],
+        ["type": "image", "source": "static/LogOutReq.png", "width": 14, "height": 14,
+         "show_if": "requires_logout"],
     ] as [[String: Any]],
 ]
 
 private let updateDescription: [String: Any] = [
-    "type": "description", "text": "${description_without_images}", "font_size": 14, "line_limit": 2,
+    "type": "formatted_text", "text": "${description_without_images}", "font_size": 14, "line_limit": 2,
     "more_label": "${more_link_text}", "more_text": "${version_label} ${display_version_and_size}",
     "padding_bottom": 15,
 ]
@@ -118,9 +121,9 @@ private let updateRow: [String: Any] = [
                 updateRestartAction,
             ] as [[String: Any]]],
             ["type": "button", "action": "item_action", "text": "${short_action_text}",
-             "uppercase": true, "padding_top": 20, "show_if": "show_action"],
+             "uppercase": true, "padding_top": 20, "hide_if": "hide_cancel_button"],
             ["type": "button", "action": "download_anyway", "text": "${low_data_action_text}",
-             "uppercase": true, "padding_top": 20, "show_if": "low_data_action_text"],
+             "uppercase": true, "padding_top": 20, "hide_if": "hide_low_data_button"],
         ] as [[String: Any]]],
         updateDescription,
     ] as [[String: Any]],

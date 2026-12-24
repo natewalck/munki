@@ -11,14 +11,14 @@ import Foundation
 // the user has chosen
 
 /// Statuses that offer a link to the Updates page
-private let pendingStatuses = [
+let pendingStatuses = [
     "install-requested", "will-be-installed", "update-will-be-installed",
     "removal-requested", "will-be-removed",
 ]
-private let busyStatuses = ["downloading", "preparing-removal", "installing", "removing"]
+let busyStatuses = ["downloading", "preparing-removal", "installing", "removing"]
 private let removalStatuses = ["will-be-removed", "removal-requested"]
 /// Statuses shown in the warning color, as they are on the HTML pages
-private let highlightedStatuses = pendingStatuses + [
+let highlightedStatuses = pendingStatuses + [
     "downloading", "preparing-removal", "update-available",
     "install-error", "removal-error", "unavailable",
 ]
@@ -76,101 +76,27 @@ private let defaultMyItemsDetails: [[String: Any]] = [
      "uppercase": true, "padding_top": 10],
 ]
 
-private let defaultFooterLayout: [String: Any] = [
-    "blocks": [
-        ["type": "divider"],
-        ["type": "row", "spacing": 5, "padding_top": 9, "padding_bottom": 9, "blocks": [
-            ["type": "link", "text": "${SoftwareLabel}", "url": "munki://category-all", "font_size": 10],
-            ["type": "text", "text": "|", "font_size": 10],
-            ["type": "link", "text": "${CategoriesLabel}", "url": "munki://categories", "font_size": 10],
-            ["type": "text", "text": "|", "font_size": 10],
-            ["type": "link", "text": "${UpdatesLabel}", "url": "munki://updates", "font_size": 10],
-        ] as [[String: Any]]],
-    ] as [[String: Any]],
-]
-
-/// Returns the admin's layout from the CustomPages preference, or else our own
-func nativeLayout(forPage page: String, defaultLayout: [String: Any]) -> NativeLayout {
-    let customPages = munkiPref("CustomPages") as? [String: Any]
-    if let customPage = customPages?[page] {
-        if let layout = NativeLayout(customPage, localize: MSCLocalizedRuntimeString) {
-            return layout
-        }
-        msc_debug_log("Ignoring the \(page) entry in CustomPages: it has no blocks we can show")
+final class MyItemsPage: NativePage {
+    init() {
+        super.init(name: "myitems", layoutName: "myitems", sidebarURL: .myItems,
+                   defaultLayout: defaultMyItemsLayout)
     }
-    guard let layout = NativeLayout(defaultLayout) else {
-        fatalError("The built-in layout for \(page) is not valid")
+
+    override func contents() -> NativePageContents? {
+        var contents = NativePageContents()
+        contents.values = [
+            "my_items_header_label": MSCLocalizedString(
+                "My Items", comment: "My Items label"),
+            "primary_results_text": MSCLocalizedString(
+                "You have no selected software.",
+                comment: "No Installed Software primary text"),
+            "secondary_results_text": MSCLocalizedString(
+                "Select software to install.",
+                comment: "No Installed Software secondary text"),
+        ]
+        var names = Set<String>()
+        contents.lists[""] = sortedByDisplayName(getMyItemsList())
+            .filter { names.insert($0["name"] as? String ?? "").inserted }
+        return contents
     }
-    return layout
-}
-
-func myItemsPageContent(revision: Int) -> NativePageModel.Content {
-    let page = GenericItem()
-    page.addGeneralLabels()
-    var values = page.my.compactMapValues { $0 as? String }
-    values["my_items_header_label"] = MSCLocalizedString(
-        "My Items", comment: "My Items label")
-    values["primary_results_text"] = MSCLocalizedString(
-        "You have no selected software.",
-        comment: "No Installed Software primary text")
-    values["secondary_results_text"] = MSCLocalizedString(
-        "Select software to install.",
-        comment: "No Installed Software secondary text")
-    return NativePageModel.Content(
-        name: "myitems",
-        layout: nativeLayout(forPage: "myitems", defaultLayout: defaultMyItemsLayout),
-        footer: nativeLayout(forPage: "footer", defaultLayout: defaultFooterLayout),
-        page: LayoutItem(id: "", status: "", values: values),
-        revision: revision
-    )
-}
-
-func myItemsLayoutItems(for content: NativePageModel.Content) -> [LayoutItem] {
-    var names = Set<String>()
-    return getMyItemsList()
-        .sorted {
-            $0["display_name_lower"] as? String ?? "" < $1["display_name_lower"] as? String ?? ""
-        }
-        // names identify the items, so each can appear only once
-        .filter { names.insert($0["name"] as? String ?? "").inserted }
-        .map { layoutItem(from: $0, for: content) }
-}
-
-/// Takes a snapshot of the values the layout needs from an item
-func layoutItem(from item: GenericItem, for content: NativePageModel.Content) -> LayoutItem {
-    // page values, such as ${UpdatesLabel}, can be used inside items as well
-    var values = content.page.values
-    for name in content.layout.placeholders {
-        if name == "display_version_and_size" {
-            values[name] = displayVersionAndSize(of: item)
-        } else if let value = item[name] {
-            let text = String(describing: value)
-            values[name] = keysWithHTML.contains(name) ? plainText(fromHTML: text) : text
-        }
-    }
-    return LayoutItem(
-        id: item["name"] as? String ?? "",
-        status: item.raw_status,
-        values: values
-    )
-}
-
-/// Item values that are written as HTML
-private let keysWithHTML: Set<String> = [
-    "description", "description_without_images", "raw_description",
-    "dependency_description", "restart_action_text",
-    "status_text", "short_action_text", "long_action_text", "myitem_action_text",
-    "version_label",
-]
-
-private func displayVersionAndSize(of item: GenericItem) -> String {
-    if item.status == .willBeRemoved {
-        return ""
-    }
-    let version = item["display_version"] as? String ?? ""
-    let size = item["size"] as? String ?? ""
-    if (item["installed_size"] as? Int ?? 0) == 0 || size.isEmpty {
-        return version
-    }
-    return version + " • " + size
 }

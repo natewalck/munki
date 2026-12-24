@@ -7,9 +7,16 @@
 
 import Cocoa
 
-// What the buttons on the Updates page do
+// What the buttons on the Updates page do, and how it follows the progress of an update
 
 extension MainWindowController {
+    /// Called several times a second while managedsoftwareupdate runs
+    func updateProgressDidChange() {
+        if _update_in_progress, let page = currentNativePage as? UpdatesPage {
+            page.showProgress()
+        }
+    }
+
     /// The Update button, which can also say Update All, Check Again or Cancel
     func installButtonClicked() {
         if _update_in_progress {
@@ -79,7 +86,9 @@ extension MainWindowController {
         }
         msc_log("user", "optional_install_\(item.raw_status)", msg: item_name)
         // moves the item to its new section
-        refreshUpdatesPage()
+        if let page = currentNativePage as? UpdatesPage {
+            page.refresh(in: self, animated: true)
+        }
         displayUpdateCount()
         if updateCheckNeeded() {
             // check for updates after a short delay so UI changes visually

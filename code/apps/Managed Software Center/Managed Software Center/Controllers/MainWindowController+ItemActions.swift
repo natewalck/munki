@@ -1,5 +1,5 @@
 //
-//  MainWindowController+WKScriptMessageHandler.swift
+//  MainWindowController+ItemActions.swift
 //  Managed Software Center
 //
 //  Created by admin on 6/28/25.
@@ -7,53 +7,8 @@
 //
 
 import Cocoa
-import WebKit
 
-extension MainWindowController: WKScriptMessageHandler {
-    
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        // react to messages set to us by JavaScript
-        print("Got message from JavaScript: \(message.name)")
-        if message.name == "actionButtonClicked" {
-            if let item_name = message.body as? String {
-                actionButtonClicked(item_name)
-            }
-        }
-        if message.name == "changeSelectedCategory" {
-            if let category_name = message.body as? String {
-                changeSelectedCategory(category_name)
-            }
-        }
-        if message.name == "downloadAnywayButtonClicked" {
-            if let item_name = message.body as? String {
-                downloadAnywayButtonClicked(item_name)
-            }
-        }
-        if message.name == "openExternalLink" {
-            if let link = message.body as? String {
-                openExternalLink(link)
-            }
-        }
-    }
-    
-    // JavaScript integration
-    
-    // handling DOM UI elements
-    
-    func setInnerHTML(_ htmlString: String, elementID: String) {
-        if let rawData = htmlString.data(using: .utf8) {
-            let encodedData = rawData.base64EncodedString()
-            webView.evaluateJavaScript("setInnerHTMLforElementID('\(elementID)', '\(encodedData)')")
-        }
-    }
-    
-    func setInnerText(_ textString: String, elementID: String) {
-        if let rawData = textString.data(using: .utf8) {
-            let encodedData = rawData.base64EncodedString()
-            webView.evaluateJavaScript("setInnerTextforElementID('\(elementID)', '\(encodedData)')")
-        }
-    }
-    
+extension MainWindowController {
     func openExternalLink(_ url: String) {
         // open a link in the default browser
         msc_debug_log("External link request: \(url)")
@@ -63,14 +18,14 @@ extension MainWindowController: WKScriptMessageHandler {
     }
     
     func downloadAnywayButtonClicked(_ item_name: String) {
-        // called from JavaScript when the user clicks "Download anyway" on a
+        // called when the user clicks "Download anyway" on a
         // low-data-deferred update; confirm, then record the override
         msc_debug_log("User clicked Download anyway for \(item_name)")
         alert_controller.confirmDownloadAnyway(item_name)
     }
     
     func actionButtonClicked(_ item_name: String) {
-        // this method is called from JavaScript when the user clicks
+        // this method is called when the user clicks
         // the Install/Remove/Cancel button in the list or detail view
         if let item = optionalItem(forName: item_name) {
             var showAlert = true

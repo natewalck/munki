@@ -202,6 +202,7 @@ class MSCStatusController: NSObject {
         statusWindowController.displayUpdatesProgressSpinner(false)
         // reset all our status variables
         statusWindowController._update_in_progress = false
+        statusWindowController._status_title = ""
         _status_stopBtnDisabled = false
         _status_stopBtnHidden = false
         _status_stopBtnState = 0

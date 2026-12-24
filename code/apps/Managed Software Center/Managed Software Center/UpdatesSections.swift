@@ -122,19 +122,3 @@ struct UpdatesPageState: Equatable {
         return values
     }
 }
-
-/// Splits the identifier of an update's detail page into the item's name and version
-func updateNameAndVersion(fromIdentifier identifier: String) -> (name: String, version: String) {
-    let parts = identifier.components(separatedBy: "--version-")
-    return (parts[0], parts.count > 1 ? parts[1] : "")
-}
-
-/// Makes names usable as identifiers. The first item with a name keeps it as is.
-func uniqueIdentifiers(for names: [String]) -> [String] {
-    var counts = [String: Int]()
-    return names.map { name in
-        let count = (counts[name] ?? 0) + 1
-        counts[name] = count
-        return count == 1 ? name : "\(name)#\(count)"
-    }
-}

@@ -36,24 +36,6 @@ extension MainWindowController: WKNavigationDelegate {
                 decisionHandler(.cancel)
                 return
             }
-            if url.scheme == "file" {
-                // if this is a MSC page, generate it!
-                if url.deletingLastPathComponent().path == htmlDir {
-                    let filename = url.lastPathComponent
-                    if isMyItemsPage(filename) {
-                        // not a web page
-                        decisionHandler(.cancel)
-                        showMyItemsPage()
-                        return
-                    }
-                    do {
-                        try buildPage(filename)
-                    } catch {
-                        msc_debug_log(
-                            "Could not build page for \(filename): \(error)")
-                    }
-                }
-            }
         }
         decisionHandler(.allow)
     }
@@ -73,13 +55,13 @@ extension MainWindowController: WKNavigationDelegate {
     }
     
     /// Returns index of a sidebar item that has the given page. -1 if none
-    func sidebarHasItemWithURL(_ url: URL) -> Int {
+    func sidebarHasItemWithURL(_ url: String) -> Int {
+        // pages can have spaces in their names, which are written as %20 in some places
+        let page = unquote(url)
+        let normalizedPage = munkiURL(from: page)
         for (index, item) in sidebar_items.enumerated() {
-            if item.page == url.absoluteString {
-                return index
-            }
-            let munkiURL = munkiURL(from: url.absoluteString)
-            if item.page == munkiURL {
+            let itemPage = unquote(item.page)
+            if itemPage == page || itemPage == normalizedPage {
                 return index
             }
         }
@@ -92,32 +74,8 @@ extension MainWindowController: WKNavigationDelegate {
         // proper toolbar button
         pageLoadProgress?.startAnimation(self)
         guard let main_url = webView.url else { return }
-        let pagename = main_url.lastPathComponent
-        if main_url.scheme == "file" {
-            msc_debug_log("Requested pagename is \(pagename)")
-        } else {
-            msc_debug_log("Requested URL is \(main_url)")
-        }
-        // first try to find a matching sidebar item to highlight
-        let itemIndex = sidebarHasItemWithURL(main_url)
-        if itemIndex != -1 {
-            highlightSidebarItemByIndex(itemIndex)
-            return
-        }
-        // otherwise, attempt to figure out something relevant
-        if (pagename == "category-all.html" ||
-            pagename.hasPrefix("detail-") ||
-            pagename.hasPrefix("filter-") ||
-            pagename.hasPrefix("developer-")) {
-            highlightSidebarItemByPage(MunkiURL.software.rawValue)
-        } else if pagename == "categories.html" || pagename.hasPrefix("category-") {
-            highlightSidebarItemByPage(MunkiURL.categories.rawValue)
-        } else if pagename == "updates.html" || pagename.hasPrefix("updatedetail-") {
-            highlightSidebarItemByPage(MunkiURL.updates.rawValue)
-        } else {
-            // no idea what type of item it is, highlight nothing
-            highlightSidebarItemByPage("")
-        }
+        msc_debug_log("Requested URL is \(main_url)")
+        highlightSidebarItem(forPageURL: main_url.absoluteString, fallback: nil)
     }
     
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -147,11 +105,5 @@ extension MainWindowController: WKNavigationDelegate {
         pageLoadProgress?.stopAnimation(self)
         msc_debug_log("Provisional load error: \(error)")
         webPageDidFail(withError: error)
-        do {
-            let files = try FileManager.default.contentsOfDirectory(atPath: htmlDir)
-            msc_debug_log("Files in html_dir: \(files)")
-        } catch {
-            // ignore
-        }
     }
 }
