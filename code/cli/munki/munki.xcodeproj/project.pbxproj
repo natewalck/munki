@@ -461,6 +461,7 @@
 		C0AD962E2F3E58D80029A293 /* test_manifest.plist in Resources */ = {isa = PBXBuildFile; fileRef = C0AD96162F3E58D80029A293 /* test_manifest.plist */; };
 		C5CA7A022F3E58D80029A293 /* catalogsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7A012F3E58D80029A293 /* catalogsTests.swift */; };
 		C5CA7A042F3E58D80029A293 /* processremovalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7A032F3E58D80029A293 /* processremovalTests.swift */; };
+		C5CA7B022F3E58D80029A293 /* updatecheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7B012F3E58D80029A293 /* updatecheckTests.swift */; };
 		C0AD962F2F3E58D80029A293 /* analyzeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD96182F3E58D80029A293 /* analyzeTests.swift */; };
 		C0D0A0052FE1000000000001 /* paralleldownloadsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0052FE1000000000002 /* paralleldownloadsTests.swift */; };
 		C0AD96302F3E58D80029A293 /* appleupdatesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD96192F3E58D80029A293 /* appleupdatesTests.swift */; };
@@ -1009,6 +1010,7 @@
 		C0AD96162F3E58D80029A293 /* test_manifest.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = test_manifest.plist; sourceTree = "<group>"; };
 		C5CA7A012F3E58D80029A293 /* catalogsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = catalogsTests.swift; sourceTree = "<group>"; };
 		C5CA7A032F3E58D80029A293 /* processremovalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = processremovalTests.swift; sourceTree = "<group>"; };
+		C5CA7B012F3E58D80029A293 /* updatecheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = updatecheckTests.swift; sourceTree = "<group>"; };
 		C0AD96182F3E58D80029A293 /* analyzeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = analyzeTests.swift; sourceTree = "<group>"; };
 		C0D0A0052FE1000000000002 /* paralleldownloadsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = paralleldownloadsTests.swift; sourceTree = "<group>"; };
 		C0AD96192F3E58D80029A293 /* appleupdatesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = appleupdatesTests.swift; sourceTree = "<group>"; };
@@ -1634,6 +1636,7 @@
 				C0AD961A2F3E58D80029A293 /* cliutilsTests.swift */,
 				C5CA7A012F3E58D80029A293 /* catalogsTests.swift */,
 				C5CA7A032F3E58D80029A293 /* processremovalTests.swift */,
+				C5CA7B012F3E58D80029A293 /* updatecheckTests.swift */,
 				C0AD96FD2F3E58D80029A293 /* clientcertsTests.swift */,
 				C0AD961B2F3E58D80029A293 /* compareTests.swift */,
 				C0AD961C2F3E58D80029A293 /* downloadTests.swift */,
@@ -2541,6 +2544,7 @@
 				C0AD962F2F3E58D80029A293 /* analyzeTests.swift in Sources */,
 				C0D0A0052FE1000000000001 /* paralleldownloadsTests.swift in Sources */,
 				C5CA7A042F3E58D80029A293 /* processremovalTests.swift in Sources */,
+				C5CA7B022F3E58D80029A293 /* updatecheckTests.swift in Sources */,
 				C5CA7A022F3E58D80029A293 /* catalogsTests.swift in Sources */,
 				C0AD96302F3E58D80029A293 /* appleupdatesTests.swift in Sources */,
 				C0AD96312F3E58D80029A293 /* cliutilsTests.swift in Sources */,
