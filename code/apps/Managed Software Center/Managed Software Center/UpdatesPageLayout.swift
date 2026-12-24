@@ -70,7 +70,7 @@ private let pendingUpdatesHeader: [String: Any] = [
 /// Shown while Munki is busy, or if there is nothing to list
 private let statusResults: [String: Any] = [
     "type": "column", "alignment": "center", "show_if": "primary_status_text",
-    "padding_top": 100, "padding_bottom": 100, "blocks": [
+    "padding_top": 100, "padding_bottom": 120, "blocks": [
         ["type": "text", "text": "${primary_status_text}", "alignment": "center",
          "font_size": 20, "font_weight": "bold", "padding_bottom": 6],
         ["type": "text", "text": "${secondary_status_text}", "alignment": "center",
@@ -124,7 +124,7 @@ private let updateDescription: [String: Any] = [
 
 private let updateRow: [String: Any] = [
     "type": "column", "padding_top": 15, "blocks": [
-        ["type": "row", "spacing": 10, "padding_bottom": 8, "blocks": [
+        ["type": "row", "spacing": 10, "padding_bottom": 2, "blocks": [
             updateIcon(link: "${detail_link}"),
             ["type": "column", "spacing": 1, "blocks": [
                 updateName,
@@ -144,7 +144,7 @@ private let updateRow: [String: Any] = [
 
 private let appleUpdateRow: [String: Any] = [
     "type": "column", "padding_top": 15, "blocks": [
-        ["type": "row", "spacing": 10, "padding_bottom": 8, "blocks": [
+        ["type": "row", "spacing": 10, "padding_bottom": 2, "blocks": [
             updateIcon(link: "munki://appleupdates"),
             ["type": "column", "spacing": 1, "blocks": [
                 updateName.merging(["url": "munki://appleupdates"]) { $1 },
