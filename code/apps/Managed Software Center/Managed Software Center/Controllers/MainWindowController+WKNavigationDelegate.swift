@@ -40,10 +40,10 @@ extension MainWindowController: WKNavigationDelegate {
                 // if this is a MSC page, generate it!
                 if url.deletingLastPathComponent().path == htmlDir {
                     let filename = url.lastPathComponent
-                    if isMyItemsPage(filename) {
+                    if nativePage(named: pageName(fromFilename: filename)) != nil {
                         // not a web page
                         decisionHandler(.cancel)
-                        showMyItemsPage()
+                        load_page(filename)
                         return
                     }
                     do {
@@ -73,13 +73,13 @@ extension MainWindowController: WKNavigationDelegate {
     }
     
     /// Returns index of a sidebar item that has the given page. -1 if none
-    func sidebarHasItemWithURL(_ url: URL) -> Int {
+    func sidebarHasItemWithURL(_ url: String) -> Int {
+        // pages can have spaces in their names, which are written as %20 in some places
+        let page = unquote(url)
+        let normalizedPage = munkiURL(from: page)
         for (index, item) in sidebar_items.enumerated() {
-            if item.page == url.absoluteString {
-                return index
-            }
-            let munkiURL = munkiURL(from: url.absoluteString)
-            if item.page == munkiURL {
+            let itemPage = unquote(item.page)
+            if itemPage == page || itemPage == normalizedPage {
                 return index
             }
         }
@@ -98,26 +98,8 @@ extension MainWindowController: WKNavigationDelegate {
         } else {
             msc_debug_log("Requested URL is \(main_url)")
         }
-        // first try to find a matching sidebar item to highlight
-        let itemIndex = sidebarHasItemWithURL(main_url)
-        if itemIndex != -1 {
-            highlightSidebarItemByIndex(itemIndex)
-            return
-        }
-        // otherwise, attempt to figure out something relevant
-        if (pagename == "category-all.html" ||
-            pagename.hasPrefix("detail-") ||
-            pagename.hasPrefix("filter-") ||
-            pagename.hasPrefix("developer-")) {
-            highlightSidebarItemByPage(MunkiURL.software.rawValue)
-        } else if pagename == "categories.html" || pagename.hasPrefix("category-") {
-            highlightSidebarItemByPage(MunkiURL.categories.rawValue)
-        } else if pagename == "updates.html" || pagename.hasPrefix("updatedetail-") {
-            highlightSidebarItemByPage(MunkiURL.updates.rawValue)
-        } else {
-            // no idea what type of item it is, highlight nothing
-            highlightSidebarItemByPage("")
-        }
+        highlightSidebarItem(forPageURL: main_url.absoluteString,
+                             fallback: pagename == "updates.html" ? .updates : nil)
     }
     
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

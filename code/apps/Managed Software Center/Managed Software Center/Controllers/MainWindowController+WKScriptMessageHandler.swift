@@ -18,23 +18,7 @@ extension MainWindowController: WKScriptMessageHandler {
             installButtonClicked()
         }
         if message.name == "showButtonClicked" {
-            setAlertedToAppleUpdates(true)
-            if _obnoxiousNotificationMode {
-                // handles the case where we're in obnoxiousNotificationMode
-                alert_controller.presentAppleUpdates()
-            } else {
-                openSoftwareUpdatePrefsPane()
-            }
-        }
-        if message.name == "actionButtonClicked" {
-            if let item_name = message.body as? String {
-                actionButtonClicked(item_name)
-            }
-        }
-        if message.name == "changeSelectedCategory" {
-            if let category_name = message.body as? String {
-                changeSelectedCategory(category_name)
-            }
+            showAppleUpdatesButtonClicked()
         }
         if message.name == "updateOptionalInstallButtonClicked" {
             if let item_name = message.body as? String {
@@ -91,6 +75,18 @@ extension MainWindowController: WKScriptMessageHandler {
         }
     }
     
+    func showAppleUpdatesButtonClicked() {
+        // this method is called when the user clicks the Show button for
+        // Apple updates in the Updates view
+        setAlertedToAppleUpdates(true)
+        if _obnoxiousNotificationMode {
+            // handles the case where we're in obnoxiousNotificationMode
+            alert_controller.presentAppleUpdates()
+        } else {
+            openSoftwareUpdatePrefsPane()
+        }
+    }
+
     func installButtonClicked() {
         // this method is called from JavaScript when the user
         // clicks the Install button in the Updates view
@@ -156,7 +152,7 @@ extension MainWindowController: WKScriptMessageHandler {
     }
     
     func actionButtonClicked(_ item_name: String) {
-        // this method is called from JavaScript when the user clicks
+        // this method is called when the user clicks
         // the Install/Remove/Cancel button in the list or detail view
         if let item = optionalItem(forName: item_name) {
             var showAlert = true

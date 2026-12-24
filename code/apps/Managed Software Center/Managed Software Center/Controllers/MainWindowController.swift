@@ -663,22 +663,17 @@ class MainWindowController: NSWindowController {
         // Record the current page before updating the window mode, since that
         // update can intentionally navigate to Updates.
         let pageURL = webView.url
-        let filename = isShowingMyItems ? "myitems.html" : pageURL?.lastPathComponent ?? ""
+        let nativePage = currentNativePage
+        let filename = nativePage.map { $0.name + ".html" } ?? pageURL?.lastPathComponent ?? ""
         // Enable/disable controls as needed. If this selects Updates, it has
         // already performed the one navigation this refresh needs.
         let name = (filename as NSString).deletingPathExtension
         let key = name.components(separatedBy: "-")[0]
         let didLoadUpdatesPage = determineIfUpdateOnlyWindowOrUpdateAndOptionalWindowMode()
-        if !didLoadUpdatesPage {
+        if !didLoadUpdatesPage, let nativePage {
+            nativePage.refresh(in: self)
+        } else if !didLoadUpdatesPage {
             switch key {
-            case "detail", "updatedetail":
-                load_page(filename)
-            case "category", "filter", "developer":
-                updateListPage()
-            case "categories":
-                updateCategoriesPage()
-            case "myitems":
-                updateMyItemsPage()
             case "updates":
                 load_page("updates.html")
             default:
@@ -710,8 +705,6 @@ class MainWindowController: NSWindowController {
         wkContentController.add(self, name: "openExternalLink")
         wkContentController.add(self, name: "installButtonClicked")
         wkContentController.add(self, name: "showButtonClicked")
-        wkContentController.add(self, name: "actionButtonClicked")
-        wkContentController.add(self, name: "changeSelectedCategory")
         wkContentController.add(self, name: "updateOptionalInstallButtonClicked")
         wkContentController.add(self, name: "updateOptionalInstallButtonFinishAction")
         wkContentController.add(self, name: "downloadAnywayButtonClicked")
@@ -966,7 +959,7 @@ class MainWindowController: NSWindowController {
             }
             if let new_status = new_status {
                 item.status = new_status
-                updateDOMforOptionalItem(item)
+                displayStatus(of: item)
             }
         }
     }
@@ -987,7 +980,7 @@ class MainWindowController: NSWindowController {
             }
             if let new_status = new_status {
                 item.status = new_status
-                updateDOMforOptionalItem(item)
+                displayStatus(of: item)
             }
         }
     }
@@ -1092,78 +1085,24 @@ class MainWindowController: NSWindowController {
         }
     }
     
-    func updateCategoriesPage() {
-        // Update the Categories page with current data.
-        // Modifies the DOM to avoid ugly browser refresh
-        let items_html = buildCategoryItemsHTML()
-        setInnerHTML(items_html, elementID: "optional_installs_items")
-    }
-    
-    func updateListPage() {
-        // Update the optional items list page with current data.
-        // Modifies the DOM to avoid ugly browser refresh
-        let page_url = webView.url
-        let filename = page_url?.lastPathComponent ?? ""
-        let name = ((filename as NSString).deletingPathExtension) as String
-        let components = name.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
-        let key = String(components[0])
-        let value = String(components.count > 1 ? components[1] : "")
-        var category = ""
-        var our_filter = ""
-        var developer = ""
-        if key == "category" {
-            if value != "all" {
-                category = value
-            }
-        } else if key == "filter" {
-            our_filter = value
-        } else if key == "developer" {
-            developer = value
-        } else {
-            msc_debug_log("updateListPage unexpected error: current page filename is \(filename)")
-            return
-        }
-        msc_debug_log("updating software list page with " +
-                      "category: '\(category)', developer: '\(developer)', " +
-                      "filter: '\(our_filter)'")
-        let items_html = buildListPageItemsHTML(
-            category: category, developer: developer, filter: our_filter)
-        setInnerHTML(items_html, elementID: "optional_installs_items")
-    }
-    
     func load_page(_ name: String) {
-        // Tells the WebView to load a Munki-internal HTML page from htmlDir.
-        // `name` should be a page name (with or without ".html"). Path traversal
-        // outside htmlDir is blocked. Will not navigate to remote URLs — callers
+        // Displays one of our own pages. `name` should be a page name (with or
+        // without ".html"). Will not navigate to remote URLs — callers
         // that need to load an admin-configured http(s) URL must use load_url().
         msc_debug_log("load_page request for \(name)")
-        if isMyItemsPage(name) {
-            showMyItemsPage()
-            return
-        }
-        leaveMyItemsPage(openingNewPage: true)
-        let baseURL = URL(fileURLWithPath: htmlDir).standardizedFileURL
-        let requestURL = baseURL.appendingPathComponent(name).standardizedFileURL
-
-        let baseComponents = baseURL.pathComponents
-        let requestComponents = requestURL.pathComponents
-
-        guard requestComponents.starts(with: baseComponents) else {
-            msc_debug_log("Attempt to access file outside htmlDir: \(name)")
-            // since error.html doesn't exist, this ends up triggering buildItemNotFoundPage()
-            let errorURL = baseURL.appendingPathComponent("error.html")
-            webView.load(URLRequest(url: errorURL))
-            return
+        let pageName = pageName(fromFilename: name)
+        if !showNativePage(named: pageName) {
+            // the page is built when the web view asks for it
+            willRequestWebPage()
+            let request = URLRequest(
+                url: URL(fileURLWithPath: htmlDir).appendingPathComponent(pageName + ".html"),
+                cachePolicy: .reloadIgnoringLocalCacheData,
+                timeoutInterval: 10.0
+            )
+            webView.load(request)
         }
 
-        let request = URLRequest(
-            url: requestURL,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: 10.0
-        )
-        webView.load(request)
-
-        if name == "updates.html" {
+        if pageName == "updates" {
             if !_update_in_progress && NSApp.isActive {
                 // clear all earlier update notifications
                 // we'll do this in a background queue so as not to delay
@@ -1196,7 +1135,7 @@ class MainWindowController: NSWindowController {
             cachePolicy: .reloadIgnoringLocalCacheData,
             timeoutInterval: TimeInterval(10.0)
         )
-        leaveMyItemsPage(openingNewPage: true)
+        willRequestWebPage()
         webView.load(request)
     }
     
@@ -1348,7 +1287,7 @@ class MainWindowController: NSWindowController {
             let current_status = item.status
             //msc_log("user", "action_button_\(current_status)", item_name)
             displayUpdateCount()
-            updateDOMforOptionalItem(item)
+            displayStatus(of: item)
             
             if current_status == .installRequested || current_status == .removalRequested {
                 _alertedUserToOutstandingUpdates = false
@@ -1490,59 +1429,10 @@ class MainWindowController: NSWindowController {
         }
     }
 
-    func updateDOMforOptionalItem(_ item: OptionalItem) {
+    func displayStatus(of item: OptionalItem) {
         // Update displayed status of an item
-        let item_name = item["name"] as? String ?? ""
-        msc_debug_log("Called updateDOMforOptionalItem for \(item_name)")
-        if isShowingMyItems {
-            updateMyItemsPage(for: item)
-            return
-        }
-        let btn_id = "\(item_name)_action_button_text"
-        let status_line_id = "\(item_name)_status_text"
-        
-        webView.evaluateJavaScript("document.getElementById('\(btn_id)').className")  { (result, error) in
-            msc_debug_log("result: \(result ?? "<none>") error: \(String(describing: error))")
-            if error == nil {
-                var btn_classes = (result as? String ?? "").components(separatedBy: " ")
-                // filter out status class
-                btn_classes = btn_classes.filter(
-                    { ["msc-button-inner", "large", "small", "install-updates"].contains($0) }
-                )
-                if let item_status = item["status"] as? String {
-                    btn_classes.append(item_status)
-                    let btnClassName = btn_classes.joined(separator: " ")
-                    self.webView.evaluateJavaScript("document.getElementById('\(btn_id)').className = '\(btnClassName)'")
-                    self.webView.evaluateJavaScript("document.getElementById('\(status_line_id)').className = '\(item_status)'")
-                }
-                if btn_classes.contains("install-updates") {
-                    //(btn as! DOMHTMLElement).innerText = item["myitem_action_text"] as? String ?? ""
-                    self.setInnerText(item["myitem_action_text"] as? String ?? "", elementID: btn_id)
-                } else if btn_classes.contains("long_action_text") {
-                    //(btn as! DOMHTMLElement).innerText = item["long_action_text"] as? String ?? ""
-                    self.setInnerText(item["long_action_text"] as? String ?? "", elementID: btn_id)
-                } else {
-                    //(btn as! DOMHTMLElement).innerText = item["short_action_text"] as? String ?? ""
-                    self.setInnerText(item["short_action_text"] as? String ?? "", elementID: btn_id)
-                }
-                // use innerHTML instead of innerText because sometimes the status
-                // text contains html, like '<span class="warning">Some warning</span>'
-                self.setInnerHTML(item["status_text"] as? String ?? "", elementID: "\(item_name)_status_text_span")
-            }
-        }
-    }
-    
-    func changeSelectedCategory(_ category: String) {
-        // this method is called from JavaScript when the user
-        // changes the category selected in the sidebar popup
-        let all_categories_label = MSCLocalizedString(
-            "All Categories", comment: "AllCategoriesLabel")
-        let featured_label = MSCLocalizedString("Featured", comment: "FeaturedLabel")
-        if [all_categories_label, featured_label].contains(category) {
-            load_page("category-all.html")
-        } else {
-            load_page("category-\(category).html")
-        }
+        msc_debug_log("Displaying status of \(item["name"] as? String ?? "")")
+        currentNativePage?.update(item)
     }
     
     // MARK: IBActions
@@ -1613,8 +1503,8 @@ class MainWindowController: NSWindowController {
         setFilterStagedOSUpdate(false)
         checkForUpdates()
         URLCache.shared.removeAllCachedResponses()
-        if isShowingMyItems {
-            updateMyItemsPage()
+        if let currentNativePage {
+            currentNativePage.refresh(in: self)
         } else {
             webView.reload(sender)
         }
