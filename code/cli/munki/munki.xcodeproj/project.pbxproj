@@ -631,6 +631,48 @@
 		D3E1B0282F90000000DE0001 /* deploymentutillib.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3E1B0262F90000000DE0001 /* deploymentutillib.swift */; };
 		D3E1BF012F90000000DE0001 /* dateutils.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D66AD32D2DBBED009EF807 /* dateutils.swift */; };
 		D3E1BF022F90000000DE0001 /* makecatalogslib.swift in Sources */ = {isa = PBXBuildFile; fileRef = C013643B2C2DC529008DB215 /* makecatalogslib.swift */; };
+		ADFAC0B67E41C1038F5C3CF1 /* orderedtasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADECCEAC00932EBA0075DB1C /* orderedtasks.swift */; };
+		ADE74B8C34D7027B9A51E686 /* orderedtasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADECCEAC00932EBA0075DB1C /* orderedtasks.swift */; };
+		AD0DA48DDDF0BC238FDBF817 /* orderedtasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADECCEAC00932EBA0075DB1C /* orderedtasks.swift */; };
+		AD151F51C07D04027A0C2E2D /* orderedtasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADECCEAC00932EBA0075DB1C /* orderedtasks.swift */; };
+		AD6EE5AE2995B030DA75C269 /* orderedtasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADECCEAC00932EBA0075DB1C /* orderedtasks.swift */; };
+		ADF888139F583ADB6C20BD27 /* catalogencoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0CD2D6598C9248A745B8EE /* catalogencoder.swift */; };
+		AD2B0B239D8A2A7CE9E69BD3 /* catalogencoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0CD2D6598C9248A745B8EE /* catalogencoder.swift */; };
+		AD207925AF62E7E84F902206 /* catalogencoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0CD2D6598C9248A745B8EE /* catalogencoder.swift */; };
+		ADC329BFC1A946C482BD0469 /* catalogencoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0CD2D6598C9248A745B8EE /* catalogencoder.swift */; };
+		AD9D9A3261442ED27162CFE1 /* catalogencoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0CD2D6598C9248A745B8EE /* catalogencoder.swift */; };
+		ADAD523D2AB6B754E2991F25 /* catalogentry.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADD740C52F18FE0BCC49F9F5 /* catalogentry.swift */; };
+		AD15A8341BBFB54FD50B1192 /* catalogentry.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADD740C52F18FE0BCC49F9F5 /* catalogentry.swift */; };
+		ADC13FB5FD0B1A897B862ECF /* catalogentry.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADD740C52F18FE0BCC49F9F5 /* catalogentry.swift */; };
+		ADBB52953CCDBB00FCA9DFB3 /* catalogentry.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADD740C52F18FE0BCC49F9F5 /* catalogentry.swift */; };
+		ADB9595BF593FC2E8A1D411B /* catalogentry.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADD740C52F18FE0BCC49F9F5 /* catalogentry.swift */; };
+		ADCF16321F17686C2807D60A /* repocleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD839F6017B03E9AD1C29F33 /* repocleaner.swift */; };
+		AD194F252E5C2B92C0A49FB5 /* repocleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD839F6017B03E9AD1C29F33 /* repocleaner.swift */; };
+		AD975D1E7976FDDEEB2E32AF /* repocleanplan.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD1F0B5F0B36815A99E95916 /* repocleanplan.swift */; };
+		AD5E3F14F62BC087B1806C16 /* repocleanplan.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD1F0B5F0B36815A99E95916 /* repocleanplan.swift */; };
+		AD81FC7F3DC54FAB5BE1FD82 /* repopkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADCB8FA65C9E93B32E33246E /* repopkginfo.swift */; };
+		ADB805F465E909E1F99E605F /* repopkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADCB8FA65C9E93B32E33246E /* repopkginfo.swift */; };
+		AD3BF01B63EC1A4D25E99575 /* iconimport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD85B0131D55B8DF61260579 /* iconimport.swift */; };
+		ADDE0863955730FA414E97DC /* iconimport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD85B0131D55B8DF61260579 /* iconimport.swift */; };
+		ADF7389A1A322FC2F65A75F5 /* catalogdatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB60E31CD4319C977621FBF /* catalogdatabase.swift */; };
+		ADB203164D22DDBEFF738BE8 /* catalogdatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB60E31CD4319C977621FBF /* catalogdatabase.swift */; };
+		AD6D489679B1CD185E63B80B /* catalogdatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB60E31CD4319C977621FBF /* catalogdatabase.swift */; };
+		ADF754925E41038BB7DF70D3 /* installsitems.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD350FD1D1822F797749FBD8 /* installsitems.swift */; };
+		ADAB5140873C13A39B3B6B3A /* installsitems.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD350FD1D1822F797749FBD8 /* installsitems.swift */; };
+		AD009EF2648864E4314EB442 /* installsitems.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD350FD1D1822F797749FBD8 /* installsitems.swift */; };
+		AD786DDBC4799052EAA6C0C8 /* installsitems.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD350FD1D1822F797749FBD8 /* installsitems.swift */; };
+		AD5D238EBB3018FC01B68CC5 /* dmgpkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD3BBF5DD503BFD06A1CA1BE /* dmgpkginfo.swift */; };
+		AD1CA5015E240983C1CCB1E6 /* dmgpkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD3BBF5DD503BFD06A1CA1BE /* dmgpkginfo.swift */; };
+		ADDCC7E6AB4BA00452DBAF82 /* dmgpkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD3BBF5DD503BFD06A1CA1BE /* dmgpkginfo.swift */; };
+		AD923850A18953C1C2711450 /* dmgpkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD3BBF5DD503BFD06A1CA1BE /* dmgpkginfo.swift */; };
+		ADBDD9EF09F536C96DA5A849 /* MIrepo.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADCC76E387E3FA54900D2727 /* MIrepo.swift */; };
+		AD2CAF799E944E23C78F486E /* MIinteractive.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADA0C7CC49C141FE4F2B15D2 /* MIinteractive.swift */; };
+		AD0140DA880628823F2129AC /* FileRepo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07A6FD52C2B7F2100090743 /* FileRepo.swift */; };
+		AD2CD8DCAB86D9FA9A3D9D16 /* repoutils.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D00FA72C45814F0021DA9C /* repoutils.swift */; };
+		AD1F121E24C986FA7E00E05C /* makecatalogsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADF416381813C7D0B18F3DA3 /* makecatalogsTests.swift */; };
+		ADAA4F01B52BD17DCD85A703 /* orderedtasksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB555BD95C2065FF20E620E /* orderedtasksTests.swift */; };
+		AD77AF28076D606938EA8CE3 /* repocleanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD2D863AFF05D72391330CB1 /* repocleanTests.swift */; };
+		ADDFBF6A5964CB8F1212B9B5 /* catalogdatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD668FCD8F3743A595710EAB /* catalogdatabaseTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -991,6 +1033,22 @@
 		D3E1B0052F90000000DE0001 /* deploymentutil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = deploymentutil.swift; sourceTree = "<group>"; };
 		D3E1B0062F90000000DE0001 /* deploymentutil.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = deploymentutil.entitlements; sourceTree = "<group>"; };
 		D3E1B0262F90000000DE0001 /* deploymentutillib.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = deploymentutillib.swift; sourceTree = "<group>"; };
+		ADECCEAC00932EBA0075DB1C /* orderedtasks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = orderedtasks.swift; sourceTree = "<group>"; };
+		AD0CD2D6598C9248A745B8EE /* catalogencoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = catalogencoder.swift; sourceTree = "<group>"; };
+		ADD740C52F18FE0BCC49F9F5 /* catalogentry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = catalogentry.swift; sourceTree = "<group>"; };
+		AD839F6017B03E9AD1C29F33 /* repocleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = repocleaner.swift; sourceTree = "<group>"; };
+		AD1F0B5F0B36815A99E95916 /* repocleanplan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = repocleanplan.swift; sourceTree = "<group>"; };
+		ADCB8FA65C9E93B32E33246E /* repopkginfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = repopkginfo.swift; sourceTree = "<group>"; };
+		AD85B0131D55B8DF61260579 /* iconimport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iconimport.swift; sourceTree = "<group>"; };
+		ADB60E31CD4319C977621FBF /* catalogdatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = catalogdatabase.swift; sourceTree = "<group>"; };
+		AD350FD1D1822F797749FBD8 /* installsitems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = installsitems.swift; sourceTree = "<group>"; };
+		AD3BBF5DD503BFD06A1CA1BE /* dmgpkginfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = dmgpkginfo.swift; sourceTree = "<group>"; };
+		ADCC76E387E3FA54900D2727 /* MIrepo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIrepo.swift; sourceTree = "<group>"; };
+		ADA0C7CC49C141FE4F2B15D2 /* MIinteractive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIinteractive.swift; sourceTree = "<group>"; };
+		ADF416381813C7D0B18F3DA3 /* makecatalogsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = makecatalogsTests.swift; sourceTree = "<group>"; };
+		ADB555BD95C2065FF20E620E /* orderedtasksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = orderedtasksTests.swift; sourceTree = "<group>"; };
+		AD2D863AFF05D72391330CB1 /* repocleanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = repocleanTests.swift; sourceTree = "<group>"; };
+		AD668FCD8F3743A595710EAB /* catalogdatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = catalogdatabaseTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1167,10 +1225,19 @@
 				C013643E2C2DCA5C008DB215 /* admincommon.swift */,
 				C01CE24A2CA7ADD400542FA1 /* configure.swift */,
 				C013643B2C2DC529008DB215 /* makecatalogslib.swift */,
+				ADD740C52F18FE0BCC49F9F5 /* catalogentry.swift */,
+				AD0CD2D6598C9248A745B8EE /* catalogencoder.swift */,
 				D3E1B0262F90000000DE0001 /* deploymentutillib.swift */,
 				C030A9BA2C3F4CF4007F0B34 /* munkiimportlib.swift */,
+				ADB60E31CD4319C977621FBF /* catalogdatabase.swift */,
+				AD85B0131D55B8DF61260579 /* iconimport.swift */,
+				ADCB8FA65C9E93B32E33246E /* repopkginfo.swift */,
+				AD1F0B5F0B36815A99E95916 /* repocleanplan.swift */,
+				AD839F6017B03E9AD1C29F33 /* repocleaner.swift */,
 				C030A9C62C41F32E007F0B34 /* munkiimportOptions.swift */,
 				C07074E12C3489FA00B86310 /* pkginfolib.swift */,
+				AD3BBF5DD503BFD06A1CA1BE /* dmgpkginfo.swift */,
+				AD350FD1D1822F797749FBD8 /* installsitems.swift */,
 				C030A99E2C3B4F04007F0B34 /* pkginfoOptions.swift */,
 				C030A9F52C435183007F0B34 /* readline.swift */,
 			);
@@ -1219,6 +1286,8 @@
 			children = (
 				C05764B02DD57CFF00FEF66A /* munkiimport.entitlements */,
 				C030A9CF2C41F798007F0B34 /* munkiimport.swift */,
+				ADA0C7CC49C141FE4F2B15D2 /* MIinteractive.swift */,
+				ADCC76E387E3FA54900D2727 /* MIrepo.swift */,
 			);
 			path = munkiimport;
 			sourceTree = "<group>";
@@ -1397,6 +1466,7 @@
 				C07074E42C34910F00B86310 /* osutils.swift */,
 				C07074E72C34932400B86310 /* pkgutils.swift */,
 				C01364422C2DD1BA008DB215 /* plistutils.swift */,
+				ADECCEAC00932EBA0075DB1C /* orderedtasks.swift */,
 				C0D9C2A22C61939E0019A067 /* scriptutils.swift */,
 				C008A0552D25B20E0073ADBA /* stderrout.swift */,
 				C0EC07482EF4AE620051894F /* stringutils.swift */,
@@ -1520,6 +1590,10 @@
 				C0AD96202F3E58D80029A293 /* installationstateTests.swift */,
 				C0AD96212F3E58D80029A293 /* keychainTests.swift */,
 				C0AD96222F3E58D80029A293 /* makepkginfolibTests.swift */,
+				AD668FCD8F3743A595710EAB /* catalogdatabaseTests.swift */,
+				AD2D863AFF05D72391330CB1 /* repocleanTests.swift */,
+				ADB555BD95C2065FF20E620E /* orderedtasksTests.swift */,
+				ADF416381813C7D0B18F3DA3 /* makecatalogsTests.swift */,
 				C0AD96232F3E58D80029A293 /* manifestsTests.swift */,
 				C0AD96242F3E58D80029A293 /* pkgutilsTests.swift */,
 				C0AD96252F3E58D80029A293 /* plistutilsTests.swift */,
@@ -2166,6 +2240,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AD5D238EBB3018FC01B68CC5 /* dmgpkginfo.swift in Sources */,
+				ADF754925E41038BB7DF70D3 /* installsitems.swift in Sources */,
 				D3E1A0102F90000000DE0001 /* deployment.swift in Sources */,
 				C030A9B82C3DF7DA007F0B34 /* fileutils.swift in Sources */,
 				C0684E432DC580850091E774 /* dmgutils.swift in Sources */,
@@ -2197,6 +2273,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AD2CAF799E944E23C78F486E /* MIinteractive.swift in Sources */,
+				ADBDD9EF09F536C96DA5A849 /* MIrepo.swift in Sources */,
+				AD1CA5015E240983C1CCB1E6 /* dmgpkginfo.swift in Sources */,
+				ADAB5140873C13A39B3B6B3A /* installsitems.swift in Sources */,
+				ADF7389A1A322FC2F65A75F5 /* catalogdatabase.swift in Sources */,
+				AD3BF01B63EC1A4D25E99575 /* iconimport.swift in Sources */,
+				AD15A8341BBFB54FD50B1192 /* catalogentry.swift in Sources */,
+				AD2B0B239D8A2A7CE9E69BD3 /* catalogencoder.swift in Sources */,
+				ADE74B8C34D7027B9A51E686 /* orderedtasks.swift in Sources */,
 				D3E1A0112F90000000DE0001 /* deployment.swift in Sources */,
 				C030A9D42C41F849007F0B34 /* munkiimportOptions.swift in Sources */,
 				C0D00FBA2C45BCB90021DA9C /* errors.swift in Sources */,
@@ -2348,6 +2433,21 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ADDFBF6A5964CB8F1212B9B5 /* catalogdatabaseTests.swift in Sources */,
+				AD77AF28076D606938EA8CE3 /* repocleanTests.swift in Sources */,
+				ADAA4F01B52BD17DCD85A703 /* orderedtasksTests.swift in Sources */,
+				AD1F121E24C986FA7E00E05C /* makecatalogsTests.swift in Sources */,
+				AD2CD8DCAB86D9FA9A3D9D16 /* repoutils.swift in Sources */,
+				AD0140DA880628823F2129AC /* FileRepo.swift in Sources */,
+				ADDCC7E6AB4BA00452DBAF82 /* dmgpkginfo.swift in Sources */,
+				AD009EF2648864E4314EB442 /* installsitems.swift in Sources */,
+				AD6D489679B1CD185E63B80B /* catalogdatabase.swift in Sources */,
+				ADB805F465E909E1F99E605F /* repopkginfo.swift in Sources */,
+				AD5E3F14F62BC087B1806C16 /* repocleanplan.swift in Sources */,
+				AD194F252E5C2B92C0A49FB5 /* repocleaner.swift in Sources */,
+				ADC13FB5FD0B1A897B862ECF /* catalogentry.swift in Sources */,
+				AD207925AF62E7E84F902206 /* catalogencoder.swift in Sources */,
+				AD0DA48DDDF0BC238FDBF817 /* orderedtasks.swift in Sources */,
 				C0AD97002F61A0000029A293 /* BlockingApplicationMetadata.swift in Sources */,
 				C0684E9B2DC7E5700091E774 /* manifests.swift in Sources */,
 				C0684E6C2DC73C150091E774 /* plistutils.swift in Sources */,
@@ -2535,6 +2635,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AD923850A18953C1C2711450 /* dmgpkginfo.swift in Sources */,
+				AD786DDBC4799052EAA6C0C8 /* installsitems.swift in Sources */,
+				ADB203164D22DDBEFF738BE8 /* catalogdatabase.swift in Sources */,
+				ADDE0863955730FA414E97DC /* iconimport.swift in Sources */,
+				ADBB52953CCDBB00FCA9DFB3 /* catalogentry.swift in Sources */,
+				ADC329BFC1A946C482BD0469 /* catalogencoder.swift in Sources */,
+				AD151F51C07D04027A0C2E2D /* orderedtasks.swift in Sources */,
 				C0011CB92C7F86480004ED70 /* distributednotifications.swift in Sources */,
 				C07A9D9B2C83DDD000D5D4B2 /* installinfo.swift in Sources */,
 				C01364442C2DD1BA008DB215 /* plistutils.swift in Sources */,
@@ -2635,6 +2742,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ADAD523D2AB6B754E2991F25 /* catalogentry.swift in Sources */,
+				ADF888139F583ADB6C20BD27 /* catalogencoder.swift in Sources */,
+				ADFAC0B67E41C1038F5C3CF1 /* orderedtasks.swift in Sources */,
 				D3E1A0122F90000000DE0001 /* deployment.swift in Sources */,
 				C07A6FDC2C2CF19600090743 /* cliutils.swift in Sources */,
 				C0D00FA32C457E5F0021DA9C /* fileutils.swift in Sources */,
@@ -2694,6 +2804,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AD81FC7F3DC54FAB5BE1FD82 /* repopkginfo.swift in Sources */,
+				AD975D1E7976FDDEEB2E32AF /* repocleanplan.swift in Sources */,
+				ADCF16321F17686C2807D60A /* repocleaner.swift in Sources */,
+				ADB9595BF593FC2E8A1D411B /* catalogentry.swift in Sources */,
+				AD9D9A3261442ED27162CFE1 /* catalogencoder.swift in Sources */,
+				AD6EE5AE2995B030DA75C269 /* orderedtasks.swift in Sources */,
 				D3E1A0132F90000000DE0001 /* deployment.swift in Sources */,
 				C0BF62DC2CEC07710030885D /* RepoFactory.swift in Sources */,
 				C0BF62E02CEC07E00030885D /* versionutils.swift in Sources */,
