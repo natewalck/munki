@@ -232,7 +232,7 @@ class ProcessRunner {
         _ = fcntl(fileDescriptor, F_SETFL, fcntl(fileDescriptor, F_GETFL) | O_NONBLOCK)
         let source = DispatchSource.makeReadSource(
             fileDescriptor: fileDescriptor,
-            queue: DispatchQueue(label: "com.googlecode.munki.ProcessRunner.output")
+            queue: .forCaller(label: "com.googlecode.munki.ProcessRunner.output")
         )
         var buffer = [UInt8](repeating: 0, count: 65536)
         var pendingData = Data()
@@ -279,7 +279,7 @@ class ProcessRunner {
         #endif
         let data = Data(stdIn.utf8)
         // this blocks if there's more input than the pipe can hold, so don't do it here
-        DispatchQueue(label: "com.googlecode.munki.ProcessRunner.input").async {
+        DispatchQueue.forCaller(label: "com.googlecode.munki.ProcessRunner.input").async {
             try? fileHandle.write(contentsOf: data)
             try? fileHandle.close()
         }
@@ -290,7 +290,7 @@ class ProcessRunner {
     private func whenFinished(deadline: DispatchTime?, completion: @escaping (Bool) -> Void) {
         // The steps run on this queue, not in the waiting task or thread, so a busy
         // system that is slow to resume the caller can't stretch the time limits.
-        let queue = DispatchQueue(label: "com.googlecode.munki.ProcessRunner")
+        let queue = DispatchQueue.forCaller(label: "com.googlecode.munki.ProcessRunner")
         runningProcess.whenEmpty(orAt: deadline, on: queue) { [self] exited in
             guard exited else {
                 cancel()
@@ -306,6 +306,25 @@ class ProcessRunner {
                 completion(true)
             }
         }
+    }
+}
+
+private extension DispatchQueue {
+    /// Returns a serial queue that runs at no lower priority than the calling thread, which is
+    /// going to wait for its work. A semaphore doesn't raise the priority of what it waits for,
+    /// so on a busy system a higher priority caller could otherwise be held up.
+    static func forCaller(label: String) -> DispatchQueue {
+        #if canImport(Darwin)
+            switch qos_class_self() {
+            case QOS_CLASS_USER_INTERACTIVE:
+                return DispatchQueue(label: label, qos: .userInteractive)
+            case QOS_CLASS_USER_INITIATED:
+                return DispatchQueue(label: label, qos: .userInitiated)
+            default:
+                break
+            }
+        #endif
+        return DispatchQueue(label: label)
     }
 }
 
