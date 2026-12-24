@@ -80,9 +80,9 @@
 		C01792DC2C6FFAC6008CBC22 /* catalogs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792DB2C6FFAC6008CBC22 /* catalogs.swift */; };
 		C01792DD2C6FFAC6008CBC22 /* catalogs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792DB2C6FFAC6008CBC22 /* catalogs.swift */; };
 		C01792DF2C73B1D3008CBC22 /* analyze.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792DE2C73B1D3008CBC22 /* analyze.swift */; };
-		C0D0A0042FE1000000000001 /* paralleldownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0042FE1000000000002 /* paralleldownloads.swift */; };
+		C0D0A0062FE1000000000001 /* paralleldownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0062FE1000000000002 /* paralleldownloads.swift */; };
 		C01792E02C73B1D3008CBC22 /* analyze.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792DE2C73B1D3008CBC22 /* analyze.swift */; };
-		C0D0A0042FE1000000000003 /* paralleldownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0042FE1000000000002 /* paralleldownloads.swift */; };
+		C0D0A0062FE1000000000003 /* paralleldownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0062FE1000000000002 /* paralleldownloads.swift */; };
 		C01792E22C73B590008CBC22 /* compare.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792E12C73B590008CBC22 /* compare.swift */; };
 		C01792E32C73B590008CBC22 /* compare.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792E12C73B590008CBC22 /* compare.swift */; };
 		C01792E52C73FFD4008CBC22 /* installationstate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792E42C73FFD4008CBC22 /* installationstate.swift */; };
@@ -329,7 +329,7 @@
 		C0684E7E2DC7C3850091E774 /* osutils.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07074E42C34910F00B86310 /* osutils.swift */; };
 		C0684E7F2DC7C3AE0091E774 /* info.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0209B882C63DDF1007664A0 /* info.swift */; };
 		C0684E822DC7C51C0091E774 /* analyze.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792DE2C73B1D3008CBC22 /* analyze.swift */; };
-		C0D0A0042FE1000000000004 /* paralleldownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0042FE1000000000002 /* paralleldownloads.swift */; };
+		C0D0A0062FE1000000000004 /* paralleldownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0062FE1000000000002 /* paralleldownloads.swift */; };
 		C0684E832DC7C54E0091E774 /* catalogs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792DB2C6FFAC6008CBC22 /* catalogs.swift */; };
 		C0684E842DC7C5830091E774 /* facts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07AED652C66D0A000DE6119 /* facts.swift */; };
 		C0684E852DC7C6220091E774 /* download.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01792D52C6E58D1008CBC22 /* download.swift */; };
@@ -878,7 +878,7 @@
 		C01792D82C6EC09C008CBC22 /* urls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = urls.swift; sourceTree = "<group>"; };
 		C01792DB2C6FFAC6008CBC22 /* catalogs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = catalogs.swift; sourceTree = "<group>"; };
 		C01792DE2C73B1D3008CBC22 /* analyze.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = analyze.swift; sourceTree = "<group>"; };
-		C0D0A0042FE1000000000002 /* paralleldownloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = paralleldownloads.swift; sourceTree = "<group>"; };
+		C0D0A0062FE1000000000002 /* paralleldownloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = paralleldownloads.swift; sourceTree = "<group>"; };
 		C01792E12C73B590008CBC22 /* compare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = compare.swift; sourceTree = "<group>"; };
 		C01792E42C73FFD4008CBC22 /* installationstate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = installationstate.swift; sourceTree = "<group>"; };
 		C01792E72C74F989008CBC22 /* selfservice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = selfservice.swift; sourceTree = "<group>"; };
@@ -1501,7 +1501,7 @@
 			isa = PBXGroup;
 			children = (
 				C01792DE2C73B1D3008CBC22 /* analyze.swift */,
-				C0D0A0042FE1000000000002 /* paralleldownloads.swift */,
+				C0D0A0062FE1000000000002 /* paralleldownloads.swift */,
 				C01792ED2C75187E008CBC22 /* autoconfig.swift */,
 				C01792DB2C6FFAC6008CBC22 /* catalogs.swift */,
 				C01792E12C73B590008CBC22 /* compare.swift */,
@@ -2484,7 +2484,7 @@
 				C0684E792DC7BF2F0091E774 /* prefs.swift in Sources */,
 				C0684E8E2DC7E2D10091E774 /* dateutils.swift in Sources */,
 				C0684E822DC7C51C0091E774 /* analyze.swift in Sources */,
-				C0D0A0042FE1000000000004 /* paralleldownloads.swift in Sources */,
+				C0D0A0062FE1000000000004 /* paralleldownloads.swift in Sources */,
 				C0684E932DC7E3830091E774 /* bootstrapping.swift in Sources */,
 				C0684E692DC73B530091E774 /* pkgutils.swift in Sources */,
 				C0684E842DC7C5830091E774 /* facts.swift in Sources */,
@@ -2658,7 +2658,7 @@
 				C0D0A0012FE1000000000004 /* gurlsessions.swift in Sources */,
 				C07AED632C66CFBD00DE6119 /* appinventory.swift in Sources */,
 				C01792DF2C73B1D3008CBC22 /* analyze.swift in Sources */,
-				C0D0A0042FE1000000000001 /* paralleldownloads.swift in Sources */,
+				C0D0A0062FE1000000000001 /* paralleldownloads.swift in Sources */,
 				C043ED232C483EEE0047C025 /* rmpkgs.swift in Sources */,
 				C01792D92C6EC09C008CBC22 /* urls.swift in Sources */,
 				C0209B862C63C9FD007664A0 /* stoprequested.swift in Sources */,
@@ -2760,7 +2760,7 @@
 				C013644A2C2F8EFE008DB215 /* GitFileRepo.swift in Sources */,
 				C0D9C2A42C61939E0019A067 /* scriptutils.swift in Sources */,
 				C01792E02C73B1D3008CBC22 /* analyze.swift in Sources */,
-				C0D0A0042FE1000000000003 /* paralleldownloads.swift in Sources */,
+				C0D0A0062FE1000000000003 /* paralleldownloads.swift in Sources */,
 				C043ED242C483EEE0047C025 /* rmpkgs.swift in Sources */,
 				C0D9C2842C5EA33C0019A067 /* client.swift in Sources */,
 				C0D9C2822C5EA2A00019A067 /* common.swift in Sources */,
