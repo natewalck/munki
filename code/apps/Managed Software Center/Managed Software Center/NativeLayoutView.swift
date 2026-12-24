@@ -107,6 +107,7 @@ private struct LayoutBlockView: View {
         switch block.kind {
         case .text:
             styledText
+                .accessibilityIdentifier(textIdentifier)
         case .image:
             LayoutImage(source: block.source.resolved(with: item.values),
                         width: style.width ?? style.height ?? 32,
@@ -133,6 +134,7 @@ private struct LayoutBlockView: View {
             }
             .buttonStyle(PillButtonStyle(style: style))
             .disabled(LayoutBlockView.inactiveStatuses.contains(item.status))
+            .accessibilityIdentifier(item.id.isEmpty ? "" : "action-\(item.id)")
         case .row:
             HStack(alignment: .top, spacing: style.spacing) {
                 children
@@ -164,6 +166,13 @@ private struct LayoutBlockView: View {
 
     private var children: some View {
         LayoutBlocksView(blocks: block.blocks, item: item, model: model, pageWidth: pageWidth)
+    }
+
+    // Rows can have buttons with the same label, so UI tests find an item's button
+    // and status by these identifiers: action-<item name> and status-<item name>
+    private var textIdentifier: String {
+        let isStatus = !item.id.isEmpty && block.text.placeholders.contains("status_text")
+        return isStatus ? "status-\(item.id)" : ""
     }
 
     private var linkLabel: String {
