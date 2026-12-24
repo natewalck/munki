@@ -56,33 +56,23 @@ func getIBridgeInfo() async -> PlistDict {
 }
 
 /// Uses system profiler to get active IP addresses for this machine
-/// kind must be one of 'IPv4' or 'IPv6'
 /// NOTE this does not return any utun addresses.
-func getIPAddresses(_ kind: String) async -> [String] {
-    var ipAddresses = [String]()
+func getIPAddresses() async -> (ipv4: [String], ipv6: [String]) {
     let tool = "/usr/sbin/system_profiler"
     let arguments = ["SPNetworkDataType", "-xml"]
     let result = await runCliAsync(tool, arguments: arguments)
-    if result.exitcode != 0 {
-        return ipAddresses
+    guard result.exitcode == 0,
+          // system_profiler xml is an array
+          let plist = try? readPlist(fromString: result.output) as? [PlistDict],
+          let items = plist.first?["_items"] as? [PlistDict]
+    else {
+        return ([], [])
     }
-    do {
-        if let plist = try readPlist(fromString: result.output) as? [PlistDict],
-           // system_profiler xml is an array
-           let items = plist[0]["_items"] as? [PlistDict]
-        {
-            for item in items {
-                if let addressType = item[kind] as? PlistDict,
-                   let addresses = addressType["Addresses"] as? [String]
-                {
-                    ipAddresses += addresses
-                }
-            }
-        }
-    } catch {
-        return ipAddresses
+
+    func addresses(_ kind: String) -> [String] {
+        return items.flatMap { ($0[kind] as? PlistDict)?["Addresses"] as? [String] ?? [] }
     }
-    return ipAddresses
+    return (addresses("IPv4"), addresses("IPv6"))
 }
 
 // MARK: IOKit helpers
