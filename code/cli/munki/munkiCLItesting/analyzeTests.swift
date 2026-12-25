@@ -906,7 +906,7 @@ extension manifestsTests {
 
         private func circularRequirementWarnings(_ name: String) -> [String] {
             (Report.shared.retrieve(key: "Warnings") as? [String] ?? []).filter {
-                $0.hasPrefix("Circular requirement: \(name)-")
+                $0.hasPrefix("WARNING: Circular requirement: \(name)-")
             }
         }
 
