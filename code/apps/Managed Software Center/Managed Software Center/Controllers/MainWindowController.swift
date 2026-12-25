@@ -9,12 +9,6 @@
 import Cocoa
 import WebKit
 
-struct SidebarItem {
-    let title: String
-    let icon: String
-    let page: String
-}
-
 class MainWindowController: NSWindowController {
     var mainWindowConfigurationComplete = false
     var _alertedUserToOutstandingUpdates = false
@@ -24,7 +18,13 @@ class MainWindowController: NSWindowController {
     var cached_self_service = SelfService()
     var alert_controller = MSCAlertController()
 
-    lazy var sidebar_items: [SidebarItem] = getSidebarItems()
+    lazy var sidebar = SidebarModel(items: getSidebarItems()) { [weak self] index in
+        self?.sidebarItemClicked(at: index)
+    }
+    lazy var sidebarViewController = SidebarViewController(model: sidebar)
+    let mainContentViewController = MainContentViewController()
+
+    var sidebar_items: [SidebarItem] { return sidebar.items }
     
     // status properties
     var _status_title = ""
@@ -33,18 +33,15 @@ class MainWindowController: NSWindowController {
     var forceFrontmost = false
     
     // Cocoa UI binding properties
-    @IBOutlet weak var sidebarViewController: SidebarViewController!
-    @IBOutlet weak var mainContentViewController: MainContentViewController!
     @IBOutlet weak var toolbar: NSToolbar!
-    @IBOutlet weak var searchField: NSSearchField!
-    @IBOutlet weak var sidebarList: NSOutlineView!
     @IBOutlet weak var navigateBackMenuItem: NSMenuItem!
     @IBOutlet weak var findMenuItem: NSMenuItem!
     @IBOutlet weak var reloadPageMenuItem: NSMenuItem!
     @IBOutlet weak var navigateMenu: NSMenuItem!
     
-    @IBOutlet weak var webViewPlaceholder: NSView!
-    var webView: WKWebView!
+    /// Shows web sites that were added to the sidebar. Nil until the first one is opened, since
+    /// a web view starts processes of its own.
+    var webView: WKWebView?
     var nativePages = NativePageState()
     
     var blurredBackground: BackgroundBlurrer?
@@ -83,6 +80,7 @@ class MainWindowController: NSWindowController {
         #endif
         splitViewController.addSplitViewItem(mainContentItem)
         self.splitViewController = splitViewController
+        window?.initialFirstResponder = mainContentViewController.view
         // TODO: remove this hack. (Adding sidebar causes the window to expand, this resets it)
         if let window, originalFrame != .zero {
             window.setFrame(originalFrame, display: true)
@@ -98,14 +96,14 @@ class MainWindowController: NSWindowController {
                 navigateMenu.items.removeLast(itemCount - navigateMenuStaticItemCount)
             }
             // add an item for each sidebar item
-            var index = 1
-            for sidebarItem in sidebarItems {
-                let key = index < 10 ? String(index) : ""
+            for (index, sidebarItem) in sidebarItems.enumerated() {
+                let key = index < 9 ? String(index + 1) : ""
                 let menuItem = NSMenuItem(
-                    title: sidebarItem.title.localized(withComment: "\(sidebarItem.title) label"),
+                    title: sidebarItem.localizedTitle,
                     action: #selector(navigationMenuItemClicked),
                     keyEquivalent: key
                 )
+                menuItem.tag = index
                 if #available(macOS 26.0, *) {
                     if let image = NSImage(named: NSImage.Name(sidebarItem.icon))?.copy() as? NSImage {
                         // we make a copy since we're resizing it and this same image is
@@ -121,7 +119,6 @@ class MainWindowController: NSWindowController {
                     }
                 }
                 navigateMenu.items.append(menuItem)
-                index += 1
             }
         }
     }
@@ -258,28 +255,14 @@ class MainWindowController: NSWindowController {
     }
     
     @objc func navigationMenuItemClicked(_ sender: NSMenuItem) {
-        let itemTitle = sender.title
-        for (index, item) in sidebar_items.enumerated() {
-            if item.title == itemTitle {
-                clearSearchField()
-                highlightSidebarItemByIndex(index)
-                loadSidebarItemPage(item.page)
-                break
-            }
-        }
+        sidebar.openItem(at: sender.tag)
     }
 
-    @objc func sidebarItemClicked() {
-        // On macOS 27 the action can arrive before selectedRow is updated.
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            let row = self.sidebarList.selectedRow
-            guard row >= 0, row < self.sidebar_items.count else { return }
-            let page = self.sidebar_items[row].page
-            msc_debug_log("Sidebar route row \(row): \(page)")
-            self.clearSearchField()
-            self.loadSidebarItemPage(page)
-        }
+    func sidebarItemClicked(at index: Int) {
+        let page = sidebar_items[index].page
+        msc_debug_log("Sidebar route row \(index): \(page)")
+        clearSearchField()
+        loadSidebarItemPage(page)
     }
 
     func appShouldTerminate() -> NSApplication.TerminateReply {
@@ -331,9 +314,8 @@ class MainWindowController: NSWindowController {
     
     func currentPageIsUpdatesPage() -> Bool {
         // return true if current tab selected is Updates
-        let row = sidebarList.selectedRow
-        guard row >= 0, row < sidebar_items.count else { return false }
-        return sidebar_items[row].page == MunkiURL.updates.rawValue
+        guard let selection = sidebar.selection else { return false }
+        return sidebar_items[selection].page == MunkiURL.updates.rawValue
     }
     
     func blurBackground() {
@@ -521,23 +503,16 @@ class MainWindowController: NSWindowController {
     
     /// Selects the sidebar item by index
     func highlightSidebarItemByIndex(_ index: Int) {
-        sidebarList.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        sidebar.selection = index
     }
     
-    /// Selects the sidebar item with a matching page URL
+    /// Selects the sidebar item with a matching page URL, or nothing if there is none
     func highlightSidebarItemByPage(_ page: String) {
-        for (index, item) in sidebar_items.enumerated() {
-            if page == item.page {
-                sidebarList.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-                return
-            }
-        }
-        // didn't find a matching item -- select nothing
-        sidebarList.deselectAll(self)
+        sidebar.selection = sidebar_items.firstIndex { $0.page == page }
     }
     
     func clearSearchField() {
-        self.searchField.stringValue = ""
+        sidebarViewController.searchField.stringValue = ""
     }
     
     
@@ -674,7 +649,7 @@ class MainWindowController: NSWindowController {
                 load_page("updates.html")
             } else if let nativePage {
                 nativePage.refresh(in: self)
-            } else if webView.url != nil {
+            } else if let webView, webView.url != nil {
                 webView.reload(self)
             } else {
                 msc_debug_log("There is no page to refresh")
@@ -696,45 +671,20 @@ class MainWindowController: NSWindowController {
         displayUpdateCount()
     }
     
-    func insertWebView() {
-        // replace our webview placeholder with the real one
-        if let superview = webViewPlaceholder?.superview {
-            // define webview configuration
-            let webConfiguration = WKWebViewConfiguration()
-            
-            // this and its replacement WKWebpagePreferences.allowsContentJavaScript
-            // default to true. webConfiguration.preferences.javaScriptEnabled is deprecated,
-            // So the easiest thing to do is just not call it or its replacement
-            //webConfiguration.preferences.javaScriptEnabled = true
-            // webConfiguration.preferences.javaEnabled is deprecated as of macOS 10.15,
-            // and Java is no longer supported, so again, just don't set it
-            //webConfiguration.preferences.javaEnabled = false
-            
-            if UserDefaults.standard.bool(forKey: "developerExtrasEnabled") {
-                webConfiguration.preferences.setValue(true, forKey: "developerExtrasEnabled")
-            }
-            // init our webview
-            let replacementWebView = MSCWebView(frame: webViewPlaceholder.frame, configuration: webConfiguration)
-            replacementWebView.autoresizingMask = webViewPlaceholder.autoresizingMask
-
-            replacementWebView.allowsBackForwardNavigationGestures = false
-            replacementWebView.setValue(false, forKey: "drawsBackground")
-            replacementWebView.translatesAutoresizingMaskIntoConstraints = false
-
-            // replace the placeholder in the window view with the real webview
-            superview.replaceSubview(webViewPlaceholder, with: replacementWebView)
-
-            webView = replacementWebView
-            let safeGuide = superview.safeAreaLayoutGuide
-            NSLayoutConstraint.activate([
-                webView.leadingAnchor.constraint(equalTo: safeGuide.leadingAnchor),
-                webView.trailingAnchor.constraint(equalTo: safeGuide.trailingAnchor),
-                webView.topAnchor.constraint(equalTo: superview.topAnchor),
-                webView.bottomAnchor.constraint(equalTo: superview.bottomAnchor)
-            ])
-
-            webView.navigationDelegate = self
+    private func insertWebView() -> WKWebView {
+        let webConfiguration = WKWebViewConfiguration()
+        if UserDefaults.standard.bool(forKey: "developerExtrasEnabled") {
+            webConfiguration.preferences.setValue(true, forKey: "developerExtrasEnabled")
         }
+        let webView = MSCWebView(frame: .zero, configuration: webConfiguration)
+        webView.allowsBackForwardNavigationGestures = false
+        webView.setValue(false, forKey: "drawsBackground")
+        // it would show through the native page that stays in front until the web page is ready
+        webView.isHidden = nativePages.history.currentNativePage != nil
+        webView.navigationDelegate = self
+        mainContentViewController.addPage(webView, positioned: .below)
+        self.webView = webView
+        return webView
     }
     
     override func awakeFromNib() {
@@ -744,11 +694,9 @@ class MainWindowController: NSWindowController {
             // this is a bit of a hack since awakeFromNib gets called several times
             // but we only want this part of the config to run once
             mainWindowConfigurationComplete = true
-            sidebarList.target = self
-            sidebarList.action = #selector(sidebarItemClicked)
+            sidebarViewController.searchField.target = self
+            sidebarViewController.searchField.action = #selector(searchFilterChanged)
             setupSplitView()
-            insertWebView()
-            setNoPageCache()
             alert_controller = MSCAlertController()
             alert_controller.window = self.window
             registerForNotifications()
@@ -1013,45 +961,18 @@ class MainWindowController: NSWindowController {
         return getEffectiveUpdateList().count + getAppleUpdates().count
     }
     
-    func updatesSidebarItemView() -> MSCTableCellView? {
-        for (i, item) in sidebar_items.enumerated() {
-            if munkiURL(from: item.page) == MunkiURL.updates.rawValue {
-                if let view = self.sidebarList.rowView(atRow: i, makeIfNecessary: false) {
-                    return view.view(atColumn: 0) as? MSCTableCellView
-                }
-            }
-        }
-        return nil
-    }
-    
     func displayUpdateCount() {
         // Display the update count as a badge in the sidebar
         // and as an icon badge in the Dock
         let updateCount = getUpdateCount()
-        
-        let cellView = updatesSidebarItemView()
-
-        if updateCount > 0 {
-            NSApp.dockTile.badgeLabel = String(updateCount)
-            cellView?.badge.title = String(updateCount)
-            cellView?.badge.isHidden = false
-        } else {
-            NSApp.dockTile.badgeLabel = nil
-            cellView?.badge.isHidden = true
+        NSApp.dockTile.badgeLabel = updateCount > 0 ? String(updateCount) : nil
+        if sidebar.updateCount != updateCount {
+            sidebar.updateCount = updateCount
         }
     }
     
     func displayUpdatesProgressSpinner(_ shouldDisplay: Bool) {
-        // check if update sidebar item available
-        guard let cellView = updatesSidebarItemView() else {
-            return
-        }
-        if shouldDisplay {
-            cellView.badge.isHidden = true
-            cellView.spinner.startAnimation(self)
-        } else {
-            cellView.spinner.stopAnimation(self)
-        }
+        sidebar.isUpdating = shouldDisplay
     }
     
     func load_page(_ name: String) {
@@ -1096,7 +1017,7 @@ class MainWindowController: NSWindowController {
             timeoutInterval: TimeInterval(10.0)
         )
         willRequestWebPage()
-        webView.load(request)
+        (webView ?? insertWebView()).load(request)
     }
     
     func removeAllDeliveredNotifications() {
@@ -1175,19 +1096,6 @@ class MainWindowController: NSWindowController {
         } else {
             load_page(filename)
         }
-    }
-    
-    func setNoPageCache() {
-        /* We disable the back/forward page cache because
-         we generate each page dynamically; we want things
-         that are changed in one page view to be reflected
-         immediately in all page views */
-        // TO-DO: figure this out for WKWebView
-        /*let identifier = "com.googlecode.munki.ManagedSoftwareCenter"
-         if let prefs = WebPreferences(identifier: identifier) {
-         prefs.usesPageCache = false
-         webView.preferencesIdentifier = identifier
-         }*/
     }
     
     func clearCache() {
@@ -1320,9 +1228,6 @@ class MainWindowController: NSWindowController {
     @IBAction func navigateBackBtnClicked(_ sender: Any) {
         clearSearchField()
         navigateBack()
-        /*let page_url = webView.url
-         let filename = page_url?.lastPathComponent ?? ""
-         navigateBackButton.isHidden = !filename.hasPrefix("detail-")*/
     }
     
     @IBAction func loadAllSoftwarePage(_ sender: Any) {
@@ -1350,9 +1255,14 @@ class MainWindowController: NSWindowController {
     }
 
     
+    @IBAction func selectSearchField(_ sender: Any) {
+        // Called by Search menu item
+        sidebarViewController.searchField.selectText(sender)
+    }
+    
     @IBAction func searchFilterChanged(_ sender: Any) {
         // User changed the search field
-        let filterString = searchField.stringValue.lowercased()
+        let filterString = sidebarViewController.searchField.stringValue.lowercased()
         if !filterString.isEmpty {
             msc_debug_log("Search filter is: \(filterString)")
             load_page("filter-\(filterString).html")
@@ -1369,7 +1279,7 @@ class MainWindowController: NSWindowController {
         if let currentNativePage {
             currentNativePage.refresh(in: self)
         } else {
-            webView.reload(sender)
+            webView?.reload(sender)
         }
     }
     

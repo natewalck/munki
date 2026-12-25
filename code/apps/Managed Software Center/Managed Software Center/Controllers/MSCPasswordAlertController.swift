@@ -6,21 +6,20 @@
 //  Copyright © 2018-2026 The Munki Project. All rights reserved.
 //
 
-import Cocoa
+import AppKit
+import SwiftUI
 
-class MSCPasswordAlertController: NSObject {
-    // An object that handles our password alert
-    
-    // Cocoa UI binding properties
-    @IBOutlet weak var passwordView: NSView!
-    @IBOutlet weak var passwordLabel: NSTextField!
-    @IBOutlet weak var passwordField: NSSecureTextField!
-    
+/// Asks for the login password, so that Munki can unlock the startup disk after a restart.
+final class MSCPasswordAlertController: NSObject {
+    private let entry = PasswordEntry()
+
     func promptForPasswordForAuthRestart() {
-        // Set up and display our alert that prompts for password
         let alert = NSAlert()
-        alert.addButton(withTitle: MSCLocalizedString("Allow", comment: "Allow button text"))
-        alert.addButton(withTitle: MSCLocalizedString("Deny", comment: "Deny button text"))
+        let allowButton = alert.addButton(
+            withTitle: MSCLocalizedString("Allow", comment: "Allow button text"))
+        let denyButton = alert.addButton(
+            withTitle: MSCLocalizedString("Deny", comment: "Deny button text"))
+        denyButton.keyEquivalent = "\u{1B}"
         alert.messageText = MSCLocalizedString(
             "Managed Software Center wants to unlock the startup disk after " +
             "restarting to complete all pending updates.",
@@ -28,54 +27,38 @@ class MSCPasswordAlertController: NSObject {
         alert.informativeText = MSCLocalizedString(
             "To allow this, enter your login password.",
             comment: "Password explanation")
-        alert.accessoryView = passwordView
-        passwordLabel.stringValue = MSCLocalizedString(
-            "Password:", comment: "Password label")
-        passwordField.stringValue = ""
-        passwordLabel.sizeToFit()
-        // resize the password field to use the rest of the available space
-        let viewWidth = passwordView.frame.size.width
-        let labelWidth = passwordLabel.frame.size.width
-        var fieldFrame = passwordField.frame
-        fieldFrame.origin.x = labelWidth + 8
-        fieldFrame.size.width = viewWidth - labelWidth - 8
-        passwordField.frame = fieldFrame
-        // add esc as a key equivalent for the Deny button
-        alert.buttons[1].keyEquivalent = "\u{1B}"
-        // change the Allow button to call our password validation method
-        let allowButton = alert.buttons[0]
+        // the alert stays open until the password is right, so Allow can't simply end it
         allowButton.target = self
-        allowButton.action = #selector(self.verifyPassword)
-        // make sure our password field is ready to accept input
-        alert.window.initialFirstResponder = passwordField
-        // we can finally run the alert!
+        allowButton.action = #selector(verifyPassword)
+
+        let passwordView = NSHostingView(rootView: PasswordView(entry: entry) {
+            allowButton.performClick(nil)
+        })
+        passwordView.frame = NSRect(x: 0, y: 0, width: 317, height: 22)
+        alert.accessoryView = passwordView
+        alert.window.initialFirstResponder = passwordView
+
         let result = alert.runModal()
         alert.window.orderOut(nil)
+        entry.password = ""
         if result == .alertFirstButtonReturn {
-            // they clicked "Allow". We handled it in the verifyPassword method
             msc_log("user", "stored password for auth restart")
         } else if result == .alertSecondButtonReturn {
-            // they clicked "Deny"
             msc_log("user", "denied password for auth restart")
         }
     }
-    
-    @objc func verifyPassword(_ alert: NSAlert) {
-        // verify the password entered; if it verifies, store it for authrestart
-        // otherwise shake the window and let the user try again or cancel/deny
+
+    @objc private func verifyPassword(_ sender: NSButton) {
         let username = NSUserName()
-        let password = passwordField.stringValue
-        if verifyODPassword(username: username, password: password) {
-            // store username and password and end modal alert
-            _ = storePassword(password, forUserName: username)
+        if verifyODPassword(username: username, password: entry.password) {
+            _ = storePassword(entry.password, forUserName: username)
             NSApplication.shared.stopModal(withCode: .alertFirstButtonReturn)
-        } else {
-            // wrong password, shake the alert window
-            shake(alert.window)
+        } else if let window = sender.window {
+            shake(window)
         }
     }
-    
-    func shake(_ the_window: NSWindow) {
+
+    private func shake(_ the_window: NSWindow) {
         // Uses CoreAnimation to "shake" the alert window
         // adapted from here:
         // http://stackoverflow.com/questions/10517386/how-to-give-nswindow-a-shake-effect-as-saying-no-as-in-login-failure-window/23491643#23491643
@@ -100,5 +83,34 @@ class MSCPasswordAlertController: NSObject {
         let frameOriginKey = "frameOrigin"
         the_window.animations = [frameOriginKey: shakeAnimation]
         the_window.animator().setFrameOrigin(frame.origin)
+    }
+}
+
+private final class PasswordEntry: ObservableObject {
+    @Published var password = ""
+}
+
+private struct PasswordView: View {
+    @ObservedObject var entry: PasswordEntry
+    let submit: () -> Void
+    @FocusState private var isFocused: Bool
+
+    private let label = MSCLocalizedString("Password:", comment: "Password label")
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .fixedSize()
+                .accessibilityHidden(true)
+            SecureField("", text: $entry.password)
+                .textFieldStyle(.roundedBorder)
+                .focused($isFocused)
+                .onSubmit(submit)
+                .accessibilityLabel(label)
+                .accessibilityIdentifier("password.field")
+        }
+        // in line with the text above
+        .padding(.leading, 3)
+        .onAppear { isFocused = true }
     }
 }

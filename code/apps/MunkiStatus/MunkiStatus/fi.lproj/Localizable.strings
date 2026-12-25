@@ -93,3 +93,9 @@
 
 /* managedsoftwareupdate message */
 "Waiting for network..." = "Odotetaan verkkoyhteyttä...";
+
+/* Status window title */
+"Managed Software Center" = "Managed Software Center";
+
+/* Stop button title */
+"Stop" = "Pysäytä";

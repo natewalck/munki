@@ -14,13 +14,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     @IBOutlet weak var mainWindowController: MainWindowController!
     @IBOutlet weak var statusController: MSCStatusController!
-    @IBOutlet weak var passwordAlertController: MSCPasswordAlertController!
 
     @IBOutlet weak var preferencesMenuItem: NSMenuItem!
     @IBOutlet weak var preferencesMenuSeparator: NSMenuItem!
 
     var logWindowController: LogWindowController?
-    var prefsWindowController: PrefsWindowController?
+    var settingsWindowController: SettingsWindowController?
 
     var launchedViaURL = false
     var backdropOnlyMode = false
@@ -28,16 +27,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     @IBAction func showLogWindow(_ sender: Any) {
         if logWindowController == nil {
-            logWindowController = LogWindowController(windowNibName: "LogWindow")
+            logWindowController = LogWindowController(logFile: URL(fileURLWithPath: logFilePref()))
         }
         logWindowController?.showWindow(self)
     }
 
     @IBAction func showPreferences(_ sender: Any) {
-        if prefsWindowController == nil {
-            prefsWindowController = PrefsWindowController(windowNibName: "PrefsWindow")
+        if settingsWindowController == nil {
+            // the menu item is called Settings or Preferences, depending on the version of macOS
+            var title = preferencesMenuItem.title
+            if title.hasSuffix("…") {
+                title.removeLast()
+            }
+            settingsWindowController = SettingsWindowController(title: title)
         }
-        prefsWindowController?.showWindow(self)
+        settingsWindowController?.showWindow(self)
     }
 
     @objc func openURL(_ event: NSAppleEventDescriptor, with replyEvent: NSAppleEventDescriptor) {
@@ -132,7 +136,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
         // load the initial view only if we are not already loading something else.
         // enables launching the app to a specific panel, eg. from URL handler
-        if !mainWindowController.webView.isLoading, mainWindowController.currentNativePage == nil {
+        if mainWindowController.webView?.isLoading != true, mainWindowController.currentNativePage == nil {
             mainWindowController.loadInitialView()
         }
     }

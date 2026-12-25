@@ -181,7 +181,7 @@ extension MainWindowController {
         guard let page = nativePages.history.currentNativePage else { return }
         msc_debug_log("Showing native page \(page.name)")
         nativePages.webPageRequest = nil
-        if webView.isLoading {
+        if let webView, webView.isLoading {
             webView.stopLoading()
         }
         pageLoadProgress?.stopAnimation(self)
@@ -194,7 +194,7 @@ extension MainWindowController {
         moveFocus(to: page.view, ifPageHadFocus: hadFocus)
         hideNativePages(except: page)
         page.model?.isVisible = true
-        webView.isHidden = true
+        webView?.isHidden = true
         highlightSidebarItem(forPageURL: page.url, fallback: page.sidebarURL)
         updateNavigateBackControls()
     }
@@ -219,17 +219,9 @@ extension MainWindowController {
     }
 
     private func insertView(for page: NativePage) {
-        guard let model = page.model, let superview = webView.superview else { return }
+        guard let model = page.model else { return }
         let view = NativePageHostingView(rootView: NativePageView(model: model))
-        view.translatesAutoresizingMaskIntoConstraints = false
-        superview.addSubview(view, positioned: .above, relativeTo: webView)
-        // same position as the web view
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
-            view.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
-            view.topAnchor.constraint(equalTo: webView.topAnchor),
-            view.bottomAnchor.constraint(equalTo: webView.bottomAnchor),
-        ])
+        mainContentViewController.addPage(view, positioned: .above)
         page.view = view
     }
 
@@ -273,6 +265,7 @@ extension MainWindowController {
 
     /// Call when the web view starts to display a page
     func webPageDidAppear() {
+        guard let webView else { return }
         let request = nativePages.webPageRequest
         if request == nil, nativePages.history.currentNativePage != nil {
             // the user has opened a native page in the meantime
@@ -296,17 +289,23 @@ extension MainWindowController {
     /// True if keyboard focus is in a page, or nowhere. False if it's in the search field or
     /// the sidebar, where it has to stay.
     private var pageHasFocus: Bool {
+        if window?.initialFirstResponder === mainContentViewController.view,
+           sidebarViewController.searchField.stringValue.isEmpty
+        {
+            // This is the first page. The window was visible before it, so macOS may have put
+            // focus in the search field.
+            return true
+        }
         guard let focusedView = window?.firstResponder as? NSView else { return true }
-        guard let pageArea = webView.superview else { return false }
-        return focusedView.isDescendant(of: pageArea)
+        return focusedView.isDescendant(of: mainContentViewController.view)
     }
 
     /// Hiding a view that has focus would move it to the search field, so call this first.
     private func moveFocus(to view: NSView?, ifPageHadFocus hadFocus: Bool) {
         window?.initialFirstResponder = view
         // Tab goes from the page to the search field, the sidebar and back to the page
-        view?.nextKeyView = searchField
-        sidebarList.nextKeyView = view
+        view?.nextKeyView = sidebarViewController.searchField
+        sidebarViewController.list.nextKeyView = view
         if hadFocus {
             window?.makeFirstResponder(view)
         }
@@ -330,6 +329,7 @@ extension MainWindowController {
             removeViewsOfForgottenPages(oldNativePages)
             showCurrentNativePage()
         case let .web(page):
+            guard let webView else { return }
             nativePages.webPageRequest = .previousPage
             if webView.backForwardList.currentItem === page {
                 // it's still there, behind the native page
@@ -349,7 +349,7 @@ extension MainWindowController {
 
     /// Updates the Back button. There is none on pages that are in the sidebar.
     func updateNavigateBackControls() {
-        let pageURL = currentNativePage?.url ?? webView.url?.absoluteString ?? ""
+        let pageURL = currentNativePage?.url ?? webView?.url?.absoluteString ?? ""
         if sidebarHasItemWithURL(pageURL) != -1 {
             let oldNativePages = nativePages.history.nativePages
             nativePages.history.removeAllButCurrent()

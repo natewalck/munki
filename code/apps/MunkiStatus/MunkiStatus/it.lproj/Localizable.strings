@@ -93,3 +93,9 @@
 
 /* managedsoftwareupdate message */
 "Waiting for network..." = "In attesa del network...";
+
+/* Status window title */
+"Managed Software Center" = "Centro Gestione Applicazioni";
+
+/* Stop button title */
+"Stop" = "Stop";
