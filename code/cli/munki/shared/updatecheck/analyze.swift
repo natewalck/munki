@@ -411,6 +411,7 @@ func updatesForInstalledItem(
 /// Calls itself recursively as it processes dependencies.
 /// Returns a boolean; when processing dependencies, a false return
 /// will stop the installation of a dependent item
+/// `requiredBy` is the chain of items that led here, each required by the one before it
 func processInstall(
     _ manifestItem: String,
     catalogList: [String],
@@ -418,7 +419,8 @@ func processInstall(
     isManagedUpdate: Bool = false,
     isOptionalInstall: Bool = false,
     lowDataExempt: Bool = false,
-    downloads: InstallDownloads = InstallDownloads()
+    downloads: InstallDownloads = InstallDownloads(),
+    requiredBy: [String] = []
 ) async -> Bool {
     /// helper function
     func appendToProcessedManagedInstalls(_ item: InstallInfoItem) {
@@ -458,6 +460,16 @@ func processInstall(
         return succeeded
     }
 
+    let name = pkginfo.nameOrUnknown
+    let version = pkginfo.versionOrUnknown
+
+    // items that require each other would otherwise be processed forever
+    let requirementChain = requiredBy + ["\(name)-\(version)"]
+    if requiredBy.contains("\(name)-\(version)") {
+        display.warning("Circular requirement: \(requirementChain.joined(separator: " -> ")). One of these items will be processed before an item it requires.")
+        return true
+    }
+
     // check dependencies
     var requirements = RequirementsStatus.met
 
@@ -479,9 +491,6 @@ func processInstall(
     //
     //  When removing an item, any updates for that item are removed as well.
 
-    let name = pkginfo.nameOrUnknown
-    let version = pkginfo.versionOrUnknown
-
     // A forced item past its deadline (or a dependency of one) must download
     // even on low data, so propagate that exemption to its required items. A
     // user "Download anyway" override does the same: choosing to download an
@@ -498,7 +507,8 @@ func processInstall(
             isManagedUpdate: isManagedUpdate,
             isOptionalInstall: isOptionalInstall,
             lowDataExempt: lowDataExemptForDependencies,
-            downloads: downloads
+            downloads: downloads,
+            requiredBy: requirementChain
         )
         if !success {
             let managedInstalls = installInfo.managedInstalls ?? []
