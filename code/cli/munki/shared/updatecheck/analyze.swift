@@ -555,7 +555,7 @@ func processInstall(
         processedItem.versionToInstall = version
         let installerItemSize = pkginfo.installerItemSize ?? 0
         processedItem.installerItemSize = installerItemSize
-        processedItem.installedSize = pkginfo.installerItemSize ?? installerItemSize
+        processedItem.installedSize = pkginfo.installedSize ?? installerItemSize
         switch getInstaller(
             pkginfo,
             manifestItemName: manifestItemName,

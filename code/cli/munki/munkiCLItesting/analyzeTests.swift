@@ -729,9 +729,14 @@ extension manifestsTests {
                 "version_to_install": "2.0",
                 "installer_item": "packageless_install",
                 "installer_item_size": 100,
-                // the installer size and not the pkginfo's installed_size
-                "installed_size": 100,
+                "installed_size": 500,
             ]) { _, new in new })
+        }
+
+        @Test func pendingInstallWithoutAnInstalledSizeReservesTheInstallerSize() async throws {
+            seedCatalog([item("Firefox", extra: ["installer_item_size": 100])])
+            let (_, installInfo) = await install("Firefox")
+            #expect(try record(installInfo, "Firefox")["installed_size"] as? Int == 100)
         }
 
         @Test func pendingInstallRecordDefaults() async throws {
