@@ -44,22 +44,22 @@ func findInstallMacOSApp(_ dirpath: String) -> String? {
     return nil
 }
 
+/// Info parsed out of a macOS installer app
+struct MacOSInstallerInfo {
+    var version: String
+    /// nil if the app doesn't list any
+    var supportedDeviceModels: [String]?
+}
+
 /// Returns info parsed out of OS Installer app
-func getInfoFromInstallMacOSApp(_ appPath: String) throws -> PlistDict {
-    var appInfo = PlistDict()
+func getInfoFromInstallMacOSApp(_ appPath: String) throws -> MacOSInstallerInfo {
     let installInfoPlist = (appPath as NSString).appendingPathComponent("Contents/SharedSupport/InstallInfo.plist")
     if pathIsRegularFile(installInfoPlist) {
-        appInfo["version"] = ""
-        do {
-            if let installInfo = try readPlist(fromFile: installInfoPlist) as? PlistDict,
-               let imageInfo = installInfo["System Image Info"] as? PlistDict,
-               let version = imageInfo["version"] as? String
-            {
-                appInfo["version"] = version
-                return appInfo
-            }
-        } catch {
-            // nothing
+        if let installInfo = try? readPlist(fromFile: installInfoPlist) as? PlistDict,
+           let imageInfo = installInfo["System Image Info"] as? PlistDict,
+           let version = imageInfo["version"] as? String
+        {
+            return MacOSInstallerInfo(version: version)
         }
         throw MunkiError("Could not get info from Contents/SharedSupport/InstallInfo.plist")
     }
@@ -79,19 +79,13 @@ func getInfoFromInstallMacOSApp(_ appPath: String) throws -> PlistDict {
         do {
             if let plist = try readPlist(fromFile: plistPath) as? PlistDict,
                let assets = plist["Assets"] as? [PlistDict],
-               let version = assets[0]["OSVersion"] as? String
+               let version = assets.first?["OSVersion"] as? String
             {
-                appInfo["version"] = version
-                var models = [String]()
-                for asset in assets {
-                    if let modelList = asset["SupportedDeviceModels"] as? [String] {
-                        models += modelList
-                    }
-                }
-                if !models.isEmpty {
-                    appInfo["SupportedDeviceModels"] = models
-                }
-                return appInfo
+                let models = assets.flatMap { $0["SupportedDeviceModels"] as? [String] ?? [] }
+                return MacOSInstallerInfo(
+                    version: version,
+                    supportedDeviceModels: models.isEmpty ? nil : models
+                )
             }
         } catch {
             throw MunkiError("Could not parse com_apple_MobileAsset_MacSoftwareUpdate.xml")
@@ -124,9 +118,7 @@ func makeStageOSInstallerPkgInfo(_ appPath: String) throws -> PkgInfo {
     let appSize = getSizeOfDirectory(appPath) / 1024 // this value is kbytes
     let appName = (appPath as NSString).lastPathComponent
     let appInfo = try getInfoFromInstallMacOSApp(appPath)
-    guard let version = appInfo["version"] as? String else {
-        throw MunkiError("Could not parse version from \(appName)")
-    }
+    let version = appInfo.version
 
     let displayNameStaged = (appName as NSString).deletingPathExtension
     let macOSName = displayNameStaged.replacingOccurrences(of: "Install ", with: "")
@@ -164,7 +156,7 @@ func makeStageOSInstallerPkgInfo(_ appPath: String) throws -> PkgInfo {
         "version": version,
     ]
 
-    if let models = appInfo["SupportedDeviceModels"] as? [String] {
+    if let models = appInfo.supportedDeviceModels {
         pkginfo["installable_condition_disabled"] = generateInstallableCondition(models)
     }
 
@@ -176,45 +168,57 @@ func stagedOSInstallerInfoPath() -> String {
     return managedInstallsDir(subpath: "StagedOSInstaller.plist")
 }
 
+/// The contents of StagedOSInstaller.plist, for managedsoftwareupdate and Managed Software
+/// Center: a macOS installer that is ready to open
+struct StagedOSInstaller: PlistRecord {
+    var plist: PlistDict
+
+    init(_ plist: PlistDict) {
+        self.plist = plist
+    }
+
+    /// Describes the installer that an item stages. nil if the item doesn't say where it goes.
+    init?(item: some PlistRecord) {
+        guard let path = getOSInstallerPath(item) else {
+            return nil
+        }
+        self.init([
+            "osinstaller_path": path,
+            "name": item.string("name") ?? "",
+            "display_name": item.string("display_name_staged") ?? item.string("display_name") ?? item.string("name") ?? "",
+            "description": item.string("description_staged") ?? item.string("description") ?? "",
+            "installed_size": item.int("installed_size_staged") ?? item.int("installed_size") ?? item.int("installer_item_size") ?? 0,
+            "installed": false,
+            "version_to_install": item.string("version_to_install") ?? item.string("version") ?? "UNKNOWN",
+            "developer": item.string("developer") ?? "Apple",
+        ])
+        // optional keys to copy if they exist
+        for key in ["category", "icon_name", "localized_strings"] {
+            plist[key] = item[key]
+        }
+    }
+
+    /// The path of the installer app. nil if it is empty, too
+    var path: String? { nonEmptyString("osinstaller_path") }
+    var name: String? { string("name") }
+    /// The display name, or the name if there's none
+    var visibleName: String { nonEmptyString("display_name") ?? nonEmptyString("name") ?? "" }
+    var versionToInstall: String? { string("version_to_install") }
+}
+
 /// Returns the expected path to the locally staged macOS installer
-func getOSInstallerPath(_ iteminfo: PlistDict) -> String? {
-    guard let itemsToCopy = iteminfo["items_to_copy"] as? [PlistDict],
-          itemsToCopy.count > 0
+func getOSInstallerPath(_ item: some PlistRecord) -> String? {
+    guard let itemsToCopy: [ItemToCopy] = item.records("items_to_copy"),
+          let copiedItem = itemsToCopy.first
     else {
         return nil
     }
-    let copiedItem = itemsToCopy[0]
-    let sourceItem = copiedItem["source_item"] as? String ?? ""
-    let destinationPath = copiedItem["destination_path"] as? String ?? ""
-    let destinationItem = copiedItem["destination_item"] as? String ?? ""
-    if destinationPath.isEmpty {
+    let destinationItem = copiedItem.destinationItem ?? ""
+    guard let destinationPath = copiedItem.destinationPath, !destinationPath.isEmpty else {
         // destinationItem better contain a full path to the destination
         return destinationItem
     }
     // destinationPath should path to the directory the item should be copied to
-    if destinationItem.isEmpty {
-        return (destinationPath as NSString).appendingPathComponent(pathBaseName(sourceItem))
-    }
-    return (destinationPath as NSString).appendingPathComponent(pathBaseName(destinationItem))
-}
-
-/// Creates a dict describing a staged OS installer
-func createOSInstallerInfo(_ iteminfo: PlistDict) -> PlistDict? {
-    guard let osInstallerPath = getOSInstallerPath(iteminfo) else {
-        return nil
-    }
-    var osInstallerInfo = PlistDict()
-    osInstallerInfo["osinstaller_path"] = osInstallerPath
-    osInstallerInfo["name"] = iteminfo["name"] as? String ?? ""
-    osInstallerInfo["display_name"] = iteminfo["display_name_staged"] as? String ?? iteminfo["display_name"] as? String ?? iteminfo["name"] as? String ?? ""
-    osInstallerInfo["description"] = iteminfo["description_staged"] as? String ?? iteminfo["description"] as? String ?? ""
-    osInstallerInfo["installed_size"] = iteminfo["installed_size_staged"] as? Int ?? iteminfo["installed_size"] as? Int ?? iteminfo["installer_item_size"] as? Int ?? 0
-    osInstallerInfo["installed"] = false
-    osInstallerInfo["version_to_install"] = iteminfo["version_to_install"] as? String ?? iteminfo["version"] as? String ?? "UNKNOWN"
-    osInstallerInfo["developer"] = iteminfo["developer"] as? String ?? "Apple"
-    // optional keys to copy if they exist
-    for key in ["category", "icon_name", "localized_strings"] {
-        osInstallerInfo[key] = iteminfo[key]
-    }
-    return osInstallerInfo
+    let copiedName = destinationItem.isEmpty ? copiedItem.sourceItem ?? "" : destinationItem
+    return (destinationPath as NSString).appendingPathComponent(pathBaseName(copiedName))
 }

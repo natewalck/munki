@@ -601,7 +601,7 @@ struct ManagedSoftwareUpdate: AsyncParsableCommand {
             displayUpdateInfo()
         }
         if let stagedOSInstallerInfo = getStagedOSInstallerInfo() {
-            displayStagedOSInstallerInfo(info: stagedOSInstallerInfo)
+            displayStagedOSInstallerInfo(stagedOSInstallerInfo)
         } else if appleUpdateCount > 0 {
             displayAppleUpdateInfo()
         }

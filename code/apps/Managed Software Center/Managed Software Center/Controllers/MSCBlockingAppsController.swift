@@ -79,12 +79,6 @@ class MSCBlockingAppsController: NSObject {
         super.init()
     }
 
-    // MARK: - Deinitialization
-
-    deinit {
-        monitorTimer?.invalidate()
-    }
-
     // MARK: - Public Methods
 
     /// Presents an interactive sheet listing blocking applications so the user can close them.
@@ -413,67 +407,73 @@ class MSCBlockingAppsController: NSObject {
                 timer.invalidate()
                 return
             }
-
-            let stillRunning = getRunningBlockingApps(appsToCheckCopy)
-            let myStillRunning = stillRunning.filter { $0.user == currentUserCopy }
-
-            // Get the paths of still-running apps (extract the executable paths)
-            var stillRunningPaths = Set<String>()
-            for app in myStillRunning {
-                let appPath = app.pathname
-                if !appPath.isEmpty {
-                    stillRunningPaths.insert(appPath)
-                }
-            }
-
-            msc_debug_log("Still running paths: \(stillRunningPaths)")
-            msc_debug_log("Apps to quit paths: \(appsToQuit.map(\.path))")
-            msc_debug_log("Already closed: \(closedApps)")
-
-            // Helper function to check if any running process is part of an app bundle
-            func isAppStillRunning(_ appBundlePath: String) -> Bool {
-                // Check if any running process path contains this app bundle path
-                // This handles nested .app bundles (e.g., Docker.app contains Docker Desktop.app)
-                let bundlePrefix = appBundlePath + "/"
-                for runningPath in stillRunningPaths {
-                    if runningPath.hasPrefix(bundlePrefix) || runningPath == appBundlePath {
-                        return true
-                    }
-                }
-                return false
-            }
-
-            // Check for newly closed apps and move them to the closed section
-            // Timer is already on main RunLoop with .common mode, so we're on the main thread
-            let now = Date()
-
-            for app in appsToQuit {
-                msc_debug_log("Checking app: \(app.displayName) path=\(app.path) isEmpty=\(app.path.isEmpty) isStillRunning=\(isAppStillRunning(app.path)) inClosedList=\(closedApps.contains(app.path))")
-                if !app.path.isEmpty, !isAppStillRunning(app.path), !closedApps.contains(app.path) {
-                    msc_debug_log("Moving app to closed apps: \(app.displayName) at \(app.path)")
-                    moveAppToClosedApps(path: app.path)
-                }
-            }
-
-            // Check if an app has exceeded the force quit delay and is still running
-            for app in model?.apps ?? [] {
-                if case let .quitting(quitTime) = app.state,
-                   now.timeIntervalSince(quitTime) >= forceQuitDelay
-                {
-                    offerToForceQuit(app)
-                }
-            }
-
-            if myStillRunning.isEmpty {
-                // All apps have been closed
-                timer.invalidate()
-                endSheet(returnCode: .OK)
+            // we add the timer to the main run loop below
+            MainActor.assumeIsolated {
+                self.checkRunningApps(appsToCheckCopy, user: currentUserCopy)
             }
         }
 
         // Add timer to common run loop modes so it fires during modal sessions
         RunLoop.main.add(timer, forMode: .common)
         monitorTimer = timer
+    }
+
+    /// Updates the sheet with which of the apps still run, and closes it if none do
+    private func checkRunningApps(_ appsToCheck: [String], user: String) {
+        let stillRunning = getRunningBlockingApps(appsToCheck)
+        let myStillRunning = stillRunning.filter { $0.user == user }
+
+        // Get the paths of still-running apps (extract the executable paths)
+        var stillRunningPaths = Set<String>()
+        for app in myStillRunning {
+            let appPath = app.pathname
+            if !appPath.isEmpty {
+                stillRunningPaths.insert(appPath)
+            }
+        }
+
+        msc_debug_log("Still running paths: \(stillRunningPaths)")
+        msc_debug_log("Apps to quit paths: \(appsToQuit.map(\.path))")
+        msc_debug_log("Already closed: \(closedApps)")
+
+        // Helper function to check if any running process is part of an app bundle
+        func isAppStillRunning(_ appBundlePath: String) -> Bool {
+            // Check if any running process path contains this app bundle path
+            // This handles nested .app bundles (e.g., Docker.app contains Docker Desktop.app)
+            let bundlePrefix = appBundlePath + "/"
+            for runningPath in stillRunningPaths {
+                if runningPath.hasPrefix(bundlePrefix) || runningPath == appBundlePath {
+                    return true
+                }
+            }
+            return false
+        }
+
+        // Check for newly closed apps and move them to the closed section
+        let now = Date()
+
+        for app in appsToQuit {
+            msc_debug_log("Checking app: \(app.displayName) path=\(app.path) isEmpty=\(app.path.isEmpty) isStillRunning=\(isAppStillRunning(app.path)) inClosedList=\(closedApps.contains(app.path))")
+            if !app.path.isEmpty, !isAppStillRunning(app.path), !closedApps.contains(app.path) {
+                msc_debug_log("Moving app to closed apps: \(app.displayName) at \(app.path)")
+                moveAppToClosedApps(path: app.path)
+            }
+        }
+
+        // Check if an app has exceeded the force quit delay and is still running
+        for app in model?.apps ?? [] {
+            if case let .quitting(quitTime) = app.state,
+               now.timeIntervalSince(quitTime) >= forceQuitDelay
+            {
+                offerToForceQuit(app)
+            }
+        }
+
+        if myStillRunning.isEmpty {
+            // All apps have been closed
+            monitorTimer?.invalidate()
+            endSheet(returnCode: .OK)
+        }
     }
 
     private func offerToForceQuit(_ app: BlockingAppsModel.App) {
@@ -605,7 +605,7 @@ class MSCBlockingAppsController: NSObject {
                 NSWorkspace.shared.openApplication(
                     at: URL(fileURLWithPath: app.path),
                     configuration: config
-                ) { _, error in
+                ) { @Sendable _, error in
                     if let error {
                         msc_debug_log(
                             "Failed to reopen app at \(app.path): \(error.localizedDescription)"

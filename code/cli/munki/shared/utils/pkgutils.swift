@@ -19,9 +19,8 @@
 
 import Foundation
 
-/// Queries a package and returns restart info
-func getPkgRestartInfo(_ pkgpath: String) throws -> PlistDict {
-    var installerinfo = PlistDict()
+/// Queries a package and returns its RestartAction, or nil if it needs none
+func getPkgRestartAction(_ pkgpath: String) throws -> String? {
     let results = runCLI(
         "/usr/sbin/installer",
         arguments: ["-query", "RestartAction",
@@ -32,16 +31,13 @@ func getPkgRestartInfo(_ pkgpath: String) throws -> PlistDict {
         throw MunkiError("installer -query for \(pkgpath) failed: \(results.error)")
     }
     let (pliststr, _) = parseFirstPlist(fromString: results.output)
-    if !pliststr.isEmpty {
-        if let plist = try? readPlist(fromString: pliststr) as? PlistDict {
-            if let restartAction = plist["RestartAction"] as? String {
-                if restartAction != "None" {
-                    installerinfo["RestartAction"] = restartAction
-                }
-            }
-        }
+    guard let plist = try? readPlist(fromString: pliststr) as? PlistDict,
+          let restartAction = plist["RestartAction"] as? String,
+          restartAction != "None"
+    else {
+        return nil
     }
-    return installerinfo
+    return restartAction
 }
 
 /// Gets a version string from the plist.
@@ -188,48 +184,39 @@ func getBomList(_ pkgpath: String) -> [String] {
     return [String]()
 }
 
-/// Returns receipt info for a single bundle-style package
-func getSinglePkgReceipt(_ pkgpath: String) -> PlistDict {
-    var receipt = PlistDict()
+/// Returns receipt info for a single bundle-style package, or nil if it isn't one
+func getSinglePkgReceipt(_ pkgpath: String) -> Receipt? {
     let pkgname = (pkgpath as NSString).lastPathComponent
     if let plist = getBundleInfo(pkgpath) {
-        receipt["filename"] = pkgname
-        if let identifier = plist["CFBundleIdentifier"] as? String {
-            receipt["packageid"] = identifier
-        } else if let identifier = plist["Bundle identifier"] as? String {
-            receipt["packageid"] = identifier
-        } else {
-            receipt["packageid"] = pkgname
-        }
-        if let name = plist["CFBundleName"] as? String {
-            receipt["name"] = name
-        }
-        if let installedSize = plist["IFPkgFlagInstalledSize"] as? Int {
-            receipt["installed_size"] = installedSize
-        }
-        receipt["version"] = getBundleVersion(pkgpath)
-    } else {
-        // look for really old-style .info file
-        if let infofile = getOldStyleInfoFile(pkgpath) {
-            let info = parseInfoFile(infofile)
-            receipt["version"] = info["Version"] as? String ?? "0.0"
-            receipt["name"] = info["Title"] as? String ?? pkgname
-            receipt["packageid"] = pkgname
-            receipt["filename"] = pkgname
-        }
+        var receipt: Receipt = [
+            "filename": pkgname,
+            "packageid": plist["CFBundleIdentifier"] as? String ?? plist["Bundle identifier"] as? String ?? pkgname,
+            "version": getBundleVersion(pkgpath),
+        ]
+        receipt["name"] = plist["CFBundleName"] as? String
+        receipt["installed_size"] = plist["IFPkgFlagInstalledSize"] as? Int
+        return receipt
     }
-    return receipt
+    // look for really old-style .info file
+    if let infofile = getOldStyleInfoFile(pkgpath) {
+        let info = parseInfoFile(infofile)
+        return [
+            "version": info["Version"] as? String ?? "0.0",
+            "name": info["Title"] as? String ?? pkgname,
+            "packageid": pkgname,
+            "filename": pkgname,
+        ]
+    }
+    return nil
 }
 
 /// Get metadata from a bundle-style package
-func getBundlePackageInfo(_ pkgpath: String) -> PlistDict {
-    var receiptarray = [PlistDict]()
+func getBundlePackageInfo(_ pkgpath: String) -> PkgInfo {
+    var receiptarray = [Receipt]()
     if pkgpath.hasSuffix(".pkg") {
         // try to get info as if this is a single component pkg
-        let receipt = getSinglePkgReceipt(pkgpath)
-        if !receipt.isEmpty {
-            receiptarray.append(receipt)
-            return ["receipts": receiptarray]
+        if let receipt = getSinglePkgReceipt(pkgpath) {
+            return ["receipts": [receipt].plists]
         }
     }
     // might be a mpkg
@@ -240,8 +227,7 @@ func getBundlePackageInfo(_ pkgpath: String) -> PlistDict {
             for item in dirlist {
                 if item.hasSuffix(".dist") {
                     let distfilepath = (contentsPath as NSString).appendingPathComponent(item)
-                    let receiptarray = receiptsFromDistFile(distfilepath)
-                    return ["receipts": receiptarray]
+                    return ["receipts": receiptsFromDistFile(distfilepath).plists]
                 }
             }
         }
@@ -264,26 +250,20 @@ func getBundlePackageInfo(_ pkgpath: String) -> PlistDict {
                 let itempath = (searchDir as NSString).appendingPathComponent(item)
                 guard pathIsDirectory(itempath) else { continue }
                 if itempath.hasSuffix(".pkg") {
-                    let receipt = getSinglePkgReceipt(itempath)
-                    if !receipt.isEmpty {
+                    if let receipt = getSinglePkgReceipt(itempath) {
                         receiptarray.append(receipt)
                     }
                 } else if itempath.hasSuffix(".mpkg") {
-                    let info = getBundlePackageInfo(itempath)
-                    if !info.isEmpty {
-                        if let receipts = info["receipts"] as? [PlistDict] {
-                            receiptarray += receipts
-                        }
-                    }
+                    receiptarray += getBundlePackageInfo(itempath).receipts ?? []
                 }
             }
         }
     }
     if !receiptarray.isEmpty {
-        return ["receipts": receiptarray]
+        return ["receipts": receiptarray.plists]
     }
     printStderr("WARNING: Could not get receipt info from \(pkgpath)")
-    return PlistDict()
+    return PkgInfo()
 }
 
 // MARK: XML file functions (mostly for flat packages)
@@ -329,34 +309,34 @@ func getMinOSVersFromDist(_ filepath: String) -> String {
 /// Parses a PackageInfo file and returns a package receipt
 /// No official Apple documentation on the format of this file, but
 /// http://s.sudre.free.fr/Stuff/Ivanhoe/FLAT.html has some
-func receiptFromPackageInfoFile(_ filepath: String) -> PlistDict? {
-    guard let data = NSData(contentsOfFile: filepath), let doc = try? XMLDocument(data: data as Data, options: []), let nodes = try? doc.nodes(forXPath: "//pkg-info") else { return PlistDict() }
+func receiptFromPackageInfoFile(_ filepath: String) -> Receipt? {
+    guard let data = NSData(contentsOfFile: filepath), let doc = try? XMLDocument(data: data as Data, options: []), let nodes = try? doc.nodes(forXPath: "//pkg-info") else { return Receipt() }
     for node in nodes {
         guard let element = node as? XMLElement else { continue }
         if let identifierAttr = element.attribute(forName: "identifier"),
            let versionAttr = element.attribute(forName: "version")
         {
-            var pkginfo = PlistDict()
+            var receipt = Receipt()
             if let identifier = identifierAttr.stringValue {
-                pkginfo["packageid"] = identifier
+                receipt["packageid"] = identifier
             }
             if let version = versionAttr.stringValue {
-                pkginfo["version"] = version
+                receipt["version"] = version
             }
             if let minOSVersionAttr = element.attribute(forName: "minimumSystemVersion"),
                let minOSVersion = minOSVersionAttr.stringValue
             {
-                pkginfo["minimum_os_version"] = minOSVersion
+                receipt["minimum_os_version"] = minOSVersion
             }
             if let payloads = try? element.nodes(forXPath: "child::payload"),
                let payload = payloads.first as? XMLElement,
                let sizeAttr = payload.attribute(forName: "installKBytes"),
                let size = sizeAttr.stringValue
             {
-                pkginfo["installed_size"] = Int(size)
+                receipt["installed_size"] = Int(size)
             }
-            if !pkginfo.isEmpty {
-                return pkginfo
+            if !receipt.plist.isEmpty {
+                return receipt
             }
         }
     }
@@ -383,13 +363,13 @@ func partialFileURLToRelativePath(_ partialURL: String) -> String {
 }
 
 /// Parses a package Distribution file and returns a list of package receipts
-func receiptsFromDistFile(_ filepath: String) -> [PlistDict] {
+func receiptsFromDistFile(_ filepath: String) -> [Receipt] {
     /* https://developer.apple.com/library/archive/documentation/DeveloperTools/Reference/DistributionDefinitionRef/Chapters/Distribution_XML_Ref.html
      */
-    var info = [PlistDict]()
-    var pkgrefDict = [String: PlistDict]()
+    var receipts = [Receipt]()
+    var pkgrefDict = [String: Receipt]()
     guard let data = NSData(contentsOfFile: filepath), let doc = try? XMLDocument(data: data as Data, options: []), let nodes = try? doc.nodes(forXPath: "//pkg-ref") else {
-        return info
+        return receipts
     }
     for node in nodes {
         guard let element = node as? XMLElement, let idAttr = element.attribute(forName: "id") else { continue }
@@ -418,21 +398,21 @@ func receiptsFromDistFile(_ filepath: String) -> [PlistDict] {
         }
     }
     for pkgref in pkgrefDict.values {
-        if pkgref.keys.contains("file"), pkgref.keys.contains("version") {
+        if pkgref["file"] != nil, pkgref["version"] != nil {
             var receipt = pkgref
             receipt["file"] = nil
-            info.append(receipt)
+            receipts.append(receipt)
         }
     }
-    return info
+    return receipts
 }
 
 // MARK: flat pkg methods
 
 /// Returns info for a flat package, including receipts array
-func getFlatPackageInfo(_ pkgpath: String) -> PlistDict {
-    var info = PlistDict()
-    var receiptarray = [PlistDict]()
+func getFlatPackageInfo(_ pkgpath: String) -> PkgInfo {
+    var info = PkgInfo()
+    var receiptarray = [Receipt]()
     var productVersion = ""
     var minimumOSVersion = ""
 
@@ -461,11 +441,11 @@ func getFlatPackageInfo(_ pkgpath: String) -> PlistDict {
                     if let receipt = receiptFromPackageInfoFile(packageInfoPath) {
                         // no installed_size means no payload
                         // payload-free pkgs don't actually record a receipt
-                        if receipt["installed_size"] != nil {
+                        if receipt.installedSize != nil {
                             receiptarray.append(receipt)
                         }
                         // record the version
-                        if let version = receipt["version"] as? String {
+                        if let version = receipt.version {
                             if MunkiVersion(version) > MunkiVersion(productVersion) {
                                 productVersion = version
                             }
@@ -513,7 +493,7 @@ func getFlatPackageInfo(_ pkgpath: String) -> PlistDict {
     // clean up tmpdir
     try? filemanager.removeItem(atPath: pkgTmpDir)
     if !receiptarray.isEmpty {
-        info["receipts"] = receiptarray
+        info.setRecords(receiptarray, for: "receipts")
     }
     if !productVersion.isEmpty {
         info["product_version"] = productVersion
@@ -521,7 +501,7 @@ func getFlatPackageInfo(_ pkgpath: String) -> PlistDict {
     if minimumOSVersion.isEmpty {
         // look through receipts for minimum_os_version
         for receipt in receiptarray {
-            if let minosversion = receipt["minimum_os_version"] as? String {
+            if let minosversion = receipt.minimumOSVersion {
                 if MunkiVersion(minosversion) > MunkiVersion(minimumOSVersion) {
                     minimumOSVersion = minosversion
                 }
@@ -531,7 +511,7 @@ func getFlatPackageInfo(_ pkgpath: String) -> PlistDict {
     if !minimumOSVersion.isEmpty {
         info["minimum_os_version"] = minimumOSVersion
     }
-    if info.isEmpty {
+    if info.plist.isEmpty {
         printStderr("WARNING: Could not parse any useful info from \(pkgpath)")
     }
     return info
@@ -539,9 +519,9 @@ func getFlatPackageInfo(_ pkgpath: String) -> PlistDict {
 
 // MARK: higher-level functions for getting pkg metadata
 
-/// Get some package info (receipts, version, etc) and return as a dict
-func getPackageInfo(_ pkgpath: String) -> PlistDict {
-    guard hasValidPackageExt(pkgpath) else { return PlistDict() }
+/// Get some package info (receipts, version, etc)
+func getPackageInfo(_ pkgpath: String) -> PkgInfo {
+    guard hasValidPackageExt(pkgpath) else { return PkgInfo() }
     if pathIsDirectory(pkgpath) {
         return getBundlePackageInfo(pkgpath)
     }
@@ -560,38 +540,27 @@ func getPackageInfo(_ pkgpath: String) -> PlistDict {
 /// version
 /// receipts: an array of packageids that may be installed
 ///           (some may not be installed on some machines)
-func getPackageMetaData(_ pkgpath: String) throws -> PlistDict {
-    var pkginfo = PlistDict()
+func getPackageMetaData(_ pkgpath: String) throws -> PkgInfo {
     if !hasValidPackageExt(pkgpath) {
         printStderr("\(pkgpath) does not appear to be an Apple installer package.")
-        return pkginfo
+        return PkgInfo()
     }
 
-    pkginfo = getPackageInfo(pkgpath)
-    let restartInfo = try getPkgRestartInfo(pkgpath)
-    if let restartAction = restartInfo["RestartAction"] as? String {
+    var pkginfo = getPackageInfo(pkgpath)
+    if let restartAction = try getPkgRestartAction(pkgpath) {
         pkginfo["RestartAction"] = restartAction
     }
-    var packageVersion = ""
-    if let productVersion = pkginfo["product_version"] as? String {
-        packageVersion = productVersion
-        pkginfo["product_version"] = nil
-    }
+    let receipts = pkginfo.receipts ?? []
+
+    var packageVersion = pkginfo.string("product_version") ?? ""
+    pkginfo["product_version"] = nil
     if packageVersion.isEmpty {
         // get it from a bundle package
-        let bundleVersion = getBundleVersion(pkgpath)
-        if !bundleVersion.isEmpty {
-            packageVersion = bundleVersion
-        }
+        packageVersion = getBundleVersion(pkgpath)
     }
     if packageVersion.isEmpty {
         // go through receipts and find highest version
-        if let receipts = pkginfo["receipts"] as? [PlistDict] {
-            let receiptVersions = receipts.map { MunkiVersion($0["version"] as? String ?? "0.0") }
-            if let maxVersion = receiptVersions.max() {
-                packageVersion = maxVersion.value
-            }
-        }
+        packageVersion = receipts.map { MunkiVersion($0.version ?? "0.0") }.max()?.value ?? ""
     }
     if packageVersion.isEmpty {
         packageVersion = "0.0.0.0.0"
@@ -601,15 +570,7 @@ func getPackageMetaData(_ pkgpath: String) throws -> PlistDict {
     let nameAndExt = (pkgpath as NSString).lastPathComponent
     let nameMaybeWithVersion = (nameAndExt as NSString).deletingPathExtension
     pkginfo["name"] = nameAndVersion(nameMaybeWithVersion).0
-    var installedSize = 0
-    if let receipts = pkginfo["receipts"] as? [PlistDict] {
-        pkginfo["receipts"] = receipts
-        for receipt in receipts {
-            if let size = receipt["installed_size"] as? Int {
-                installedSize += size
-            }
-        }
-    }
+    let installedSize = receipts.compactMap(\.installedSize).reduce(0, +)
     if installedSize > 0 {
         pkginfo["installed_size"] = installedSize
     }
@@ -712,14 +673,17 @@ func generateInstalledPackages() async -> [String: String] {
 }
 
 /// a Singleton class for receipts, since they are expensive to generate
-class Receipts {
+final class Receipts: Sendable {
     static let shared = Receipts()
 
-    var receipts: [String: String]
+    private let lockedReceipts = Locked([String: String]())
 
-    private init() {
-        receipts = [String: String]()
+    var receipts: [String: String] {
+        get { lockedReceipts.value }
+        set { lockedReceipts.value = newValue }
     }
+
+    private init() {}
 
     func get() async -> [String: String] {
         if receipts.isEmpty {

@@ -43,7 +43,8 @@ func logNamed(_ name: String) -> String {
 
 /// Serializes and caches everything munkiLog needs: the date formatter, open file
 /// descriptors, and unified-logging Loggers.
-final class LogWriter {
+/// `@unchecked Sendable` because its lock guards everything that changes.
+final class LogWriter: @unchecked Sendable {
     static let shared = LogWriter()
 
     private struct OpenLog {
@@ -254,12 +255,13 @@ func munkiLogRotateMainLog() {
 /// A nicer abstraction for the various Munki logging functions.
 /// The "classic" UNIX logging levels each have a method, though traditionally Munki has
 /// not used many of these levels.
-class MunkiLogger {
+/// `@unchecked Sendable` because it has subclasses. They must not add anything that changes.
+class MunkiLogger: @unchecked Sendable {
     /// an easy way to get the standard logger. can't use the name "default"
     static let standard = MunkiLogger(logname: MAIN_LOG_NAME)
 
     let logname: String
-    var level = loggingLevel()
+    let level = loggingLevel()
 
     init(logname: String) {
         self.logname = logname

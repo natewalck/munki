@@ -109,17 +109,13 @@ struct LayoutSlideshow: View {
                             .resizable()
                             .scaledToFill()
                             .opacity(slide.id == current ? 1 : 0)
-                            .accessibilityHidden(true)
                     }
                 }
             }
             .clipped()
             .contentShape(Rectangle())
             .onTapGesture { openCurrentSlide() }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(currentSlide?.label ?? "")
-            .accessibilityAddTraits(currentSlide?.url.isEmpty == false ? [.isImage, .isLink] : .isImage)
-            .accessibilityAction { openCurrentSlide() }
+            .accessibilityRepresentation { accessibleSlide }
             .task(id: context.revision) { await loadImages() }
             // stops while another page is in front, and starts again when we're back
             .task(id: "\(model.isVisible)|\(images.count)") { await showSlides() }
@@ -127,6 +123,19 @@ struct LayoutSlideshow: View {
 
     private var currentSlide: Slide? {
         return images.first { $0.id == current }
+    }
+
+    /// Slides with no link and no label are only decoration
+    @ViewBuilder
+    private var accessibleSlide: some View {
+        if let slide = currentSlide, !slide.url.isEmpty {
+            Button(slide.label.isEmpty ? slide.url : slide.label) { openCurrentSlide() }
+                .accessibilityAddTraits(.isLink)
+                .accessibilityRemoveTraits(.isButton)
+        } else if let slide = currentSlide, !slide.label.isEmpty {
+            Image(nsImage: slide.image)
+                .accessibilityLabel(slide.label)
+        }
     }
 
     private func openCurrentSlide() {
@@ -172,12 +181,12 @@ final class LayoutImageCache {
     static let shared = LayoutImageCache()
 
     /// NSImage is only marked as Sendable since macOS 14. Ours never change once loaded.
-    private struct LoadedImage: @unchecked Sendable {
+    private nonisolated struct LoadedImage: @unchecked Sendable {
         let image: NSImage
     }
 
-    // NSCache is safe to use from any thread
-    private let cache = NSCache<NSString, NSImage>()
+    // (unsafe) because NSCache isn't marked Sendable, though any thread can use it
+    private nonisolated(unsafe) let cache = NSCache<NSString, NSImage>()
 
     private init() {
         cache.countLimit = 200
@@ -211,7 +220,7 @@ final class LayoutImageCache {
         if path.isEmpty {
             return nil
         }
-        let cache = self.cache
+        nonisolated(unsafe) let cache = self.cache
         return await Task.detached(priority: .userInitiated) { () -> LoadedImage? in
             // resolve symlinks, since the date of a link itself doesn't change
             let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
@@ -253,7 +262,7 @@ final class LayoutImageCache {
 
     /// Returns a copy with no more pixels than needed. Its size in points is the size in
     /// pixels of the original, as in HTML pages, unless that is larger than maxDimension.
-    private static func scaledImage(from source: CGImageSource?, maxDimension: Double) -> NSImage? {
+    private nonisolated static func scaledImage(from source: CGImageSource?, maxDimension: Double) -> NSImage? {
         // twice the size in points, for Retina displays
         let options = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

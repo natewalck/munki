@@ -34,9 +34,7 @@
 		C04F829120BB34D100F9C57D /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04F829020BB34D100F9C57D /* Localization.swift */; };
 		C77616023D115D710595AF82 /* MSCLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAEAF7C816F428E2C6E58FD2 /* MSCLocalization.swift */; };
 		C04F829F20BB713B00F9C57D /* munki.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04F829E20BB713B00F9C57D /* munki.swift */; };
-		C04F82A120BB77CF00F9C57D /* FoundationPlist.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04F82A020BB77CF00F9C57D /* FoundationPlist.swift */; };
 		C0546BD620FBE61A003FE5A6 /* MSCAlertController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0546BD520FBE61A003FE5A6 /* MSCAlertController.swift */; };
-		C0546BD820FDAD82003FE5A6 /* power.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0546BD720FDAD82003FE5A6 /* power.swift */; };
 		C0546BDC20FE961E003FE5A6 /* MSCPasswordAlertController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0546BDB20FE961E003FE5A6 /* MSCPasswordAlertController.swift */; };
 		C05F87932105587A000DB8D8 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C05F87952105587A000DB8D8 /* Localizable.strings */; };
 		C094C26C28B7E17800CFB0D8 /* osinstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = C094C26B28B7E17800CFB0D8 /* osinstaller.swift */; };
@@ -44,7 +42,6 @@
 		C0BCAD7D2442A0B3001D2FDD /* appleupdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BCAD7C2442A0B3001D2FDD /* appleupdates.swift */; };
 		C0C5DF6C20F5C27700CA0687 /* MSCStatusController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0C5DF6B20F5C27700CA0687 /* MSCStatusController.swift */; };
 		C0D30BEB20CA445A005E876E /* MunkiItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D30BEA20CA445A005E876E /* MunkiItems.swift */; };
-		C0E2599E210AD8CE00C3A3D9 /* Socket.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E2599D210AD8CD00C3A3D9 /* Socket.swift */; };
 		C0FBF1BD20D4945B00FAD1BE /* mschtml.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FBF1BC20D4945B00FAD1BE /* mschtml.swift */; };
 		C0FD710A20D485A80018A002 /* HtmlFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FD710920D485A80018A002 /* HtmlFilter.swift */; };
 		C84025F1256DA0B2001D73DC /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C84025EF256DA0B2001D73DC /* InfoPlist.strings */; };
@@ -87,6 +84,22 @@
 		B8E1A0012F1C000100000602 /* LogFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E1A0012F1C000100000600 /* LogFileTests.swift */; };
 		B8E1A0012F1C000100000702 /* NotificationHoursTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E1A0012F1C000100000700 /* NotificationHoursTests.swift */; };
 		B8E1A0012F1C000100000801 /* BlockingAppsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E1A0012F1C000100000800 /* BlockingAppsSheet.swift */; };
+		F93BA04A506DE833D3C8A25A /* constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9795B12212F8BDE51830D1D /* constants.swift */; };
+		F9074DFBB9FC934675FD8859 /* errors.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9C141882103AA4722E79BB6 /* errors.swift */; };
+		F9CEDBA41745466871E1719F /* plistutils.swift in Sources */ = {isa = PBXBuildFile; fileRef = F93F390E7A508D743CA3460B /* plistutils.swift */; };
+		F9BAE43D0677DCB5D003CDE0 /* versionutils.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9DAD89F29687D13897664FB /* versionutils.swift */; };
+		F9048BB7C69334AAB86F6801 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F9E6524E9BEEB78E699B45AC /* ODutils.swift in Sources */ = {isa = PBXBuildFile; fileRef = F95D6D86AD43402E3A66A516 /* ODutils.swift */; };
+		F9B4D4AEDFE61BEE87A83EF7 /* powersources.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EEEEF5A10C54F46A47083E /* powersources.swift */; };
+		F98DDACFA46342EE9CB64FF4 /* authrestartclient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94CD260CAC23062B3F8F202 /* authrestartclient.swift */; };
+		F9E2C59365076D59DC1E603F /* client.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F90885C7F83C7E127FDF57 /* client.swift */; };
+		F94D55CDA9A5C26D57E54C44 /* common.swift in Sources */ = {isa = PBXBuildFile; fileRef = F92CDC57FC16D8C83CFDCAF2 /* common.swift */; };
+		F987282F52B2C4D7F89BAD75 /* BlockingApplicationMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = F99AAEBDE31CFBBD9DE47806 /* BlockingApplicationMetadata.swift */; };
+		F935BF1E18B743A403ED76C0 /* SystemInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F937C7F09E68F8C0C7852175 /* SystemInfo.swift */; };
+		F965EDB657FA90C2CEFFC4A7 /* Processes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9152A7E027452085ED525D1 /* Processes.swift */; };
+		F9727FBF8DA36E1360EA5C3D /* ProcessesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9084FABF1116D8A557CCCA0 /* ProcessesTests.swift */; };
+		F96D9FE135E1EF59159F9DF9 /* Processes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9152A7E027452085ED525D1 /* Processes.swift */; };
+		F993AB53EBAD2CFDE86C55E9 /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -146,9 +159,7 @@
 		EAEAF7C816F428E2C6E58FD2 /* MSCLocalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MSCLocalization.swift; sourceTree = "<group>"; };
 		C04F829220BB36C300F9C57D /* Managed Software Center.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Managed Software Center.entitlements"; sourceTree = "<group>"; };
 		C04F829E20BB713B00F9C57D /* munki.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = munki.swift; sourceTree = "<group>"; };
-		C04F82A020BB77CF00F9C57D /* FoundationPlist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoundationPlist.swift; sourceTree = "<group>"; };
 		C0546BD520FBE61A003FE5A6 /* MSCAlertController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MSCAlertController.swift; sourceTree = "<group>"; };
-		C0546BD720FDAD82003FE5A6 /* power.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = power.swift; sourceTree = "<group>"; };
 		C0546BDB20FE961E003FE5A6 /* MSCPasswordAlertController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MSCPasswordAlertController.swift; sourceTree = "<group>"; };
 		C05F878D210556C9000DB8D8 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/MainMenu.strings; sourceTree = "<group>"; };
 		C05F879621055BFE000DB8D8 /* Base */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = Base; path = Base.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -167,7 +178,6 @@
 		C0BCAD7C2442A0B3001D2FDD /* appleupdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = appleupdates.swift; sourceTree = "<group>"; };
 		C0C5DF6B20F5C27700CA0687 /* MSCStatusController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MSCStatusController.swift; sourceTree = "<group>"; };
 		C0D30BEA20CA445A005E876E /* MunkiItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MunkiItems.swift; sourceTree = "<group>"; };
-		C0E2599D210AD8CD00C3A3D9 /* Socket.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Socket.swift; sourceTree = "<group>"; };
 		C0F8E3DF2105622F00718259 /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C0F8E3E221057A1500718259 /* da */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = da; path = da.lproj/MainMenu.strings; sourceTree = "<group>"; };
 		C0F8E3E421057A2D00718259 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/MainMenu.strings; sourceTree = "<group>"; };
@@ -236,6 +246,21 @@
 		B8E1A0012F1C000100000600 /* LogFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogFileTests.swift; sourceTree = "<group>"; };
 		B8E1A0012F1C000100000700 /* NotificationHoursTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationHoursTests.swift; sourceTree = "<group>"; };
 		B8E1A0012F1C000100000800 /* BlockingAppsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockingAppsSheet.swift; sourceTree = "<group>"; };
+		F9795B12212F8BDE51830D1D /* constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = constants.swift; path = ../../cli/munki/shared/constants.swift; sourceTree = SOURCE_ROOT; };
+		F9C141882103AA4722E79BB6 /* errors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = errors.swift; path = ../../cli/munki/shared/errors.swift; sourceTree = SOURCE_ROOT; };
+		F93F390E7A508D743CA3460B /* plistutils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = plistutils.swift; path = ../../cli/munki/shared/utils/plistutils.swift; sourceTree = SOURCE_ROOT; };
+		F9DAD89F29687D13897664FB /* versionutils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = versionutils.swift; path = ../../cli/munki/shared/utils/versionutils.swift; sourceTree = SOURCE_ROOT; };
+		F934BFE9E2B185B0364C706A /* osversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = osversion.swift; path = ../../cli/munki/shared/utils/osversion.swift; sourceTree = SOURCE_ROOT; };
+		F95D6D86AD43402E3A66A516 /* ODutils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ODutils.swift; path = ../../cli/munki/shared/utils/ODutils.swift; sourceTree = SOURCE_ROOT; };
+		F9EEEEF5A10C54F46A47083E /* powersources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = powersources.swift; path = ../../cli/munki/shared/powersources.swift; sourceTree = SOURCE_ROOT; };
+		F94CD260CAC23062B3F8F202 /* authrestartclient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = authrestartclient.swift; path = ../../cli/munki/shared/authrestartclient.swift; sourceTree = SOURCE_ROOT; };
+		F9F90885C7F83C7E127FDF57 /* client.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = client.swift; path = ../../cli/munki/shared/socket/client.swift; sourceTree = SOURCE_ROOT; };
+		F92CDC57FC16D8C83CFDCAF2 /* common.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = common.swift; path = ../../cli/munki/shared/socket/common.swift; sourceTree = SOURCE_ROOT; };
+		F99AAEBDE31CFBBD9DE47806 /* BlockingApplicationMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BlockingApplicationMetadata.swift; path = ../../cli/munki/shared/BlockingApplicationMetadata.swift; sourceTree = SOURCE_ROOT; };
+		F937C7F09E68F8C0C7852175 /* SystemInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SystemInfo.swift; path = ../shared/SystemInfo.swift; sourceTree = SOURCE_ROOT; };
+		F9152A7E027452085ED525D1 /* Processes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Processes.swift; path = ../shared/Processes.swift; sourceTree = SOURCE_ROOT; };
+		F9084FABF1116D8A557CCCA0 /* ProcessesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessesTests.swift; sourceTree = "<group>"; };
+		F913EDD67293042B53DAC642 /* locked.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = locked.swift; path = ../../cli/munki/shared/utils/locked.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -306,13 +331,26 @@
 			children = (
 				B8E1A0012F1C000100000100 /* LogFile.swift */,
 				B8E1A0012F1C000100000200 /* LogWindow.swift */,
+				F9152A7E027452085ED525D1 /* Processes.swift */,
+				F937C7F09E68F8C0C7852175 /* SystemInfo.swift */,
+				F99AAEBDE31CFBBD9DE47806 /* BlockingApplicationMetadata.swift */,
+				F92CDC57FC16D8C83CFDCAF2 /* common.swift */,
+				F9F90885C7F83C7E127FDF57 /* client.swift */,
+				F94CD260CAC23062B3F8F202 /* authrestartclient.swift */,
+				F9EEEEF5A10C54F46A47083E /* powersources.swift */,
+				F95D6D86AD43402E3A66A516 /* ODutils.swift */,
+				F934BFE9E2B185B0364C706A /* osversion.swift */,
+				F9DAD89F29687D13897664FB /* versionutils.swift */,
+				F913EDD67293042B53DAC642 /* locked.swift */,
+				F93F390E7A508D743CA3460B /* plistutils.swift */,
+				F9C141882103AA4722E79BB6 /* errors.swift */,
+				F9795B12212F8BDE51830D1D /* constants.swift */,
 				B8E1A0012F1C000100000300 /* NotificationHours.swift */,
 				B8E1A0012F1C000100000400 /* SettingsWindow.swift */,
 				B8E1A0012F1C000100000800 /* BlockingAppsSheet.swift */,
 				8428C7E32E0CB41F00D83D41 /* Sidebar.swift */,
 				B8E1A0012F1C000100000500 /* HoursSelector.swift */,
 				8428C7F12E0DB23200D83D41 /* XIBs */,
-				C0E2599D210AD8CD00C3A3D9 /* Socket.swift */,
 				C0F8E3DF2105622F00718259 /* Info.plist */,
 				C84025EF256DA0B2001D73DC /* InfoPlist.strings */,
 				C05F87952105587A000DB8D8 /* Localizable.strings */,
@@ -326,7 +364,6 @@
 				849D46152E0907420054599E /* AppIcon.icon */,
 				C04F829E20BB713B00F9C57D /* munki.swift */,
 				C0BCAD7C2442A0B3001D2FDD /* appleupdates.swift */,
-				C04F82A020BB77CF00F9C57D /* FoundationPlist.swift */,
 				C03107C220C8B65E007FE337 /* msclib.swift */,
 				C03107C420C8F220007FE337 /* msclog.swift */,
 				C0FBF1BC20D4945B00FAD1BE /* mschtml.swift */,
@@ -337,7 +374,6 @@
 				C0FD710920D485A80018A002 /* HtmlFilter.swift */,
 				C04CA61920E682AE00711461 /* passwdutil.swift */,
 				C04CA61B20E68B1800711461 /* authrestart.swift */,
-				C0546BD720FDAD82003FE5A6 /* power.swift */,
 				C0B2E4D821460E7D00FA9806 /* MSCWebView.swift */,
 				C094C26B28B7E17800CFB0D8 /* osinstaller.swift */,
 				84B8FAC22E22E05400ACB45B /* MunkiURL.swift */,
@@ -392,6 +428,7 @@
 			isa = PBXGroup;
 			children = (
 				B8E1A0012F1C000100000600 /* LogFileTests.swift */,
+				F9084FABF1116D8A557CCCA0 /* ProcessesTests.swift */,
 				B8E1A0012F1C000100000700 /* NotificationHoursTests.swift */,
 				A7C5E0042F0A000100D1E5A7 /* ItemStatusTests.swift */,
 				B3E7D0052F0C000100D1E5A7 /* UpdatesSectionsTests.swift */,
@@ -576,7 +613,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# add this number to Git revision index to get \"build\" number consistent with old SVN repo\nMAGICNUMBER=482\n\nBASEVERNUM=`/usr/libexec/PlistBuddy -c \"Print :CFBundleShortVersionString\" \"${INFOPLIST_FILE}\"`\n\nGIT=`which git`\n\nif [ \"$GIT\" != \"\" ] ; then\n# generate a pseudo-svn revision number from the list of Git revisions\nGITREV=`$GIT log -n1 --format=\"%H\" -- ./ ../shared`\nGITREVINDEX=`$GIT rev-list --count $GITREV`\nREV=$(($GITREVINDEX + $MAGICNUMBER))\n\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $BASEVERNUM.$REV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $REV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :GitRevision string $GITREV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nfi\n";
+			shellScript = "# add this number to Git revision index to get \"build\" number consistent with old SVN repo\nMAGICNUMBER=482\n\nBASEVERNUM=`/usr/libexec/PlistBuddy -c \"Print :CFBundleShortVersionString\" \"${INFOPLIST_FILE}\"`\n\nGIT=`which git`\n\nif [ \"$GIT\" != \"\" ] ; then\n# generate a pseudo-svn revision number from the list of Git revisions\nGITREV=`$GIT log -n1 --format=\"%H\" -- ./ ../shared ../../cli/munki/shared`\nGITREVINDEX=`$GIT rev-list --count $GITREV`\nREV=$(($GITREVINDEX + $MAGICNUMBER))\n\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $BASEVERNUM.$REV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $REV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :GitRevision string $GITREV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -593,6 +630,20 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F993AB53EBAD2CFDE86C55E9 /* locked.swift in Sources */,
+				F965EDB657FA90C2CEFFC4A7 /* Processes.swift in Sources */,
+				F935BF1E18B743A403ED76C0 /* SystemInfo.swift in Sources */,
+				F987282F52B2C4D7F89BAD75 /* BlockingApplicationMetadata.swift in Sources */,
+				F94D55CDA9A5C26D57E54C44 /* common.swift in Sources */,
+				F9E2C59365076D59DC1E603F /* client.swift in Sources */,
+				F98DDACFA46342EE9CB64FF4 /* authrestartclient.swift in Sources */,
+				F9B4D4AEDFE61BEE87A83EF7 /* powersources.swift in Sources */,
+				F9E6524E9BEEB78E699B45AC /* ODutils.swift in Sources */,
+				F9048BB7C69334AAB86F6801 /* osversion.swift in Sources */,
+				F9BAE43D0677DCB5D003CDE0 /* versionutils.swift in Sources */,
+				F9CEDBA41745466871E1719F /* plistutils.swift in Sources */,
+				F9074DFBB9FC934675FD8859 /* errors.swift in Sources */,
+				F93BA04A506DE833D3C8A25A /* constants.swift in Sources */,
 				B8E1A0012F1C000100000101 /* LogFile.swift in Sources */,
 				B8E1A0012F1C000100000201 /* LogWindow.swift in Sources */,
 				B8E1A0012F1C000100000301 /* NotificationHours.swift in Sources */,
@@ -607,10 +658,8 @@
 				8428C7E62E0CB44200D83D41 /* MainContentViewController.swift in Sources */,
 				C0C5DF6C20F5C27700CA0687 /* MSCStatusController.swift in Sources */,
 				C0B2E4D921460E7D00FA9806 /* MSCWebView.swift in Sources */,
-				C0E2599E210AD8CE00C3A3D9 /* Socket.swift in Sources */,
 				C01603D120D0A7FA00DEF9E4 /* SelfService.swift in Sources */,
 				8428C7E42E0CB41F00D83D41 /* Sidebar.swift in Sources */,
-				C04F82A120BB77CF00F9C57D /* FoundationPlist.swift in Sources */,
 				C0BCAD7D2442A0B3001D2FDD /* appleupdates.swift in Sources */,
 				C04CA61E20E6ADA100711461 /* MainWindowController.swift in Sources */,
 				8428C7E82E0CB55000D83D41 /* MainSplitViewController.swift in Sources */,
@@ -642,7 +691,6 @@
 				A1D0F00120FA00010000001B /* CategoriesPage.swift in Sources */,
 				A1D0F00120FA00010000001C /* DetailPage.swift in Sources */,
 				A1D0F00120FA000100000019 /* LayoutImage.swift in Sources */,
-				C0546BD820FDAD82003FE5A6 /* power.swift in Sources */,
 				849BF6362E104D9D004A020D /* MainWindowController+NSWindowDelegate.swift in Sources */,
 				C012D5342C25121F004FDB5A /* BlurredBackgroundController.swift in Sources */,
 				C04F829120BB34D100F9C57D /* Localization.swift in Sources */,
@@ -656,6 +704,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F96D9FE135E1EF59159F9DF9 /* Processes.swift in Sources */,
+				F9727FBF8DA36E1360EA5C3D /* ProcessesTests.swift in Sources */,
 				B8E1A0012F1C000100000102 /* LogFile.swift in Sources */,
 				B8E1A0012F1C000100000302 /* NotificationHours.swift in Sources */,
 				B8E1A0012F1C000100000602 /* LogFileTests.swift in Sources */,
@@ -857,7 +907,8 @@
 				SDKROOT = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -914,7 +965,8 @@
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
-				SWIFT_VERSION = 5.0;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -938,7 +990,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.ManagedSoftwareCenter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -962,7 +1015,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.ManagedSoftwareCenter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -978,7 +1032,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.MSCTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -994,7 +1049,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.MSCTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};

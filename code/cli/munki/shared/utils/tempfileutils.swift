@@ -20,12 +20,12 @@
 import Foundation
 
 /// A class to return a shared temp directory, and to clean it up when we exit
-class TempDir {
+final class TempDir: Sendable {
     static let shared = TempDir()
 
-    private var url: URL?
+    private let url: Locked<URL?>
     var path: String? {
-        return url?.path
+        return url.value?.path
     }
 
     init() {
@@ -36,14 +36,14 @@ class TempDir {
         )
         do {
             try filemanager.createDirectory(at: tmpURL, withIntermediateDirectories: true)
-            url = tmpURL
+            url = Locked(tmpURL)
         } catch {
-            url = nil
+            url = Locked(nil)
         }
     }
 
     func makeTempDir() -> String? {
-        if let url {
+        if let url = url.value {
             let tmpURL = url.appendingPathComponent(UUID().uuidString)
             do {
                 try FileManager.default.createDirectory(at: tmpURL, withIntermediateDirectories: true)
@@ -56,10 +56,10 @@ class TempDir {
     }
 
     func cleanUp() {
-        if let url {
+        if let directory = url.value {
             do {
-                try FileManager.default.removeItem(at: url)
-                self.url = nil
+                try FileManager.default.removeItem(at: directory)
+                url.value = nil
             } catch {
                 // nothing
             }

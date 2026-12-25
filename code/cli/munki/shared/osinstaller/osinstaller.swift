@@ -39,40 +39,37 @@ func verifyStagedOSInstaller(_ appPath: String) {
 
 /// Records info on a staged macOS installer. This includes info for managedsoftwareupdate and
 /// Managed Software Center to display, and the path to the staged installer.
-func recordStagedOSInstaller(_ iteminfo: PlistDict) {
-    let infoPath = stagedOSInstallerInfoPath()
-    guard let stagedOSInstallerInfo = createOSInstallerInfo(iteminfo) else {
+func recordStagedOSInstaller(_ item: some PlistRecord) {
+    guard let stagedOSInstaller = StagedOSInstaller(item: item) else {
         display.error("Error recording staged macOS installer: could not get os installer path")
         return
     }
     do {
-        try writePlist(stagedOSInstallerInfo, toFile: infoPath)
+        try writePlist(stagedOSInstaller.plist, toFile: stagedOSInstallerInfoPath())
     } catch {
         display.error("Error recording staged macOS installer: \(error.localizedDescription)")
     }
     // finally, trigger a verification
-    if let osInstallerPath = stagedOSInstallerInfo["osinstaller_path"] as? String {
-        verifyStagedOSInstaller(osInstallerPath)
-    }
+    verifyStagedOSInstaller(stagedOSInstaller.path ?? "")
 }
 
 /// Returns info we may have on a staged OS installer
-func getStagedOSInstallerInfo() -> PlistDict? {
+func getStagedOSInstallerInfo() -> StagedOSInstaller? {
     let infoPath = stagedOSInstallerInfoPath()
     if !pathExists(infoPath) {
         return nil
     }
     do {
-        guard let osInstallerInfo = try readPlist(fromFile: infoPath) as? PlistDict else {
+        guard let plist = try readPlist(fromFile: infoPath) as? PlistDict else {
             display.error("Error reading \(infoPath): wrong format")
             return nil
         }
-        let appPath = osInstallerInfo["osinstaller_path"] as? String ?? ""
-        if appPath.isEmpty || !pathExists(appPath) {
+        let stagedOSInstaller = StagedOSInstaller(plist)
+        guard let appPath = stagedOSInstaller.path, pathExists(appPath) else {
             try? FileManager.default.removeItem(atPath: infoPath)
             return nil
         }
-        return osInstallerInfo
+        return stagedOSInstaller
     } catch {
         display.error("Error reading \(infoPath): \(error.localizedDescription)")
         return nil
@@ -86,18 +83,11 @@ func removeStagedOSInstallerInfo() {
 }
 
 /// Prints staged macOS installer info (if any) and updates ManagedInstallReport.
-func displayStagedOSInstallerInfo(info: PlistDict? = nil) {
-    guard let item = info else { return }
-    Report.shared.record(item, to: "StagedOSInstaller")
+func displayStagedOSInstallerInfo(_ stagedOSInstaller: StagedOSInstaller) {
+    Report.shared.record(stagedOSInstaller.plist, to: "StagedOSInstaller")
     display.info("")
     display.info("The following macOS upgrade is available to install:")
-    let name = item.getString(
-        for: "display_name",
-        fallback: item.getString(for: "name")
-    )
-
-    let version = item["version_to_install"] as? String ?? ""
-    display.info("    + \(name)-\(version)")
+    display.info("    + \(stagedOSInstaller.visibleName)-\(stagedOSInstaller.versionToInstall ?? "")")
     display.info("       *Must be manually installed")
 }
 
@@ -274,9 +264,7 @@ func launchInstallerApp(_ appPath: String) -> Bool {
 
 /// Attempt to launch a staged OS installer
 func launchStagedOSInstaller() -> Bool {
-    guard let osInstallerInfo = getStagedOSInstallerInfo(),
-          let osInstallerPath = osInstallerInfo["osinstaller_path"] as? String
-    else {
+    guard let osInstallerPath = getStagedOSInstallerInfo()?.path else {
         display.error("Could not get path to staged OS installer.")
         return false
     }

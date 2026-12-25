@@ -44,7 +44,13 @@ class MainWindowController: NSWindowController {
     var webView: WKWebView?
     var nativePages = NativePageState()
     
-    var blurredBackground: BackgroundBlurrer?
+    var blurredBackground: BackgroundBlurrer? {
+        didSet {
+            if oldValue !== blurredBackground {
+                oldValue?.close()
+            }
+        }
+    }
     
     var pageLoadProgress: NSProgressIndicator?
     var navigateBackButton: NSToolbarItem?
@@ -147,7 +153,7 @@ class MainWindowController: NSWindowController {
         // try custom client resources
         let customSidebarConfigPath = NSString.path(withComponents: [html_dir(), "custom/sidebar.plist"])
         if FileManager.default.fileExists(atPath: customSidebarConfigPath) {
-            if let plist = try? readPlist(customSidebarConfigPath) as? [String: Any] {
+            if let plist = try? readPlist(fromFile: customSidebarConfigPath) as? [String: Any] {
                 if let sidebarConfig = plist["CustomSidebarItems"] as? [[String: Any]] {
                     return sidebarConfig
                 }
@@ -687,9 +693,14 @@ class MainWindowController: NSWindowController {
         return webView
     }
     
-    override func awakeFromNib() {
-        // Stuff we need to initialize when we start
+    nonisolated override func awakeFromNib() {
         super.awakeFromNib()
+        // our nib is loaded on the main thread
+        MainActor.assumeIsolated { configureMainWindow() }
+    }
+    
+    /// Stuff we need to initialize when we start
+    private func configureMainWindow() {
         if !mainWindowConfigurationComplete {
             // this is a bit of a hack since awakeFromNib gets called several times
             // but we only want this part of the config to run once
@@ -989,7 +1000,7 @@ class MainWindowController: NSWindowController {
                 // we'll do this in a background queue so as not to delay
                 // the loading of the Updates view
                 DispatchQueue.global(qos: .background).async {
-                    self.removeAllDeliveredNotifications()
+                    removeAllDeliveredNotifications()
                 }
             }
             // record that the user has been presented pending updates
@@ -1018,29 +1029,6 @@ class MainWindowController: NSWindowController {
         )
         willRequestWebPage()
         (webView ?? insertWebView()).load(request)
-    }
-    
-    func removeAllDeliveredNotifications() {
-        // calls munki-notifier to remove all delivered notifications
-        // we can't remove them directly since we didn't actually post them
-        // so we can't use
-        // NSUserNotificationCenter.default.removeAllDeliveredNotifications()
-        let munkiNotifierPath = Bundle.main.bundlePath + "/Contents/Helpers/munki-notifier.app"
-        if FileManager.default.fileExists(atPath: munkiNotifierPath) {
-            NSLog("munki-notifier path: %@", munkiNotifierPath as String)
-            // now make sure it's not already running
-            let executablePath = munkiNotifierPath + "/Contents/MacOS/munki-notifier"
-            let procs = getRunningProcessesWithUsers()
-            for proc in procs {
-                if proc["pathname"] == executablePath && proc["user"] == NSUserName() {
-                    // munki-notifier is already running as this user
-                    return
-                }
-            }
-            let command = "/usr/bin/open"
-            let args = ["-a", munkiNotifierPath, "--args", "-clear"]
-            _ = exec(command, args: args)
-        }
     }
     
     func handleMunkiURL(_ url: URL) {
@@ -1283,4 +1271,27 @@ class MainWindowController: NSWindowController {
         }
     }
     
+}
+
+nonisolated func removeAllDeliveredNotifications() {
+    // calls munki-notifier to remove all delivered notifications
+    // we can't remove them directly since we didn't actually post them
+    // so we can't use
+    // NSUserNotificationCenter.default.removeAllDeliveredNotifications()
+    let munkiNotifierPath = Bundle.main.bundlePath + "/Contents/Helpers/munki-notifier.app"
+    if FileManager.default.fileExists(atPath: munkiNotifierPath) {
+        NSLog("munki-notifier path: %@", munkiNotifierPath as String)
+        // now make sure it's not already running
+        let executablePath = munkiNotifierPath + "/Contents/MacOS/munki-notifier"
+        let procs = getRunningProcessesWithUsers()
+        for proc in procs {
+            if proc["pathname"] == executablePath && proc["user"] == NSUserName() {
+                // munki-notifier is already running as this user
+                return
+            }
+        }
+        let command = "/usr/bin/open"
+        let args = ["-a", munkiNotifierPath, "--args", "-clear"]
+        _ = exec(command, args: args)
+    }
 }

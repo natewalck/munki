@@ -728,6 +728,39 @@
 		C06E5A000000000000000012 /* BlockingApplications.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0684E3C2DC19C7A0091E774 /* BlockingApplications.swift */; };
 		C06E5A000000000000000013 /* processes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D9C29F2C6175A10019A067 /* processes.swift */; };
 		C06E5A000000000000000014 /* UNIXProcessInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06C21392C88CA1F0023E9D9 /* UNIXProcessInfo.swift */; };
+		F9283918472A99C9325451FE /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F9B38D6357DFC463377DA6D0 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F9A788D2C34EDDCD95761600 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F9F1EA629B4BE0D3D64E5B5B /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F92453373990F9A02C6BB844 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F986FFC2FD0E4DDD5C6B6309 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F9E56E9D672699743688A867 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F91C77CB0659B4ED0F8047D5 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F918F23B3012077923FDBBAC /* powersources.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EEEEF5A10C54F46A47083E /* powersources.swift */; };
+		F9D09C8B328A00FD38125002 /* powersources.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EEEEF5A10C54F46A47083E /* powersources.swift */; };
+		F957BD9D3A0AF2A329143DEB /* powersources.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EEEEF5A10C54F46A47083E /* powersources.swift */; };
+		F96450410335FCE1C5E3FAD2 /* authrestartfunctions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90369B9C4750DF6A592FF1F /* authrestartfunctions.swift */; };
+		F9C7771503EDB6CD768E8908 /* authrestartfunctions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90369B9C4750DF6A592FF1F /* authrestartfunctions.swift */; };
+		F9FBE7184727E1246394F037 /* installinfotypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9574C1E67628D8BD2D56073 /* installinfotypes.swift */; };
+		F99A3F4351345E922EAC5262 /* installinfotypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9574C1E67628D8BD2D56073 /* installinfotypes.swift */; };
+		F9412F4395C0F811706DBDCE /* installinfotypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9574C1E67628D8BD2D56073 /* installinfotypes.swift */; };
+		F99773E9BA2B065E323B1B1D /* installinfotypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9574C1E67628D8BD2D56073 /* installinfotypes.swift */; };
+		F97802B294BA9C0C0976A88D /* installinfotypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9574C1E67628D8BD2D56073 /* installinfotypes.swift */; };
+		F930DA0581A9E3CE48B75FE6 /* pkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7C002F3E58D80029A293 /* pkginfo.swift */; };
+		F9ECEAFF9C8F47235FD5B6DD /* osinstallerinfoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94E7D758E0F8AAA9E615359 /* osinstallerinfoTests.swift */; };
+		F915BFADBC6F69187B9878E0 /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F9449ADE933C136C9FFEBF03 /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F9E9282713457AF6975740F1 /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F9F489334B1AB1E8EBD3943D /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F9B81A936CB65B9F8A0829DE /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F95CDBF344EC3742BA224C7D /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F92362F06E2A736D657329BE /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F9AB394BA35CBB218A151CF1 /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F9611035C6CCB337425CB4F1 /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F9BEC52B7BF8DE6C0E5AF522 /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F924A45D3F6D71E53F8E9C04 /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F997399130CA21D5941FE252 /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
+		F9E31884BA74F98F85FD0A96 /* locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = F913EDD67293042B53DAC642 /* locked.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1121,6 +1154,12 @@
 		C06E5A000000000000000005 /* removals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = removals.swift; sourceTree = "<group>"; };
 		C06E5A000000000000000009 /* receiptdb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = receiptdb.swift; sourceTree = "<group>"; };
 		C06E5A00000000000000000E /* installerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = installerTests.swift; sourceTree = "<group>"; };
+		F934BFE9E2B185B0364C706A /* osversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = osversion.swift; sourceTree = "<group>"; };
+		F9EEEEF5A10C54F46A47083E /* powersources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = powersources.swift; sourceTree = "<group>"; };
+		F90369B9C4750DF6A592FF1F /* authrestartfunctions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = authrestartfunctions.swift; sourceTree = "<group>"; };
+		F9574C1E67628D8BD2D56073 /* installinfotypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = installinfotypes.swift; sourceTree = "<group>"; };
+		F94E7D758E0F8AAA9E615359 /* osinstallerinfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = osinstallerinfoTests.swift; sourceTree = "<group>"; };
+		F913EDD67293042B53DAC642 /* locked.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = locked.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1489,6 +1528,7 @@
 				C0D9C2582C5D4E570019A067 /* appusage.swift */,
 				C0B7FA002D288C2700CC14F0 /* authrestart.swift */,
 				C005199A2D2A28510060DDB6 /* authrestartclient.swift */,
+				F90369B9C4750DF6A592FF1F /* authrestartfunctions.swift */,
 				C0684E3C2DC19C7A0091E774 /* BlockingApplications.swift */,
 				C0AD97032F61A0000029A293 /* BlockingApplicationMetadata.swift */,
 				C06C21332C8793720023E9D9 /* bootstrapping.swift */,
@@ -1500,6 +1540,7 @@
 				C0209B882C63DDF1007664A0 /* info.swift */,
 				C043ED212C483ED40047C025 /* installer */,
 				C07A9D992C83DDD000D5D4B2 /* installinfo.swift */,
+				F9574C1E67628D8BD2D56073 /* installinfotypes.swift */,
 				AE49CCB8B30D0230B35757A6 /* manifest.swift */,
 				C5CA7C002F3E58D80029A293 /* pkginfo.swift */,
 				C0C4091C2D86548800704005 /* keychain.swift */,
@@ -1514,6 +1555,7 @@
 				C0684E462DC586250091E774 /* osinstaller */,
 				C0C7F1A32E37A31B0073E790 /* PosixSpawn.swift */,
 				C0D9C2AF2C62D4120019A067 /* powermanager.swift */,
+				F9EEEEF5A10C54F46A47083E /* powersources.swift */,
 				C0011CAB2C7A64F30004ED70 /* Predicates.m */,
 				C07A6FAF2C2B22A400090743 /* prefs.swift */,
 				C0D9C29F2C6175A10019A067 /* processes.swift */,
@@ -1541,6 +1583,7 @@
 				C030A9BE2C409738007F0B34 /* iconutils.swift */,
 				C06C213F2C8E1FF50023E9D9 /* ODutils.swift */,
 				C07074E42C34910F00B86310 /* osutils.swift */,
+				F934BFE9E2B185B0364C706A /* osversion.swift */,
 				C07074E72C34932400B86310 /* pkgutils.swift */,
 				C01364422C2DD1BA008DB215 /* plistutils.swift */,
 				ADECCEAC00932EBA0075DB1C /* orderedtasks.swift */,
@@ -1548,6 +1591,7 @@
 				C008A0552D25B20E0073ADBA /* stderrout.swift */,
 				C0EC07482EF4AE620051894F /* stringutils.swift */,
 				C058EF282DCD11E1002775E0 /* tempfileutils.swift */,
+				F913EDD67293042B53DAC642 /* locked.swift */,
 				C07074EA2C34A6AD00B86310 /* versionutils.swift */,
 				C05ED26F2FDB59F700AFA64D /* dictutils.swift */,
 			);
@@ -1685,6 +1729,7 @@
 				ADF416381813C7D0B18F3DA3 /* makecatalogsTests.swift */,
 				C0AD96232F3E58D80029A293 /* manifestsTests.swift */,
 				C0AD96242F3E58D80029A293 /* pkgutilsTests.swift */,
+				F94E7D758E0F8AAA9E615359 /* osinstallerinfoTests.swift */,
 				C0AD96252F3E58D80029A293 /* plistutilsTests.swift */,
 				C0AD96262F3E58D80029A293 /* scriptutilsTests.swift */,
 				C0AD96272F3E58D80029A293 /* TestingResources.swift */,
@@ -2274,6 +2319,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F915BFADBC6F69187B9878E0 /* locked.swift in Sources */,
 				C00519AF2D2AE0550060DDB6 /* launchd.swift in Sources */,
 				C05ED27A2FDB59F700AFA64D /* dictutils.swift in Sources */,
 				C0EC07762F044AC70051894F /* stringutils.swift in Sources */,
@@ -2330,6 +2376,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9449ADE933C136C9FFEBF03 /* locked.swift in Sources */,
+				F9283918472A99C9325451FE /* osversion.swift in Sources */,
 				AE41E9EB9465504461B4436E /* pkginfo.swift in Sources */,
 				AD5D238EBB3018FC01B68CC5 /* dmgpkginfo.swift in Sources */,
 				ADF754925E41038BB7DF70D3 /* installsitems.swift in Sources */,
@@ -2364,6 +2412,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9E9282713457AF6975740F1 /* locked.swift in Sources */,
+				F9B38D6357DFC463377DA6D0 /* osversion.swift in Sources */,
 				AE6077E1C572C4C425B7B2E5 /* pkginfo.swift in Sources */,
 				AD2CAF799E944E23C78F486E /* MIinteractive.swift in Sources */,
 				ADBDD9EF09F536C96DA5A849 /* MIrepo.swift in Sources */,
@@ -2420,6 +2470,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9F489334B1AB1E8EBD3943D /* locked.swift in Sources */,
 				AE4D71B4BF9DB09A135A35D0 /* manifest.swift in Sources */,
 				AE81D41D9A76E7AAA881D0B7 /* pkginfo.swift in Sources */,
 				C05DB20D2DAC66810081FACD /* version.swift in Sources */,
@@ -2460,6 +2511,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9B81A936CB65B9F8A0829DE /* locked.swift in Sources */,
+				F9FBE7184727E1246394F037 /* installinfotypes.swift in Sources */,
+				F9A788D2C34EDDCD95761600 /* osversion.swift in Sources */,
 				C5CA7C022F3E58D80029A293 /* pkginfo.swift in Sources */,
 				C0684E4F2DC5903E0091E774 /* osinstaller.swift in Sources */,
 				C0684DF92DBFE3D70091E774 /* scriptutils.swift in Sources */,
@@ -2530,6 +2584,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F95CDBF344EC3742BA224C7D /* locked.swift in Sources */,
+				F9ECEAFF9C8F47235FD5B6DD /* osinstallerinfoTests.swift in Sources */,
+				F99A3F4351345E922EAC5262 /* installinfotypes.swift in Sources */,
+				F918F23B3012077923FDBBAC /* powersources.swift in Sources */,
+				F9F1EA629B4BE0D3D64E5B5B /* osversion.swift in Sources */,
 				AECF2A5F8FF8776512F1EFB5 /* manifest.swift in Sources */,
 				C5CA7C062F3E58D80029A293 /* pkginfoTests.swift in Sources */,
 				C5CA7C032F3E58D80029A293 /* pkginfo.swift in Sources */,
@@ -2673,6 +2732,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F92362F06E2A736D657329BE /* locked.swift in Sources */,
+				F9412F4395C0F811706DBDCE /* installinfotypes.swift in Sources */,
+				F96450410335FCE1C5E3FAD2 /* authrestartfunctions.swift in Sources */,
+				F9D09C8B328A00FD38125002 /* powersources.swift in Sources */,
+				F92453373990F9A02C6BB844 /* osversion.swift in Sources */,
 				AEEF33E03D6BA5D5F5D327DF /* manifest.swift in Sources */,
 				C5CA7C042F3E58D80029A293 /* pkginfo.swift in Sources */,
 				C06E5A00000000000000000A /* receiptdb.swift in Sources */,
@@ -2765,6 +2829,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9AB394BA35CBB218A151CF1 /* locked.swift in Sources */,
+				F99773E9BA2B065E323B1B1D /* installinfotypes.swift in Sources */,
+				F9C7771503EDB6CD768E8908 /* authrestartfunctions.swift in Sources */,
+				F957BD9D3A0AF2A329143DEB /* powersources.swift in Sources */,
+				F986FFC2FD0E4DDD5C6B6309 /* osversion.swift in Sources */,
 				AED7A285C7DB970FB5BB4FED /* manifest.swift in Sources */,
 				C5CA7C052F3E58D80029A293 /* pkginfo.swift in Sources */,
 				C06E5A00000000000000000B /* receiptdb.swift in Sources */,
@@ -2911,6 +2980,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9611035C6CCB337425CB4F1 /* locked.swift in Sources */,
+				F9E56E9D672699743688A867 /* osversion.swift in Sources */,
 				AE092BCB8DA29F0548D15C96 /* pkginfo.swift in Sources */,
 				C0684E482DC586660091E774 /* osinstallerinfo.swift in Sources */,
 				C0848D252C94D7B90008B463 /* iconutils.swift in Sources */,
@@ -2944,6 +3015,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9BEC52B7BF8DE6C0E5AF522 /* locked.swift in Sources */,
 				AE7724B3B8827F92E7566E76 /* manifest.swift in Sources */,
 				AEE7C719F0126A5CA0FD570B /* pkginfo.swift in Sources */,
 				AD81FC7F3DC54FAB5BE1FD82 /* repopkginfo.swift in Sources */,
@@ -2982,6 +3054,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F924A45D3F6D71E53F8E9C04 /* locked.swift in Sources */,
+				F930DA0581A9E3CE48B75FE6 /* pkginfo.swift in Sources */,
+				F97802B294BA9C0C0976A88D /* installinfotypes.swift in Sources */,
+				F91C77CB0659B4ED0F8047D5 /* osversion.swift in Sources */,
 				C0D66ADA2D2DD174009EF807 /* info.swift in Sources */,
 				C0D66AC82D2CA459009EF807 /* plistutils.swift in Sources */,
 				C0D66ACF2D2DBB38009EF807 /* display.swift in Sources */,
@@ -3044,6 +3120,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F997399130CA21D5941FE252 /* locked.swift in Sources */,
 				C06E5A00000000000000000C /* receiptdb.swift in Sources */,
 				C0EC07702F044AC70051894F /* stringutils.swift in Sources */,
 				C0E994052C5BF4E5006FDF44 /* reports.swift in Sources */,
@@ -3070,6 +3147,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9E31884BA74F98F85FD0A96 /* locked.swift in Sources */,
 				AE5286A515955C042A1AA65A /* pkginfo.swift in Sources */,
 				D3E1B0272F90000000DE0001 /* deploymentutillib.swift in Sources */,
 				D3E1B00E2F90000000DE0001 /* deployment.swift in Sources */,
@@ -3114,7 +3192,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.authrestartd;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3132,7 +3210,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.authrestartd;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3148,7 +3226,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.launchapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3164,7 +3242,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.launchapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3176,7 +3254,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3188,7 +3266,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3206,7 +3284,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.makepkginfo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3224,7 +3302,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.makepkginfo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3246,7 +3324,7 @@
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/headers/munkiimport-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3267,7 +3345,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/headers/munkiimport-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3284,7 +3362,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/headers/manifestutil-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3301,7 +3379,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/headers/manifestutil-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3317,7 +3395,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "com.googlecode.munki.precache-agent";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3333,7 +3411,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "com.googlecode.munki.precache-agent";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3347,7 +3425,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.installhelper;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3361,7 +3439,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.installhelper;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3377,7 +3455,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/headers/managedsoftwareupdate-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3393,7 +3471,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/headers/managedsoftwareupdate-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3463,7 +3541,7 @@
 				SDKROOT = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3526,7 +3604,7 @@
 				MTL_FAST_MATH = YES;
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3547,7 +3625,7 @@
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/headers/managedsoftwareupdate-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3567,7 +3645,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/headers/managedsoftwareupdate-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3586,7 +3664,7 @@
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/headers/munkitester-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3604,7 +3682,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/headers/munkitester-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3624,7 +3702,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.makecatalogs;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3644,7 +3722,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.makecatalogs;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3661,7 +3739,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.iconimporter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3678,7 +3756,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.iconimporter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3695,7 +3773,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.repoclean;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3712,7 +3790,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.repoclean;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3728,7 +3806,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.logouthelper;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3744,7 +3822,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.logouthelper;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3760,7 +3838,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "com.googlecode.munki.app-usage-monitor";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3776,7 +3854,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "com.googlecode.munki.app-usage-monitor";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3792,7 +3870,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.appusaged;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3808,7 +3886,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.appusaged;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3824,7 +3902,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.removepackages;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3840,7 +3918,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.removepackages;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -3857,7 +3935,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.deploymentutil;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -3874,7 +3952,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.munki.deploymentutil;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};

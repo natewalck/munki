@@ -19,23 +19,16 @@
 
 import Foundation
 
+/// Once a stop is requested, it stays that way for the rest of the run
+private let stopWasRequested = Locked(false)
+
 /// Returns true if requested a stop (generally by clicking a cancel or stop button in the GUI)
 func stopRequested() -> Bool {
-    class StopRequested {
-        /// an elaborate way to avoid a naked global variable
-        static let shared = StopRequested()
-
-        var stopRequested = false
-
-        private init() {
-            //
-        }
-    }
-    if StopRequested.shared.stopRequested {
+    if stopWasRequested.value {
         return true
     }
     if pathExists(STOPREQUESTEDFLAG) {
-        StopRequested.shared.stopRequested = true
+        stopWasRequested.value = true
         DisplayAndLog.main.info("### User stopped session ###")
         try? FileManager.default.removeItem(atPath: STOPREQUESTEDFLAG)
         return true

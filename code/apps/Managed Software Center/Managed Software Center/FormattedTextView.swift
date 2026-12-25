@@ -41,6 +41,7 @@ struct FormattedTextView: View {
                     .font(.system(size: block.style.fontSize ?? 13))
                     .foregroundColor(.accentColor)
                     .fixedSize()
+                    .accessibilityHint(item.displayName)
                 }
             }
             .sheet(isPresented: $isShowingAll) {

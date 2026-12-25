@@ -394,9 +394,11 @@ private let testCatalogs = ["analyze_tests"]
 private let installedPath = "/bin/ls"
 private let missingPath = "/private/tmp/munki-analyze-tests-does-not-exist"
 /// Some version is on disk, but not this one: the file exists with a different checksum.
-private let otherVersionInstalls: [PlistDict] = [
-    ["type": "file", "path": installedPath, "md5checksum": "00000000000000000000000000000000"],
-]
+private var otherVersionInstalls: [PlistDict] {
+    [
+        ["type": "file", "path": installedPath, "md5checksum": "00000000000000000000000000000000"],
+    ]
+}
 
 private func seedCatalog(_ items: [PlistDict]) {
     MachineFacts.shared.facts = ["os_vers": "15.0", "arch": "arm64", "munki_version": "7.5.0"]

@@ -177,7 +177,7 @@ func addIncludedManifest(repo: Repo, manifestName: String, includedManifestName:
 /// Add a (pkg) item to a manifest
 extension ManifestUtil {
     struct AddPkg: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Adds a package to a manifest"
         )
 
@@ -205,7 +205,7 @@ extension ManifestUtil {
 /// Remove a pkg from a manifest
 extension ManifestUtil {
     struct RemovePkg: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Removes a package from a manifest"
         )
 
@@ -233,7 +233,7 @@ extension ManifestUtil {
 /// Move a pkg from managed\_installs to managed\_uninstalls in a manifest
 extension ManifestUtil {
     struct MoveInstallToUninstall: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Moves a pkgitem from managed_installs to managed_uninstalls in a manifest"
         )
 
@@ -257,7 +257,7 @@ extension ManifestUtil {
 /// Add a catalog to a manifest
 extension ManifestUtil {
     struct AddCatalog: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Adds a catalog to a manifest"
         )
 
@@ -281,7 +281,7 @@ extension ManifestUtil {
 /// Remove a catalog from a manifest
 extension ManifestUtil {
     struct RemoveCatalog: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Removes a catalog from a manifest"
         )
 
@@ -305,7 +305,7 @@ extension ManifestUtil {
 /// Add an included_manifest to a manifest
 extension ManifestUtil {
     struct AddIncludedManifest: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Adds an included manifest to a manifest"
         )
 
@@ -329,7 +329,7 @@ extension ManifestUtil {
 /// Remove an included\_manifest from a manifest
 extension ManifestUtil {
     struct RemoveIncludedManifest: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Removes an included manifest from a manifest"
         )
 

@@ -168,11 +168,4 @@ class BackgroundBlurrer {
             }
         }
     }
-
-    deinit {
-        for blurWindow in blurWindows {
-            blurWindow.close()
-        }
-        blurWindows = [BlurWindowController]()
-    }
 }

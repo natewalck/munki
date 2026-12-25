@@ -20,10 +20,11 @@
 import Foundation
 
 /// A Singleton class to manage reports
-class Report {
+/// `@unchecked Sendable` because its lock guards everything that changes.
+final class Report: @unchecked Sendable {
     static let shared = Report()
 
-    var report: PlistDict
+    private var report: PlistDict
 
     /// guards changes to the report by downloads that run at the same time
     private let lock = NSLock()
@@ -109,8 +110,10 @@ class Report {
 
     /// Saves our report
     func save() {
+        // don't hold the lock below, since logging an error changes the report
+        let currentReport = lock.withLock { report }
         do {
-            try writePlist(report, toFile: reportFile())
+            try writePlist(currentReport, toFile: reportFile())
         } catch {
             DisplayAndLog.main.error(
                 "Failed to write ManagedInstallReport.plist: \(error)"
@@ -121,12 +124,18 @@ class Report {
     /// Read report data from file
     func read() {
         do {
-            if let temp = try readPlist(fromFile: reportFile()) {
-                report = temp as? PlistDict ?? PlistDict()
+            if let savedReport = try readPlist(fromFile: reportFile()) {
+                replace(with: savedReport as? PlistDict ?? PlistDict())
             }
         } catch {
-            report = PlistDict()
+            replace(with: PlistDict())
         }
+    }
+
+    private func replace(with newReport: PlistDict) {
+        lock.lock()
+        defer { lock.unlock() }
+        report = newReport
     }
 
     /// Archive current report file

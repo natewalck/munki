@@ -26,7 +26,7 @@ func appUsageDBPath() -> String {
     return managedInstallsDir(subpath: "application_usage.sqlite")
 }
 
-class ApplicationUsageError: MunkiError {}
+final class ApplicationUsageError: MunkiError, @unchecked Sendable {}
 
 /// Longest values (in UTF-8 bytes) we'll accept for each field of a request, so a
 /// client can't make us store arbitrarily large records.

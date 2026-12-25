@@ -52,7 +52,12 @@ private let display = DisplayAndLog(logname: "removepackages.log")
 
 /// If set, the package DB is kept here instead of in the Managed Installs directory.
 /// Only tests should set this.
-var pkgDBPathOverride: String?
+var pkgDBPathOverride: String? {
+    get { lockedPkgDBPathOverride.value }
+    set { lockedPkgDBPathOverride.value = newValue }
+}
+
+private let lockedPkgDBPathOverride = Locked<String?>(nil)
 
 /// Returns path to our package DB
 func pkgDBPath() -> String {
@@ -323,7 +328,7 @@ let MAX_CONCURRENT_FILE_LISTINGS = 6
 func forEachFileList(
     pkgids: [String],
     maxConcurrent: Int = MAX_CONCURRENT_FILE_LISTINGS,
-    listFiles: @escaping (String) async throws -> [String] = getFilesForPkg,
+    listFiles: @escaping @Sendable (String) async throws -> [String] = getFilesForPkg,
     handle: (Int, [String]) async throws -> Void
 ) async throws {
     if pkgids.isEmpty {

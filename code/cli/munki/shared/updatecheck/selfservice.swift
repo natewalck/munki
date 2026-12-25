@@ -91,14 +91,14 @@ func updateLowDataOverrides() {
     )
 }
 
-private var cachedLowDataOverrideItems: [String]?
+private let cachedLowDataOverrideItems = Locked<[String]?>(nil)
 
 /// Returns the list of item names the user has chosen to download anyway on a
 /// low-data connection. Cached once per run: the overrides file is staged at the
 /// start of the check and does not change while items are processed, so we don't
 /// re-read it for every deferred item.
 func lowDataOverrideItems() -> [String] {
-    if let cached = cachedLowDataOverrideItems {
+    if let cached = cachedLowDataOverrideItems.value {
         return cached
     }
     var items = [String]()
@@ -108,7 +108,7 @@ func lowDataOverrideItems() -> [String] {
     {
         items = list
     }
-    cachedLowDataOverrideItems = items
+    cachedLowDataOverrideItems.value = items
     return items
 }
 

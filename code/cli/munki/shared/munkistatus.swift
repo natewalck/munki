@@ -20,36 +20,29 @@
 import Foundation
 
 /// a Singleton class that contains our current status for display
-class MunkiStatusInfo {
+final class MunkiStatusInfo: Sendable {
     static let shared = MunkiStatusInfo()
 
     /// guards the status, since downloads that run at the same time change it
-    private let lock = NSLock()
-    private var currentStatus: PlistDict
+    private let currentStatus = Locked<PlistDict>([
+        "message": "",
+        "detail": "",
+        "percent": -1,
+        "stop_button_visible": true,
+        "stop_button_enabled": true,
+        "command": "",
+        "pid": ProcessInfo.processInfo.processIdentifier,
+    ])
 
     var status: PlistDict {
-        lock.lock()
-        defer { lock.unlock() }
-        return currentStatus
+        return currentStatus.value
     }
 
     func set(_ value: Any, for key: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        currentStatus[key] = value
+        currentStatus.withLock { $0[key] = value }
     }
 
-    private init() {
-        currentStatus = [
-            "message": "",
-            "detail": "",
-            "percent": -1,
-            "stop_button_visible": true,
-            "stop_button_enabled": true,
-            "command": "",
-            "pid": ProcessInfo.processInfo.processIdentifier,
-        ]
-    }
+    private init() {}
 }
 
 /// Uses launchd KeepAlive path so it launches from a launchd agent

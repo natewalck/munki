@@ -21,7 +21,8 @@ import Testing
 
 /// Two connected sockets: we read from `server`, and a background thread plays the client.
 /// Tests should call closeClient() when they're done, which also stops the writer thread.
-private final class SocketPair {
+/// `@unchecked Sendable` because its lock guards everything that changes
+private final class SocketPair: @unchecked Sendable {
     let server: UNIXDomainSocket
     private var clientFD: Int32
     private let lock = NSLock()

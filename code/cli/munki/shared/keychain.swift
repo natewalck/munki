@@ -23,7 +23,7 @@ import Security
 
 private let DEFAULT_KEYCHAIN_NAME = "munki.keychain"
 private let DEFAULT_KEYCHAIN_PASSWORD = "munki"
-private let KEYCHAIN_DIRECTORY = managedInstallsDir(subpath: "Keychains") as NSString
+private let KEYCHAIN_DIRECTORY = managedInstallsDir(subpath: "Keychains")
 private let display = DisplayAndLog.main
 
 /// Read in a base64 pem file, return data of embedded certificate
@@ -154,7 +154,7 @@ func getClientCertCommonName() -> String? {
 
 // MARK: keychain functions
 
-class SecurityError: MunkiError {}
+final class SecurityError: MunkiError, @unchecked Sendable {}
 
 /// Runs the security binary with args. Returns stdout.
 /// Raises SecurityError for a non-zero return code
@@ -191,7 +191,7 @@ func getKeychainPath() -> String {
     if !["keychain", "keychain-db"].contains((keychainName as NSString).pathExtension) {
         keychainName = keychainName + ".keychain"
     }
-    return getAbsolutePath(KEYCHAIN_DIRECTORY.appendingPathComponent(keychainName))
+    return getAbsolutePath((KEYCHAIN_DIRECTORY as NSString).appendingPathComponent(keychainName))
 }
 
 /// Debugging output for keychain

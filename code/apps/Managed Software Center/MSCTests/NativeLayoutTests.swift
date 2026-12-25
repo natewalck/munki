@@ -66,6 +66,19 @@ struct NativeLayoutTests {
         #expect(!other.isDisabled(for: item(status: "installing")))
     }
 
+    @Test func largeBoldTextIsAHeading() throws {
+        #expect(try block(["type": "text", "font_size": 20, "font_weight": "semibold"]).isHeading)
+        #expect(try !block(["type": "text", "font_size": 20]).isHeading)
+        #expect(try !block(["type": "text", "font_size": 12, "font_weight": "bold"]).isHeading)
+        #expect(try !block(["type": "link", "font_size": 20, "font_weight": "bold"]).isHeading)
+    }
+
+    @Test func displayNameOfAnItem() {
+        #expect(item(status: "installed", ["display_name": "Text Editor"]).displayName == "Text Editor")
+        #expect(item(status: "installed").displayName == "Item")
+        #expect(LayoutItem(id: "", name: "", status: "", values: ["display_name": "Page"]).displayName.isEmpty)
+    }
+
     @Test(arguments: [(500.0, 2), (999.0, 2), (1000.0, 3), (1399.0, 3), (1400.0, 4)])
     func defaultColumns(width: Double, count: Int) {
         #expect(LayoutColumns([:]).count(forPageWidth: width) == count)

@@ -21,22 +21,6 @@ import Foundation
 import IOKit
 import SystemConfiguration
 
-/// Returns the macOS version
-func getOSVersion(onlyMajorMinor: Bool = true) -> String {
-    let version = ProcessInfo().operatingSystemVersion
-
-    if version.patchVersion == 0 || onlyMajorMinor {
-        return "\(version.majorVersion).\(version.minorVersion)"
-    } else {
-        return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
-    }
-}
-
-/// Returns the major OS version component as an integer; ie 10, 11, 26, 27...
-func osMajorVersion() -> Int {
-    return ProcessInfo().operatingSystemVersion.majorVersion
-}
-
 /// Returns console user (the current GUI user)
 func getConsoleUser() -> String {
     return SCDynamicStoreCopyConsoleUser(nil, nil, nil) as? String ?? ""

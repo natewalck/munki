@@ -46,7 +46,7 @@ private func item(_ name: String, _ version: String = "1.0", _ extra: PlistDict 
     return pkginfo.merging(extra) { _, new in new }
 }
 
-private let notInstalled: PlistDict = ["installs": [["type": "file", "path": missingPath]]]
+private var notInstalled: PlistDict { ["installs": [["type": "file", "path": missingPath]]] }
 
 /// An item whose receipts tell whether it's installed and what to remove
 private func packageItem(_ name: String, _ pkgids: String...) -> PlistDict {

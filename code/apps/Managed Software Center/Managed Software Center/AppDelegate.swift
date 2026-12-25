@@ -9,7 +9,7 @@
 import Cocoa
 import UserNotifications
 
-@NSApplicationMain
+@main
 class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
 
     @IBOutlet weak var mainWindowController: MainWindowController!
@@ -100,7 +100,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // we need to let UNUserNotificationCenter know we
         // support Dock icon badges
         let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.badge], completionHandler: { _, _ in return })
+        center.requestAuthorization(options: [.badge], completionHandler: { @Sendable _, _ in return })
 
         // Show the Preferences/Settings menu if relevant
         if pythonishBool(munkiPref("MSCAllowNotificationWindow")) {
@@ -179,8 +179,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     }
 
     // MARK: UNUserNotificationCenterDelegate methods
+    // These are nonisolated because nothing promises that they are called on the main thread
     
-    func userNotificationCenter(_ center: UNUserNotificationCenter,
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
              willPresent notification: UNNotification,
              withCompletionHandler completionHandler:
                 @escaping (UNNotificationPresentationOptions) -> Void) {
@@ -190,7 +191,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         completionHandler([])
     }
     
-    func userNotificationCenter(_ center: UNUserNotificationCenter,
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                 didReceive response: UNNotificationResponse,
                 withCompletionHandler completionHandler:
                    @escaping () -> Void) {
@@ -200,7 +201,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             let urlString = userInfo["value"] as? String ?? "munki://updates"
             msc_log("MSC", "Got user notification to open \(urlString)")
             if let url = URL(string: urlString) {
-                mainWindowController.handleMunkiURL(url)
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated { mainWindowController.handleMunkiURL(url) }
+                } else {
+                    DispatchQueue.main.async { self.mainWindowController.handleMunkiURL(url) }
+                }
             }
             // we don't need any other notifications hanging around
             center.removeAllDeliveredNotifications()

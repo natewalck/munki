@@ -23,7 +23,7 @@ let DEFAULT_INSECURE_REPO_URL = "http://munki/repo"
 
 /// Unlike the previous Python implementation, we define default
 /// preference values only if they are not None/nil
-let DEFAULT_PREFS: [String: Any] = [
+let DEFAULT_PREFS: [String: any Sendable] = [
     // "AdditionalHttpHeaders": None,
     "AggressiveUpdateNotificationDays": 14,
     "AllowLowDataOverride": true,

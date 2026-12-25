@@ -41,10 +41,11 @@ func connectToRepo() throws -> Repo {
 }
 
 /// A singleton class for our repo connection
-class RepoConnection {
-    static var shared = RepoConnection()
+/// `@unchecked Sendable` because we run one subcommand at a time.
+final class RepoConnection: @unchecked Sendable {
+    static let shared = RepoConnection()
 
-    var repo: Repo?
+    let repo: Repo?
 
     private init() {
         repo = try? connectToRepo()
@@ -53,7 +54,7 @@ class RepoConnection {
 
 @main
 struct ManifestUtil: AsyncParsableCommand {
-    static var configuration = CommandConfiguration(
+    static let configuration = CommandConfiguration(
         commandName: "manifestutil",
         abstract: "A utility for working with Munki manifests.",
         subcommands: [
@@ -86,7 +87,7 @@ struct ManifestUtil: AsyncParsableCommand {
 
 extension ManifestUtil {
     struct Exit: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Exits this utility when in interactive mode.",
             shouldDisplay: false
         )
@@ -99,7 +100,7 @@ extension ManifestUtil {
 
 extension ManifestUtil {
     struct Configure: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Show and edit configuration for this tool."
         )
 
@@ -115,7 +116,7 @@ extension ManifestUtil {
 
 extension ManifestUtil {
     struct Version: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(abstract: "Print version information.")
+        static let configuration = CommandConfiguration(abstract: "Print version information.")
 
         func run() throws {
             print(getVersion())

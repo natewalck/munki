@@ -98,7 +98,7 @@ func deleteManifest(repo: Repo, name: String) async -> Bool {
 /// Create a new empty manifest
 extension ManifestUtil {
     struct NewManifest: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Creates a new empty manifest"
         )
 
@@ -118,7 +118,7 @@ extension ManifestUtil {
 /// Copy a manifest
 extension ManifestUtil {
     struct CopyManifest: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Copies a manifest"
         )
 
@@ -148,7 +148,7 @@ extension ManifestUtil {
 /// Rename a manifest
 extension ManifestUtil {
     struct RenameManifest: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Renames a manifest"
         )
 
@@ -179,7 +179,7 @@ extension ManifestUtil {
 /// Delete a manifest
 extension ManifestUtil {
     struct DeleteManifest: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Deletes a manifest"
         )
 

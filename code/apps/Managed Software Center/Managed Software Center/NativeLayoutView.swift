@@ -215,6 +215,9 @@ private struct LayoutBlockView: View {
             styledText
                 .selectable(style.selectable)
                 .accessibilityIdentifier(textIdentifier)
+                .accessibilityAddTraits(block.isHeading ? .isHeader : [])
+                // some layouts use a space to keep other blocks in place
+                .accessibilityHidden(isBlank(block.text))
         case .formattedText:
             FormattedTextView(block: block, item: item, revision: context.revision)
         case .linkList:
@@ -225,6 +228,8 @@ private struct LayoutBlockView: View {
                         height: style.height ?? style.width ?? 32,
                         revision: context.revision)
                 .accessibilityLabel(block.label.resolved(with: item.values))
+                // without a label, it's only decoration
+                .accessibilityHidden(isBlank(block.label))
         case .slideshow:
             LayoutSlideshow(block: block, item: item, context: context)
         case .link:
@@ -264,11 +269,18 @@ private struct LayoutBlockView: View {
         case .spinner:
             ProgressView()
                 .controlSize(.small)
+                .accessibilityLabel(block.label.resolved(with: item.values))
+                // without a label, the text beside it tells what is going on
+                .accessibilityHidden(isBlank(block.label))
         case .progress:
             progressBar
         case .info:
             LayoutInfoButton(block: block, item: item, revision: context.revision)
         }
+    }
+
+    private func isBlank(_ text: LayoutText) -> Bool {
+        return text.resolved(with: item.values).allSatisfy { $0.isWhitespace }
     }
 
     private var children: some View {
@@ -301,6 +313,8 @@ private struct LayoutBlockView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(linkLabel)
+        .accessibilityAddTraits(.isLink)
+        .accessibilityRemoveTraits(.isButton)
     }
 
     private var linkLabel: String {
@@ -311,12 +325,18 @@ private struct LayoutBlockView: View {
     private var button: some View {
         Button(block.text.resolved(with: item.values)) {
             if let action = block.action {
-                model.performAction(action, item)
+                // Not inside the button's own action: SwiftUI holds back other buttons until that
+                // returns, and the action may run a modal session with buttons of its own.
+                RunLoop.main.perform {
+                    MainActor.assumeIsolated { model.performAction(action, item) }
+                }
             }
         }
         .buttonStyle(PillButtonStyle(style: style))
         .disabled(block.isDisabled(for: item))
         .accessibilityIdentifier(buttonIdentifier)
+        // other rows have buttons with the same label
+        .accessibilityHint(item.displayName)
     }
 
     private var buttonIdentifier: String {
@@ -421,6 +441,7 @@ private struct LayoutList: View, Equatable {
                         LayoutBlocksView(blocks: block.blocks, item: item, context: context)
                     }
                     .accessibilityElement(children: .contain)
+                    .accessibilityLabel(item.displayName)
                     .accessibilityIdentifier(context.model.identifier("row", for: item))
                 }
             }

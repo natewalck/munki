@@ -76,7 +76,7 @@ private let statusResults: [String: Any] = [
          "font_size": 20, "font_weight": "bold", "padding_bottom": 6],
         ["type": "text", "text": "${secondary_status_text}", "alignment": "center",
          "font_size": 14, "color": "secondary"],
-        ["type": "progress", "value": "${progress}", "width": 300,
+        ["type": "progress", "value": "${progress}", "label": "${primary_status_text}", "width": 300,
          "padding_top": 8, "show_if": "checking"],
     ] as [[String: Any]],
 ]

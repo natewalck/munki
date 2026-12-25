@@ -24,7 +24,7 @@ import Foundation
 /// which includes a connection waiting on a listening socket and the other end closing.
 /// (We don't use select(): it can't handle descriptors numbered FD_SETSIZE (1024) or higher,
 /// and building its descriptor set by hand is easy to get wrong.)
-func dataAvailable(socket: Int32?, timeout: Int = 10) -> Bool {
+nonisolated func dataAvailable(socket: Int32?, timeout: Int = 10) -> Bool {
     // ensure we have a non-nil socketRef
     guard let socket else {
         return false
@@ -42,7 +42,7 @@ func dataAvailable(socket: Int32?, timeout: Int = 10) -> Bool {
     return result > 0 && (pollDescriptor.revents & Int16(POLLNVAL)) == 0
 }
 
-enum UNIXDomainSocketError: Error {
+nonisolated enum UNIXDomainSocketError: Error {
     case addressError
     case createError
     case bindError
@@ -54,7 +54,7 @@ enum UNIXDomainSocketError: Error {
     case timeoutError
 }
 
-class UNIXDomainSocket {
+nonisolated class UNIXDomainSocket {
     var fd: Int32 = -1
 
     init(fd: Int32) {

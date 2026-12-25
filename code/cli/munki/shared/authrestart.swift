@@ -21,7 +21,13 @@ import Foundation
 
 /// a Singleton struct to hold shared config values
 struct Authrestart {
-    static var logger = MunkiLogger(logname: "authrestartd.log")
+    private static let lockedLogger = Locked(MunkiLogger(logname: "authrestartd.log"))
+
+    static var logger: MunkiLogger {
+        get { lockedLogger.value }
+        set { lockedLogger.value = newValue }
+    }
+
     private init() {} // prevents assigning an instance to another variable
 }
 

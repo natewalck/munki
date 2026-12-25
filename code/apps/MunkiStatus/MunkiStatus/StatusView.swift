@@ -26,6 +26,7 @@ struct StatusView: View {
             progressBar
                 .frame(width: 255, height: 20)
                 .offset(x: -0.5)
+                .accessibilityLabel(session.message)
                 .accessibilityIdentifier("status.progress")
                 .padding(.top, 4)
             Text(verbatim: session.detail)

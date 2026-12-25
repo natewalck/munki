@@ -69,7 +69,8 @@ private final class NativePageHostingView: NSHostingView<NativePageView> {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         focusObservation = window?.observe(\.firstResponder) { [weak self] _, _ in
-            self?.focusDidMove()
+            // windows only change on the main thread
+            MainActor.assumeIsolated { self?.focusDidMove() }
         }
     }
 

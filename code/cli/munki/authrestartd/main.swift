@@ -26,7 +26,7 @@ private let LOGFILENAME = "authrestartd.log"
 private let MAX_REQUEST_SIZE = 16384
 private let READ_TIMEOUT = 2 // seconds
 
-class FDEUtilError: MunkiError {}
+final class FDEUtilError: MunkiError, @unchecked Sendable {}
 
 /// Class for working with fdesetup
 class FDEUtil {
@@ -304,7 +304,7 @@ class AuthRestartRequestHandler {
     }
 }
 
-class AuthRestartServerError: MunkiError {}
+final class AuthRestartServerError: MunkiError, @unchecked Sendable {}
 
 class AuthRestartServer: UNIXDomainSocketServer {
     var storedUsername: String?

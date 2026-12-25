@@ -725,7 +725,8 @@ extension receiptDatabaseTests {
 }
 
 /// Counts how many fake listings are running at once
-private final class ConcurrencyTracker {
+/// `@unchecked Sendable` because its lock guards everything that changes
+private final class ConcurrencyTracker: @unchecked Sendable {
     private let lock = NSLock()
     private var running = 0
     private(set) var maxRunning = 0
@@ -756,8 +757,8 @@ struct forEachFileListTests {
     /// A stand-in for getFilesForPkg that takes `milliseconds(pkgid)` to finish
     private func fakeLister(
         tracker: ConcurrencyTracker = ConcurrencyTracker(),
-        milliseconds: @escaping (String) -> Int = { _ in 5 }
-    ) -> (String) async throws -> [String] {
+        milliseconds: @escaping @Sendable (String) -> Int = { _ in 5 }
+    ) -> @Sendable (String) async throws -> [String] {
         return { pkgid in
             tracker.begin(pkgid)
             defer { tracker.end() }
@@ -838,7 +839,7 @@ struct forEachFileListTests {
     }
 
     @Test func aFailedListingIsThrown() async throws {
-        let failing: (String) async throws -> [String] = { pkgid in
+        let failing: @Sendable (String) async throws -> [String] = { pkgid in
             if pkgid == "p5" {
                 throw ListingFailure()
             }

@@ -157,17 +157,17 @@ func headerDictFromList(_ strList: [String]?) -> [String: String] {
 }
 
 /// Singleton to avoid loading the middleware dylib for each request
-class MiddlewarePluginLoader {
+/// `@unchecked Sendable` because runMiddleware() uses the plugin for one request at a time.
+final class MiddlewarePluginLoader: @unchecked Sendable {
     static let shared = MiddlewarePluginLoader()
 
-    var middleware: MunkiMiddleware?
+    let middleware: MunkiMiddleware?
 
     private init() {
         do {
-            if let middleware = try loadMiddlewarePlugin() {
-                self.middleware = middleware
-            }
+            middleware = try loadMiddlewarePlugin()
         } catch {
+            middleware = nil
             DisplayAndLog.main.error("Could not load middleware plugin: \(error.localizedDescription)")
         }
     }

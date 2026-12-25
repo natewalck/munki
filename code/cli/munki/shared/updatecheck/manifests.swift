@@ -45,33 +45,31 @@ extension ManifestError: LocalizedError {
 }
 
 /// a Singleton class to track manifest name -> local path
-class Manifests {
+final class Manifests: Sendable {
     static let shared = Manifests()
 
-    var db: [String: String]
+    private let db = Locked([String: String]())
 
-    private init() {
-        db = [String: String]()
-    }
+    private init() {}
 
     func list() -> [String] {
-        return Array(db.keys)
+        return Array(db.value.keys)
     }
 
     func set(_ name: String, path: String) {
-        db[name] = path
+        db.withLock { $0[name] = path }
     }
 
     func get(_ name: String) -> String? {
-        return db[name]
+        return db.value[name]
     }
 
     func getAll() -> [String: String] {
-        return db
+        return db.value
     }
 
     func delete(_ name: String) {
-        db[name] = nil
+        db.withLock { $0[name] = nil }
     }
 }
 

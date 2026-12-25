@@ -19,7 +19,7 @@
 import Foundation
 
 /// A basic implementation of Unix domain sockets
-class UNIXDomainSocketClient {
+nonisolated class UNIXDomainSocketClient {
     private var socket: UNIXDomainSocket?
     private var debug = false
 

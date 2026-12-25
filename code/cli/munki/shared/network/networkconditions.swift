@@ -38,9 +38,9 @@ func isOnLowDataConnection() -> Bool {
     let monitor = NWPathMonitor()
     let queue = DispatchQueue(label: "com.googlecode.munki.networkconditions")
     let semaphore = DispatchSemaphore(value: 0)
-    var isLowData = false
+    let isLowData = Locked(false)
     monitor.pathUpdateHandler = { path in
-        isLowData = path.isExpensive || path.isConstrained
+        isLowData.value = path.isExpensive || path.isConstrained
         semaphore.signal()
     }
     monitor.start(queue: queue)
@@ -51,20 +51,20 @@ func isOnLowDataConnection() -> Bool {
     if waitResult == .timedOut {
         return false
     }
-    return isLowData
+    return isLowData.value
 }
 
-private var cachedLowDataConnection: Bool?
+private let cachedLowDataConnection = Locked<Bool?>(nil)
 
 /// Cached, once-per-run answer to isOnLowDataConnection(). managedsoftwareupdate
 /// runs as a one-shot process, so sampling a single time keeps every per-item
 /// download decision in a run consistent and avoids starting an NWPathMonitor
 /// for every item we evaluate.
 func onLowDataConnection() -> Bool {
-    if let cached = cachedLowDataConnection {
+    if let cached = cachedLowDataConnection.value {
         return cached
     }
     let sampled = isOnLowDataConnection()
-    cachedLowDataConnection = sampled
+    cachedLowDataConnection.value = sampled
     return sampled
 }

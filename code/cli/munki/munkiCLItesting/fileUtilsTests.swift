@@ -38,7 +38,7 @@ struct fileTypeTests {
     }
 
     @Test func regularFileReturnsExpected() {
-        #expect(fileType(#file) == .typeRegular)
+        #expect(fileType(#filePath) == .typeRegular)
     }
 
     @Test func symlinkReturnsExpected() throws {
