@@ -47,8 +47,8 @@ func findFolderWithApps(at mountpoint: String) -> (folderName: String, appNames:
 }
 
 /// Builds an item for a pkginfo "items_to_copy" array
-private func createItemToCopy(_ sourceItem: String, options: DragNDropOptions) -> PlistDict {
-    var item: PlistDict = [
+private func createItemToCopy(_ sourceItem: String, options: DragNDropOptions) -> ItemToCopy {
+    var item: ItemToCopy = [
         "source_item": sourceItem,
         "destination_path": options.destinationpath ?? "/Applications",
     ]
@@ -67,36 +67,36 @@ func createPkgInfoForFolderWithApps(
     folderName: String,
     appNames: [String],
     options: PkginfoOptions
-) -> PlistDict {
+) -> PkgInfo {
     let destinationpath = options.dmg.destinationpath ?? "/Applications"
     let destFolderName = options.dmg.destitemname ?? folderName
     let folderInstallPath = (destinationpath as NSString).appendingPathComponent(destFolderName)
     let folderpath = (mountpoint as NSString).appendingPathComponent(folderName)
 
-    var installsItems = [PlistDict]()
+    var installsItems = [InstallsItem]()
     for appName in appNames {
         let apppath = (folderpath as NSString).appendingPathComponent(appName)
         var installsItem = createInstallsItem(apppath)
-        if installsItem.isEmpty {
+        if installsItem.plist.isEmpty {
             continue
         }
-        installsItem["path"] = (folderInstallPath as NSString).appendingPathComponent(appName)
+        installsItem.path = (folderInstallPath as NSString).appendingPathComponent(appName)
         installsItems.append(installsItem)
     }
     guard !installsItems.isEmpty else { return [:] }
 
     let versions = installsItems.map { MunkiVersion(installsItemVersion($0)) }
-    let minimumOSVersions = installsItems.compactMap { $0["minosversion"] as? String }.map { MunkiVersion($0) }
+    let minimumOSVersions = installsItems.compactMap(\.minimumOSVersion).map { MunkiVersion($0) }
 
-    var info = PlistDict()
+    var info = PkgInfo()
     info["name"] = (destFolderName as NSString).deletingPathExtension
     info["version"] = highest(versions, atLeast: MunkiVersion("0.0.0.0.0")).value
     if let first = minimumOSVersions.first {
         info["minimum_os_version"] = highest(minimumOSVersions, atLeast: first).value
     }
-    info["installs"] = installsItems
+    info.setRecords(installsItems, for: "installs")
     info["installer_type"] = "copy_from_dmg"
-    info["items_to_copy"] = [createItemToCopy(folderName, options: options.dmg)]
+    info.setRecords([createItemToCopy(folderName, options: options.dmg)], for: "items_to_copy")
     info["uninstallable"] = true
     info["uninstall_method"] = "remove_copied_items"
     return info
@@ -109,9 +109,8 @@ private func highest(_ versions: [MunkiVersion], atLeast minimum: MunkiVersion) 
 }
 
 /// Returns the version that Munki will compare for an item in an "installs" array
-private func installsItemVersion(_ installsItem: PlistDict) -> String {
-    let comparisonKey = installsItem["version_comparison_key"] as? String ?? "CFBundleShortVersionString"
-    return installsItem[comparisonKey] as? String ?? "0.0.0.0.0"
+private func installsItemVersion(_ installsItem: InstallsItem) -> String {
+    return installsItem.version ?? "0.0.0.0.0"
 }
 
 /// Returns the first application found at the root of a mounted disk image
@@ -123,7 +122,7 @@ private func findApplication(at mountpoint: String) -> String? {
 }
 
 /// Processes a drag-n-drop dmg to build pkginfo
-func createPkgInfoForDragNDrop(_ mountpoint: String, options: PkginfoOptions) throws -> PlistDict {
+func createPkgInfoForDragNDrop(_ mountpoint: String, options: PkginfoOptions) throws -> PkgInfo {
     // if no item was specified, look for an application at root of mounted dmg
     guard let dragNDropItem = options.dmg.item ?? findApplication(at: mountpoint) else {
         // No app found at root; check for a folder containing apps
@@ -160,20 +159,20 @@ func createPkgInfoForDragNDrop(_ mountpoint: String, options: PkginfoOptions) th
     // continue as copy_from_dmg item
     let itempath = (mountpoint as NSString).appendingPathComponent(dragNDropItem)
     var installsitem = createInstallsItem(itempath)
-    if installsitem.isEmpty {
+    if installsitem.plist.isEmpty {
         return [:]
     }
     let destItemFilename = ((options.dmg.destitemname ?? relativeItem) as NSString).lastPathComponent
-    installsitem["path"] = ((options.dmg.destinationpath ?? "/Applications") as NSString)
+    installsitem.path = ((options.dmg.destinationpath ?? "/Applications") as NSString)
         .appendingPathComponent(destItemFilename)
 
-    var info = PlistDict()
-    info["name"] = installsitem["CFBundleName"] as? String ?? (relativeItem as NSString).deletingPathExtension
+    var info = PkgInfo()
+    info["name"] = installsitem.bundleName ?? (relativeItem as NSString).deletingPathExtension
     info["version"] = installsItemVersion(installsitem)
-    info["minimum_os_version"] = installsitem["minosversion"] as? String
-    info["installs"] = [installsitem]
+    info["minimum_os_version"] = installsitem.minimumOSVersion
+    info.setRecords([installsitem], for: "installs")
     info["installer_type"] = "copy_from_dmg"
-    info["items_to_copy"] = [createItemToCopy(relativeItem, options: options.dmg)]
+    info.setRecords([createItemToCopy(relativeItem, options: options.dmg)], for: "items_to_copy")
     info["uninstallable"] = true
     info["uninstall_method"] = "remove_copied_items"
 
@@ -183,7 +182,7 @@ func createPkgInfoForDragNDrop(_ mountpoint: String, options: PkginfoOptions) th
     {
         let additionalInfo = try makeStageOSInstallerPkgInfo(itempath)
         // merge the additionalPkgInfo, giving it priority
-        info.merge(additionalInfo) { _, second in second }
+        info.plist.merge(additionalInfo.plist) { _, second in second }
     }
     return info
 }
@@ -193,9 +192,9 @@ func createPkgInfoForDragNDrop(_ mountpoint: String, options: PkginfoOptions) th
 /// or a specific one if specified by options.pkgname or options.item
 /// Unmounts the disk image if it wasn't already mounted
 func createPkgInfoFromDmg(_ dmgpath: String,
-                          options: PkginfoOptions) throws -> PlistDict
+                          options: PkginfoOptions) throws -> PkgInfo
 {
-    var info = PlistDict()
+    var info = PkgInfo()
     let wasAlreadyMounted = diskImageIsMounted(dmgpath)
     var mountpoint = ""
     do {
@@ -223,7 +222,7 @@ func createPkgInfoFromDmg(_ dmgpath: String,
             }
         }
     }
-    if info.isEmpty {
+    if info.plist.isEmpty {
         // maybe this is a drag-n-drop disk image
         if let dragNDropInfo = try? createPkgInfoForDragNDrop(
             mountpoint, options: options
@@ -231,7 +230,7 @@ func createPkgInfoFromDmg(_ dmgpath: String,
             info = dragNDropInfo
         }
     }
-    if !info.isEmpty {
+    if !info.plist.isEmpty {
         // generate and add installer_item_size
         if let attributes = try? FileManager.default.attributesOfItem(atPath: dmgpath) {
             let filesize = (attributes as NSDictionary).fileSize()

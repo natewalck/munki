@@ -729,9 +729,14 @@ extension manifestsTests {
                 "version_to_install": "2.0",
                 "installer_item": "packageless_install",
                 "installer_item_size": 100,
-                // the installer size and not the pkginfo's installed_size
-                "installed_size": 100,
+                "installed_size": 500,
             ]) { _, new in new })
+        }
+
+        @Test func pendingInstallWithoutAnInstalledSizeReservesTheInstallerSize() async throws {
+            seedCatalog([item("Firefox", extra: ["installer_item_size": 100])])
+            let (_, installInfo) = await install("Firefox")
+            #expect(try record(installInfo, "Firefox")["installed_size"] as? Int == 100)
         }
 
         @Test func pendingInstallRecordDefaults() async throws {
@@ -897,6 +902,57 @@ extension manifestsTests {
             #expect(try record(installInfo, "Top")["installed"] as? Bool == true)
             #expect(try record(installInfo, "Top")["note"] == nil)
             #expect(processedInstalls(installInfo) == ["Top"])
+        }
+
+        private func circularRequirementWarnings(_ name: String) -> [String] {
+            (Report.shared.retrieve(key: "Warnings") as? [String] ?? []).filter {
+                $0.hasPrefix("WARNING: Circular requirement: \(name)-")
+            }
+        }
+
+        @Test func itemsThatRequireEachOtherAreEachProcessedOnce() async {
+            seedCatalog([
+                item("CircleA", extra: ["requires": ["CircleB"]]),
+                item("CircleB", extra: ["requires": "CircleC"]),
+                item("CircleC", extra: ["requires": ["CircleA--1.0"]]),
+            ])
+            let (result, installInfo) = await install("CircleA")
+            #expect(result)
+            #expect(names(installInfo) == ["CircleC", "CircleB", "CircleA"])
+            #expect(processedInstalls(installInfo) == ["CircleC", "CircleB", "CircleA"])
+            let warnings = circularRequirementWarnings("CircleA")
+            #expect(warnings.count == 1)
+            #expect(warnings.first?.contains("CircleA-1.0 -> CircleB-1.0 -> CircleC-1.0 -> CircleA-1.0") == true)
+        }
+
+        @Test func installedItemsThatRequireEachOtherAreEachProcessedOnce() async {
+            seedCatalog([
+                item("CircleD", path: installedPath, extra: ["requires": ["CircleE"]]),
+                item("CircleE", path: installedPath, extra: ["requires": ["CircleD"]]),
+            ])
+            let (result, installInfo) = await install("CircleD")
+            #expect(result)
+            #expect(names(installInfo) == ["CircleE", "CircleD"])
+        }
+
+        @Test func itemThatRequiresItselfIsProcessedOnce() async {
+            seedCatalog([item("CircleF", extra: ["requires": ["CircleF"]])])
+            let (result, installInfo) = await install("CircleF")
+            #expect(result)
+            #expect(names(installInfo) == ["CircleF"])
+        }
+
+        @Test func requiringTheSameItemTwiceIsNotCircular() async {
+            seedCatalog([
+                item("Diamond", extra: ["requires": ["Left", "Right"]]),
+                item("Left", extra: ["requires": ["Bottom"]]),
+                item("Right", extra: ["requires": ["Bottom"]]),
+                item("Bottom"),
+            ])
+            let (result, installInfo) = await install("Diamond")
+            #expect(result)
+            #expect(names(installInfo) == ["Bottom", "Left", "Right", "Diamond"])
+            #expect(circularRequirementWarnings("Diamond").isEmpty)
         }
 
         // MARK: updates for an item

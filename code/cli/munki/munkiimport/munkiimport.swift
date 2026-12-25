@@ -186,7 +186,7 @@ struct MunkiImport: AsyncParsableCommand {
         return dmgPath
     }
 
-    private func createPkginfo() throws -> PlistDict {
+    private func createPkginfo() throws -> PkgInfo {
         let options = PkginfoOptions(
             override: overrideOptions,
             script: scriptOptions,

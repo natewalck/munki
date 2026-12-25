@@ -52,9 +52,9 @@ struct ItemReference: Hashable, Sendable {
 
     /// Returns the items listed in a manifest, including those in its conditional_items,
     /// which can be nested to any depth
-    static func all(inManifest manifest: PlistDict) -> [ItemReference] {
-        let items = manifestItemKeys.flatMap { manifest[$0] as? [String] ?? [] }.map { ItemReference($0) }
-        let conditionalItems = manifest["conditional_items"] as? [PlistDict] ?? []
+    static func all(inManifest manifest: Manifest) -> [ItemReference] {
+        let items = manifestItemKeys.flatMap { manifest.strings($0) ?? [] }.map { ItemReference($0) }
+        let conditionalItems = manifest.conditionalItems ?? []
         return items + conditionalItems.flatMap { all(inManifest: $0) }
     }
 }
@@ -78,9 +78,9 @@ struct RepoPkginfo: Sendable {
 
     /// Returns nil if the pkginfo is missing its name or version.
     /// Deployments are judged as of `deploymentDate`.
-    init?(_ pkginfo: PlistDict, identifier: String, size: Int, deploymentDate: Date) {
-        guard let name = pkginfo["name"] as? String,
-              let version = pkginfo["version"] as? String
+    init?(_ pkginfo: PkgInfo, identifier: String, size: Int, deploymentDate: Date) {
+        guard let name = pkginfo.name,
+              let version = pkginfo.version
         else {
             return nil
         }
@@ -89,36 +89,30 @@ struct RepoPkginfo: Sendable {
         self.version = version
         self.size = size
         variant = Self.variant(of: pkginfo)
-        requires = Self.references(pkginfo["requires"])
-        updateFor = Self.references(pkginfo["update_for"])
+        requires = pkginfo.requiredItemNames.map { ItemReference($0) }
+        updateFor = pkginfo.updateFor.map { ItemReference($0) }
         hasUnfinishedDeployment = deploymentIsUnfinished(pkginfo["deployment"], now: deploymentDate)
         pkgs = ["installer_item", "uninstaller_item"].compactMap { kind in
-            guard let path = pkginfo["\(kind)_location"] as? String, !path.isEmpty else {
+            guard let path = pkginfo.nonEmptyString("\(kind)_location") else {
                 return nil
             }
-            return (path, (pkginfo["\(kind)_size"] as? Int ?? 0) * 1024)
+            return (path, (pkginfo.int("\(kind)_size") ?? 0) * 1024)
         }
     }
 
-    /// Admins may define a string instead of an array of strings
-    private static func references(_ value: Any?) -> [ItemReference] {
-        let names = value as? [String] ?? (value as? String).map { [$0] } ?? []
-        return names.map { ItemReference($0) }
-    }
-
-    private static func variant(of pkginfo: PlistDict) -> String {
+    private static func variant(of pkginfo: PkgInfo) -> String {
         var lines = [String]()
         for key in variantKeys {
-            if let value = pkginfo[key] as? String, !value.isEmpty {
+            if let value = pkginfo.nonEmptyString(key) {
                 lines.append("\(key): \(value)")
-            } else if let value = pkginfo[key] as? [String], !value.isEmpty {
+            } else if let value = pkginfo.strings(key), !value.isEmpty {
                 lines.append("\(key): \(value.sorted().joined(separator: ", "))")
             }
         }
-        if pkginfo["uninstall_method"] as? String == "removepackages",
-           let receipts = pkginfo["receipts"] as? [PlistDict]
+        if pkginfo.uninstallMethod == "removepackages",
+           let receipts = pkginfo.receipts
         {
-            let pkgIDs = receipts.compactMap { $0["packageid"] as? String }.filter { !$0.isEmpty }
+            let pkgIDs = receipts.compactMap(\.packageid).filter { !$0.isEmpty }
             lines.append("receipts: \(pkgIDs.sorted().joined(separator: ", "))")
         }
         return lines.joined(separator: "\n")

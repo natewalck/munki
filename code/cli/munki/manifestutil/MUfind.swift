@@ -30,9 +30,9 @@ func findTextInManifests(repo: Repo, findText: String, section: String = "") asy
         }
         // if section is not specified, check all sections
         // of the manifest, otherwise just the one
-        let sectionsToCheck = section.isEmpty ? Array(manifest.keys) : [section]
+        let sectionsToCheck = section.isEmpty ? Array(manifest.plist.keys) : [section]
         for key in sectionsToCheck {
-            if let items = manifest[key] as? [String] {
+            if let items = manifest.strings(key) {
                 for item in items {
                     if item.uppercased().contains(findText.uppercased()) {
                         count += 1
@@ -44,7 +44,7 @@ func findTextInManifests(repo: Repo, findText: String, section: String = "") asy
                         }
                     }
                 }
-            } else if let item = manifest[key] as? String, item.uppercased().contains(findText.uppercased()) {
+            } else if let item = manifest.string(key), item.uppercased().contains(findText.uppercased()) {
                 count += 1
                 if section.isEmpty {
                     // print section along with manifest name

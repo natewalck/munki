@@ -25,7 +25,7 @@ func addManifestItem(repo: Repo, manifestName: String, section: String, item: St
     guard var manifest = await getManifest(repo: repo, name: manifestName) else {
         return false
     }
-    var sectionItems = manifest[section] as? [String] ?? []
+    var sectionItems = manifest.strings(section) ?? []
     if sectionItems.contains(item) {
         printStderr("'\(item)' is already in \(section) of manifest \(manifestName)")
         return false
@@ -48,7 +48,7 @@ func removeManifestItem(repo: Repo, manifestName: String, section: String, item:
     guard var manifest = await getManifest(repo: repo, name: manifestName) else {
         return false
     }
-    var sectionItems = manifest[section] as? [String] ?? []
+    var sectionItems = manifest.strings(section) ?? []
     if let index = sectionItems.firstIndex(of: item) {
         sectionItems.remove(at: index)
         manifest[section] = sectionItems
@@ -101,7 +101,7 @@ func addPkg(repo: Repo, manifestName: String, pkgName: String, section: String =
     }
     if mutuallyExclusiveSections.contains(section) {
         for checkSection in mutuallyExclusiveSections {
-            if let sectionItems = manifest[checkSection] as? [String] {
+            if let sectionItems = manifest.strings(checkSection) {
                 if sectionItems.contains(pkgName) {
                     printStderr("Item '\(pkgName)' is already in \(checkSection) of manifest \(manifestName)")
                     return false
@@ -109,12 +109,12 @@ func addPkg(repo: Repo, manifestName: String, pkgName: String, section: String =
             }
         }
     }
-    let defaultInstallsItems = manifest["optional_installs"] as? [String] ?? []
-    if optionalInstallsNeededSections.contains(section), !defaultInstallsItems.contains(pkgName) {
+    let optionalInstalls = manifest.optionalInstalls ?? []
+    if optionalInstallsNeededSections.contains(section), !optionalInstalls.contains(pkgName) {
         printStderr("Item '\(pkgName)' must also be in optional_installs of manifest \(manifestName)")
         return false
     }
-    if let manifestCatalogs = manifest["catalogs"] as? [String],
+    if let manifestCatalogs = manifest.catalogs,
        !manifestCatalogs.isEmpty
     {
         let availablePkgNames = await getInstallerItemNames(repo: repo, catalogs: manifestCatalogs)
@@ -130,14 +130,14 @@ func moveInstallToUninstall(repo: Repo, manifestName: String, item: String) asyn
     guard var manifest = await getManifest(repo: repo, name: manifestName) else {
         return false
     }
-    var managedInstalls = manifest["managed_installs"] as? [String] ?? []
+    var managedInstalls = manifest.managedInstalls ?? []
     if let index = managedInstalls.firstIndex(of: item) {
         managedInstalls.remove(at: index)
     } else {
         printStderr("Item '\(item)' not found in managed_installs of manifest \(manifestName). No changes made.")
         return false
     }
-    var managedUninstalls = manifest["managed_uninstalls"] as? [String] ?? []
+    var managedUninstalls = manifest.managedUninstalls ?? []
     var managedUninstallsMessage = ""
     if managedUninstalls.contains(item) {
         managedUninstallsMessage = "Item '\(item)' is already in managed_uninstalls of manifest \(manifestName)."
@@ -145,8 +145,8 @@ func moveInstallToUninstall(repo: Repo, manifestName: String, item: String) asyn
         managedUninstalls.append(item)
         managedUninstallsMessage = "Added '\(item)' to managed_uninstalls of manifest \(manifestName)."
     }
-    manifest["managed_installs"] = managedInstalls
-    manifest["managed_uninstalls"] = managedUninstalls
+    manifest.managedInstalls = managedInstalls
+    manifest.managedUninstalls = managedUninstalls
     if await saveManifest(repo: repo, manifest: manifest, name: manifestName, overwrite: true) {
         print("Removed '\(item)' from managed_installs of manifest \(manifestName)")
         print(managedUninstallsMessage)

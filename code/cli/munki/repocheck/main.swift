@@ -58,25 +58,24 @@ func main() async {
     for pkginfoName in pkginfoList {
         var errors: [String] = []
         // Try to read the pkginfo file
-        var pkginfo = PlistDict()
         let pkginfoIdentifier = "pkgsinfo/" + pkginfoName
         do {
             let data = try await repo.get(pkginfoIdentifier)
-            pkginfo = try readPlist(fromData: data) as? PlistDict ?? PlistDict()
-            if !(pkginfo.keys.contains("name")) {
+            let pkginfo = try PkgInfo(readPlist(fromData: data) as? PlistDict ?? [:])
+            if pkginfo["name"] == nil {
                 errors.append("Missing name key")
             }
-            if let installerType = pkginfo["installer_type"] as? String,
+            if let installerType = pkginfo.installerType,
                !installerTypeIsSupportedInMunki7(installerType)
             {
                 errors.append("Unsupported installer_type: \(installerType)")
             }
-            if let uninstallMethod = pkginfo["uninstall_method"] as? String,
+            if let uninstallMethod = pkginfo.string("uninstall_method"),
                !uninstallMethodIsSupportedInMunki7(uninstallMethod)
             {
                 errors.append("Unsupported uninstall_method: \(uninstallMethod)")
             }
-            if pkginfo.keys.contains("suppress_bundle_relocation") {
+            if pkginfo["suppress_bundle_relocation"] != nil {
                 errors.append("suppress_bundle_relocation key is no longer supported")
             }
         } catch {

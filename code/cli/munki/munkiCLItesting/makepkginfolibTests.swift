@@ -9,7 +9,7 @@ import Testing
 
 struct pkginfolibTests {
     @Test func getOneMinimumOSVersionFromInstalls() {
-        let pkginfo: PlistDict = [
+        let pkginfo: PkgInfo = [
             "installs": [
                 ["minosversion": "10.11.0"],
             ],
@@ -18,7 +18,7 @@ struct pkginfolibTests {
     }
 
     @Test func getHighestMinimumOSVersionFromInstalls() {
-        let pkginfo: PlistDict = [
+        let pkginfo: PkgInfo = [
             "installs": [
                 ["minosversion": "11.0"],
                 ["minosversion": "10.15.0"],
@@ -28,7 +28,7 @@ struct pkginfolibTests {
     }
 
     @Test func getHighestMinimumOSVersionFromInstallsAndPkginfoHigher() {
-        let pkginfo: PlistDict = [
+        let pkginfo: PkgInfo = [
             "installs": [
                 ["minosversion": "11.0"],
                 ["minosversion": "10.15.0"],
@@ -39,7 +39,7 @@ struct pkginfolibTests {
     }
 
     @Test func getHighestMinimumOSVersionFromInstallsAndPkginfoLower() {
-        let pkginfo: PlistDict = [
+        let pkginfo: PkgInfo = [
             "installs": [
                 ["minosversion": "11.0"],
                 ["minosversion": "10.15.0"],
@@ -50,12 +50,12 @@ struct pkginfolibTests {
     }
 
     @Test func getHighestMinimumOSVersionFromEmptyInstallsIsNil() {
-        let pkginfo: PlistDict = [:]
+        let pkginfo: PkgInfo = [:]
         #expect(getMinimumOSVersionFromInstallsApps(pkginfo) == nil)
     }
 
     @Test func getHighestMinimumOSVersionFromStageOsInstallerIsNil() {
-        let pkginfo: PlistDict = [
+        let pkginfo: PkgInfo = [
             "installer_type": "stage_os_installer",
             "installs": [
                 ["minosversion": "11.0"],

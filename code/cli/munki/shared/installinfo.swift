@@ -272,25 +272,6 @@ struct InstallInfoItem: PlistRecord {
     var itemsToRemove: [ItemToCopy]? { records("items_to_remove") }
 }
 
-/// Something to copy from a disk image, or to remove if it was copied before
-struct ItemToCopy: PlistRecord {
-    var plist: PlistDict
-
-    init(_ plist: PlistDict) {
-        self.plist = plist
-    }
-
-    var sourceItem: String? { string("source_item") }
-    /// The directory to copy to
-    var destinationPath: String? { string("destination_path") }
-    /// The new name, or the full path if there's no destination path
-    var destinationItem: String? { string("destination_item") }
-    var user: String { string("user") ?? "root" }
-    var group: String { string("group") ?? "admin" }
-    /// as for chmod
-    var mode: String { string("mode") ?? "o-w,go+rX" }
-}
-
 /// Gets info from InstallInfo.plist
 func getInstallInfo() -> InstallInfo? {
     // TODO: there is at least one other similar function elsewhere; de-dup

@@ -232,7 +232,7 @@ private struct RepoReader: @unchecked Sendable {
     func itemReferences(inManifestNamed name: String) async -> Result<[ItemReference], MunkiError> {
         do {
             let data = try await repo.get("manifests/\(name)")
-            let manifest = try readPlist(fromData: data) as? PlistDict ?? PlistDict()
+            let manifest = try Manifest(readPlist(fromData: data) as? PlistDict ?? [:])
             return .success(ItemReference.all(inManifest: manifest))
         } catch {
             return .failure(unexpectedError(error, name))
@@ -243,7 +243,7 @@ private struct RepoReader: @unchecked Sendable {
         let identifier = "pkgsinfo/\(name)"
         do {
             let data = try await repo.get(identifier)
-            let pkginfo = try readPlist(fromData: data) as? PlistDict ?? PlistDict()
+            let pkginfo = try PkgInfo(readPlist(fromData: data) as? PlistDict ?? [:])
             guard let item = RepoPkginfo(
                 pkginfo, identifier: identifier, size: data.count, deploymentDate: deploymentDate
             ) else {
