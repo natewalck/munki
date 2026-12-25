@@ -288,6 +288,10 @@ func macOSOutOfDateDays() -> Int {
 
 /// Returns number of days that macOS has been out-of-date (not cached)
 private func _macOSOutOfDateDays() -> Int {
+    // as in managedsoftwareupdate. The history stays when this is turned off.
+    if !pythonishBool(munkiPref("InstallAppleSoftwareUpdates")) {
+        return 0
+    }
     guard let managedinstallbase = munkiPref("ManagedInstallDir") as? String else {
         return 0
     }
