@@ -28,6 +28,12 @@ class AuthRestartClientError: MunkiError {}
 /// Handles communication with authrestartd daemon
 class AuthRestartClient {
     var client: UNIXDomainSocketClient?
+    /// How many seconds to wait for each reply
+    private let replyTimeout: Int
+
+    init(replyTimeout: Int = 10) {
+        self.replyTimeout = replyTimeout
+    }
 
     /// Connect to appusaged
     func connect() throws {
@@ -44,7 +50,7 @@ class AuthRestartClient {
             throw AuthRestartClientError("Failed to serialize request")
         }
         try client.sendData(requestData)
-        let reply = (try? client.readString(timeout: 10)) ?? ""
+        let reply = (try? client.readString(timeout: replyTimeout)) ?? ""
         if reply.isEmpty {
             return "ERROR:No reply"
         }
@@ -118,122 +124,6 @@ class AuthRestartClient {
         let result = try process(request)
         if !result.hasPrefix("OK") {
             throw AuthRestartClientError("Could not setup delayed auth restart: \(result)")
-        }
-    }
-}
-
-// MARK: Higher-level wrapper functions that swallow AuthRestartClientErrors
-
-/// Returns true if FileVault can be verified to be active, false otherwise
-func fvIsActive() -> Bool {
-    do {
-        return try AuthRestartClient().fvIsActive()
-    } catch {
-        return false
-    }
-}
-
-/// Returns true if user can be verified to be able to perform an authrestart, false otherwise
-func verifyAuthRestartUser(_ username: String) -> Bool {
-    do {
-        return try AuthRestartClient().verifyUser(username)
-    } catch {
-        return false
-    }
-}
-
-/// Returns true if we have a plist with a FileVault recovery key, false otherwise
-func verifyRecoveryKeyPresent() -> Bool {
-    do {
-        return try AuthRestartClient().verifyRecoveryKeyPresent()
-    } catch {
-        return false
-    }
-}
-
-/// Returns True if we have what we need to attempt an auth restart
-func verifyCanAttemptAuthRestart() -> Bool {
-    do {
-        return try AuthRestartClient().verifyCanAttemptAuthRestart()
-    } catch {
-        return false
-    }
-}
-
-/// Stores a password for later authrestart usage.
-/// Returns boolean to indicate success/failure
-func storePassword(_ password: String, username: String = "") -> Bool {
-    do {
-        try AuthRestartClient().storePassword(password, username: username)
-        return true
-    } catch {
-        return false
-    }
-}
-
-/// Performs a restart -- authenticated if possible.
-/// Returns boolean to indicate success/failure
-func performAuthRestart() -> Bool {
-    do {
-        try AuthRestartClient().restart()
-        return true
-    } catch {
-        return false
-    }
-}
-
-/// Sets up a delayed authrestart.
-/// Returns boolean to indicate success/failure
-func setupDelayedAuthRestart() -> Bool {
-    do {
-        try AuthRestartClient().setupDelayedAuthRestart()
-        return true
-    } catch {
-        return false
-    }
-}
-
-/// A function for doing some basic testing
-func testAuthRestartClientFunctions() {
-    print("PerformAuthRestarts preference is: \(pref("PerformAuthRestarts") ?? "<none>")")
-    print("FileVault is active: \(fvIsActive())")
-    print("Recovery key is present: \(verifyRecoveryKeyPresent())")
-    var username = NSUserName()
-    if username == "root" {
-        print("Enter name of FV-enabled user: ", terminator: "")
-        if let input = readLine() {
-            username = input
-        }
-    }
-    print("\(username) is FV user: \(verifyAuthRestartUser(username))")
-    var password = ""
-    if let input = getpass("Enter password: ") {
-        password = String(cString: input, encoding: .utf8) ?? ""
-    }
-    if !password.isEmpty {
-        if username == "root" {
-            username = ""
-        }
-        if storePassword(password, username: username) {
-            print("store_password was successful")
-        }
-    }
-    print("Can attempt auth restart: \(verifyCanAttemptAuthRestart())")
-    print("Test setup of delayed auth restart (y/n)? ", terminator: "")
-    if let input = readLine(),
-       input.lowercased().hasPrefix("y")
-    {
-        print("Successfully set up delayed authrestart: \(setupDelayedAuthRestart())")
-    }
-    print("Test auth restart (y/n)? ", terminator: "")
-    if let input = readLine(),
-       input.lowercased().hasPrefix("y")
-    {
-        print("Attempting auth restart...")
-        if performAuthRestart() {
-            print("restart was successfully triggered")
-        } else {
-            print("restart failed")
         }
     }
 }

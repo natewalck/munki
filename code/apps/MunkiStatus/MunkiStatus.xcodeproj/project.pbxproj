@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		51899A9F2DCE7FBD00A3C95C /* Power.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51899A9E2DCE7FB200A3C95C /* Power.swift */; };
 		51899AA12DCE820900A3C95C /* DisplayAssertion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51899AA02DCE820200A3C95C /* DisplayAssertion.swift */; };
 		9B28B78821E3B88F002C58D2 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9B28B78A21E3B88F002C58D2 /* InfoPlist.strings */; };
 		C04F824E20BB157800F9C57D /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C04F825020BB157800F9C57D /* Localizable.strings */; };
@@ -23,10 +22,13 @@
 		B8E1A0012F1C000100000201 /* LogWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E1A0012F1C000100000200 /* LogWindow.swift */; };
 		B8E1A0012F1C000100000301 /* StatusSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E1A0012F1C000100000300 /* StatusSession.swift */; };
 		B8E1A0012F1C000100000401 /* StatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E1A0012F1C000100000400 /* StatusView.swift */; };
+		F9C92832748D25CE913C28C2 /* constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9795B12212F8BDE51830D1D /* constants.swift */; };
+		F93DCD8BD2B9D0AAC0F3F265 /* powersources.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EEEEF5A10C54F46A47083E /* powersources.swift */; };
+		F98317F0285B8D2358D57F64 /* SystemInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F937C7F09E68F8C0C7852175 /* SystemInfo.swift */; };
+		F91445840C05C23A091BB537 /* Processes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9152A7E027452085ED525D1 /* Processes.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		51899A9E2DCE7FB200A3C95C /* Power.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Power.swift; sourceTree = "<group>"; };
 		51899AA02DCE820200A3C95C /* DisplayAssertion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayAssertion.swift; sourceTree = "<group>"; };
 		9B28B78921E3B88F002C58D2 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		9B28B78B21E3B892002C58D2 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -86,6 +88,10 @@
 		B8E1A0012F1C000100000200 /* LogWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LogWindow.swift; path = ../shared/LogWindow.swift; sourceTree = SOURCE_ROOT; };
 		B8E1A0012F1C000100000300 /* StatusSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusSession.swift; sourceTree = "<group>"; };
 		B8E1A0012F1C000100000400 /* StatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusView.swift; sourceTree = "<group>"; };
+		F9795B12212F8BDE51830D1D /* constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = constants.swift; path = ../../cli/munki/shared/constants.swift; sourceTree = SOURCE_ROOT; };
+		F9EEEEF5A10C54F46A47083E /* powersources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = powersources.swift; path = ../../cli/munki/shared/powersources.swift; sourceTree = SOURCE_ROOT; };
+		F937C7F09E68F8C0C7852175 /* SystemInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SystemInfo.swift; path = ../shared/SystemInfo.swift; sourceTree = SOURCE_ROOT; };
+		F9152A7E027452085ED525D1 /* Processes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Processes.swift; path = ../shared/Processes.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -120,10 +126,13 @@
 			children = (
 				B8E1A0012F1C000100000100 /* LogFile.swift */,
 				B8E1A0012F1C000100000200 /* LogWindow.swift */,
+				F9152A7E027452085ED525D1 /* Processes.swift */,
+				F937C7F09E68F8C0C7852175 /* SystemInfo.swift */,
+				F9EEEEF5A10C54F46A47083E /* powersources.swift */,
+				F9795B12212F8BDE51830D1D /* constants.swift */,
 				B8E1A0012F1C000100000300 /* StatusSession.swift */,
 				B8E1A0012F1C000100000400 /* StatusView.swift */,
 				51899AA02DCE820200A3C95C /* DisplayAssertion.swift */,
-				51899A9E2DCE7FB200A3C95C /* Power.swift */,
 				C04F825C20BB15F500F9C57D /* Localization.swift */,
 				C0787F7A2315C6210054D130 /* main.swift */,
 				C0544D4B20AF0EDA00DC86F6 /* AppDelegate.swift */,
@@ -243,7 +252,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# add this number to Git revision index to get \"build\" number consistent with old SVN repo\nMAGICNUMBER=482\n\nBASEVERNUM=`/usr/libexec/PlistBuddy -c \"Print :CFBundleShortVersionString\" \"${INFOPLIST_FILE}\"`\n\nGIT=`which git`\n\nif [ \"$GIT\" != \"\" ] ; then\n# generate a pseudo-svn revision number from the list of Git revisions\nGITREV=`$GIT log -n1 --format=\"%H\" -- ./ ../shared`\nGITREVINDEX=`$GIT rev-list --count $GITREV`\nREV=$(($GITREVINDEX + $MAGICNUMBER))\n\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $BASEVERNUM.$REV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $REV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :GitRevision string $GITREV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nfi\n";
+			shellScript = "# add this number to Git revision index to get \"build\" number consistent with old SVN repo\nMAGICNUMBER=482\n\nBASEVERNUM=`/usr/libexec/PlistBuddy -c \"Print :CFBundleShortVersionString\" \"${INFOPLIST_FILE}\"`\n\nGIT=`which git`\n\nif [ \"$GIT\" != \"\" ] ; then\n# generate a pseudo-svn revision number from the list of Git revisions\nGITREV=`$GIT log -n1 --format=\"%H\" -- ./ ../shared ../../cli/munki/shared`\nGITREVINDEX=`$GIT rev-list --count $GITREV`\nREV=$(($GITREVINDEX + $MAGICNUMBER))\n\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $BASEVERNUM.$REV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $REV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :GitRevision string $GITREV\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -252,6 +261,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F91445840C05C23A091BB537 /* Processes.swift in Sources */,
+				F98317F0285B8D2358D57F64 /* SystemInfo.swift in Sources */,
+				F93DCD8BD2B9D0AAC0F3F265 /* powersources.swift in Sources */,
+				F9C92832748D25CE913C28C2 /* constants.swift in Sources */,
 				B8E1A0012F1C000100000101 /* LogFile.swift in Sources */,
 				B8E1A0012F1C000100000201 /* LogWindow.swift in Sources */,
 				B8E1A0012F1C000100000301 /* StatusSession.swift in Sources */,
@@ -259,7 +272,6 @@
 				C0A7938020B0EA7800F56DD5 /* Utils.swift in Sources */,
 				C04F825D20BB15F500F9C57D /* Localization.swift in Sources */,
 				C0787F7B2315C6210054D130 /* main.swift in Sources */,
-				51899A9F2DCE7FBD00A3C95C /* Power.swift in Sources */,
 				C0F4B7B52C24F9EE00B421D9 /* BlurredBackgroundController.swift in Sources */,
 				C0544D4C20AF0EDA00DC86F6 /* AppDelegate.swift in Sources */,
 				51899AA12DCE820900A3C95C /* DisplayAssertion.swift in Sources */,

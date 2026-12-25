@@ -17,7 +17,7 @@ func volumeOwnerUUIDs() -> [String] {
     let output = exec(
         "/usr/sbin/diskutil", args: ["apfs", "listUsers", "/", "-plist"])
     do {
-        try cryptousers = readPlistFromString(output) as? [String: Any] ?? [String: Any]()
+        try cryptousers = readPlist(fromString: output) as? [String: Any] ?? [String: Any]()
     } catch {
         // do nothing. cryptousers is empty
     }
@@ -32,28 +32,9 @@ func volumeOwnerUUIDs() -> [String] {
     return localVolumeOwners.map({ $0["APFSCryptoUserUUID"] as? String ?? "" })
 }
 
-func generatedUID(_ username: String) -> String {
-    // returns the GeneratedUID for a local account
-    if let userRecord = findODuserRecord(
-        username: username, nodename: "/Local/Default") {
-        do {
-            let values = try userRecord.values(
-                forAttribute: "dsAttrTypeStandard:GeneratedUID")
-            if let guidList = values as? [String] {
-                if !(guidList.isEmpty) {
-                    return guidList[0]
-                }
-            }
-        } catch {
-            // do nothing, fall through to return an empty string
-        }
-    }
-    return ""
-}
-
 func userIsVolumeOwner(_ username: String) -> Bool {
     // is username a volume owner (of /)?
-    return volumeOwnerUUIDs().contains(generatedUID(username))
+    return volumeOwnerUUIDs().contains(getGeneratedUID(username))
 }
 
 func currentUserIsVolumeOwner() -> Bool {

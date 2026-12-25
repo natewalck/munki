@@ -209,7 +209,7 @@ MPKGSVNREV=$SVNREV
 VERSION=$MUNKIVERS.$SVNREV
 
 # get a pseudo-svn revision number for the apps pkg
-APPSGITREV=$(git log -n1 --format="%H" -- code/apps)
+APPSGITREV=$(git log -n1 --format="%H" -- code/apps code/cli/munki/shared)
 GITREVINDEX=$(git rev-list --count "$APPSGITREV")
 APPSSVNREV=$((GITREVINDEX + MAGICNUMBER))
 if [ $APPSSVNREV -gt $MPKGSVNREV ] ; then

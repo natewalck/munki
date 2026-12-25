@@ -11,28 +11,7 @@ import Foundation
 import IOKit
 import SystemConfiguration
 
-typealias PlistDict = [String: Any]
-
-let INSTALLATLOGOUTFILE = "/private/tmp/com.googlecode.munki.installatlogout"
-let UPDATECHECKLAUNCHFILE = "/private/tmp/.com.googlecode.munki.updatecheck.launchd"
-let INSTALLWITHOUTLOGOUTFILE = "/private/tmp/.com.googlecode.munki.managedinstall.launchd"
-
-let BUNDLE_ID = "ManagedInstalls" as CFString
-let DEFAULT_GUI_CACHE_AGE_SECS = 3600
-let WRITEABLE_SELF_SERVICE_MANIFEST_PATH = "/Users/Shared/.SelfServeManifest"
 let WRITEABLE_LOW_DATA_OVERRIDES_PATH = "/Users/Shared/.low_data_overrides.plist"
-
-func exec(_ command: String, args: [String] = []) -> String {
-    // runs a UNIX command and returns stdout as a string
-    let proc = Process()
-    proc.launchPath = command
-    proc.arguments = args
-    let pipe = Pipe()
-    proc.standardOutput = pipe
-    proc.launch()
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    return String(data: data, encoding: String.Encoding.utf8)!
-}
 
 func osascript(_ osastring: String) -> String {
     // Wrapper to run AppleScript commands
@@ -44,22 +23,6 @@ func osascript(_ osastring: String) -> String {
 func restartNow() {
     // Trigger a restart'''
     _ = osascript("tell application \"System Events\" to restart")
-}
-
-func uname_version() -> String {
-    var system = utsname()
-    uname(&system)
-    let version = withUnsafePointer(to: &system.version.0) { ptr in
-        return String(cString: ptr)
-    }
-    return version
-}
-
-func isAppleSilicon() -> Bool {
-    // Lame but same logic as the Munki Python code,
-    // so at least consistent!
-    let version_str = uname_version()
-    return version_str.contains("ARM64")
 }
 
 func reloadPrefs() {
@@ -143,21 +106,6 @@ func munkiPref(_ prefName: String) -> Any? {
     return value
 }
 
-func logFilePref() -> String {
-    /* Returns Munki's LogFile preference. Since this uses CFPreferencesCopyAppValue,
-     preferences can be defined several places. Precedence is:
-     - MCX/configuration profile
-     - ~/Library/Preferences/ManagedInstalls.plist
-     - /Library/Preferences/ManagedInstalls.plist
-     - default_pref defined here.
-     */
-    let value = CFPreferencesCopyAppValue("LogFile" as CFString, "ManagedInstalls" as CFString)
-    if value == nil {
-        return "/Library/Managed Installs/Logs/ManagedSoftwareUpdate.log"
-    }
-    return value! as! String
-}
-
 func readSelfServiceManifest() -> PlistDict {
     // Read the SelfServeManifest if it exists
     // first try writable copy
@@ -170,7 +118,7 @@ func readSelfServiceManifest() -> PlistDict {
     }
     if FileManager.default.isReadableFile(atPath: selfServeManifest) {
         do {
-            let plist = try readPlist(selfServeManifest) as? PlistDict
+            let plist = try readPlist(fromFile: selfServeManifest) as? PlistDict
             return plist ?? PlistDict()
         } catch {
             return PlistDict()
@@ -204,7 +152,7 @@ func addLowDataOverride(_ item_name: String) -> Bool {
      copies into place on its next run. Returns true on success. */
     var overrides = PlistDict()
     if FileManager.default.isReadableFile(atPath: WRITEABLE_LOW_DATA_OVERRIDES_PATH) {
-        overrides = ((try? readPlist(WRITEABLE_LOW_DATA_OVERRIDES_PATH)) as? PlistDict) ?? PlistDict()
+        overrides = ((try? readPlist(fromFile: WRITEABLE_LOW_DATA_OVERRIDES_PATH)) as? PlistDict) ?? PlistDict()
     }
     var items = overrides["items"] as? [String] ?? [String]()
     if !items.contains(item_name) {
@@ -226,14 +174,14 @@ func userSelfServiceChoicesChanged() -> Bool {
         return false
     }
     do {
-        let user_choices = try readPlist(WRITEABLE_SELF_SERVICE_MANIFEST_PATH) as? NSDictionary
+        let user_choices = try readPlist(fromFile: WRITEABLE_SELF_SERVICE_MANIFEST_PATH) as? NSDictionary
         let managedinstallbase = munkiPref("ManagedInstallDir") as! String
         let system_path = NSString.path(
             withComponents: [managedinstallbase, "manifests", "SelfServeManifest"])
         if !(FileManager.default.isReadableFile(atPath: system_path)) {
             return true
         }
-        let system_choices = try readPlist(system_path) as? NSDictionary
+        let system_choices = try readPlist(fromFile: system_path) as? NSDictionary
         return user_choices != system_choices
     } catch {
         return false
@@ -253,7 +201,7 @@ func installRequiresLogout() -> Bool {
 func readPlistAsNSDictionary(_ filepath: String) -> PlistDict {
     // Read a plist file and return PlistData
     do {
-        let plist = try readPlist(filepath) as? PlistDict
+        let plist = try readPlist(fromFile: filepath) as? PlistDict
         return plist ?? PlistDict()
     } catch {
         return PlistDict()
@@ -328,59 +276,6 @@ func getAppleUpdates() -> [PlistDict] {
         }
     }
     return appleUpdates
-}
-
-/// Class to compare two version strings in a consistent way
-/// Originally based on Python's distutils.version.LooseVersion
-/// The intention is for version comparisons to be the same as
-/// the Python version of Munki
-struct MunkiVersion: Equatable, Comparable {
-    let value: String
-
-    init(_ str: String) {
-        value = str
-    }
-
-    /// pads version strings by adding extra ".0"s to one if needed
-    static func pad(_ a: String, count: Int) -> String {
-        var components = a.split(separator: ".", omittingEmptySubsequences: true)
-        while components.count < count {
-            components.append("0")
-        }
-        return components.joined(separator: ".")
-    }
-
-    /// compares two version strings and returns a ComparisonResult
-    static func compare(_ lhs: String, _ rhs: String) -> ComparisonResult {
-        let maxCount = max(lhs.count, rhs.count)
-        let a = pad(lhs, count: maxCount)
-        let b = pad(rhs, count: maxCount)
-        return a.compare(b, options: .numeric)
-    }
-
-    static func < (lhs: MunkiVersion, rhs: MunkiVersion) -> Bool {
-        return compare(lhs.value, rhs.value) == .orderedAscending
-    }
-
-    static func > (lhs: MunkiVersion, rhs: MunkiVersion) -> Bool {
-        return compare(lhs.value, rhs.value) == .orderedDescending
-    }
-
-    static func == (lhs: MunkiVersion, rhs: MunkiVersion) -> Bool {
-        return compare(lhs.value, rhs.value) == .orderedSame
-    }
-}
-
-
-/// Returns the macOS version
-func getOSVersion(onlyMajorMinor: Bool = true) -> String {
-    let version = ProcessInfo().operatingSystemVersion
-
-    if version.patchVersion == 0 || onlyMajorMinor {
-        return "\(version.majorVersion).\(version.minorVersion)"
-    } else {
-        return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
-    }
 }
 
 /// Returns number of days that macOS has been out-of-date, pulling from the cache if available
@@ -539,29 +434,6 @@ func humanReadable(_ kbytes: Int) -> String {
     return ""
 }
 
-func trimVersionString(_ version_string: String?) -> String {
-    /* Trims all lone trailing zeros in the version string after major/minor.
-
-     Examples:
-     10.0.0.0 -> 10.0
-     10.0.0.1 -> 10.0.0.1
-     10.0.0-abc1 -> 10.0.0-abc1
-     10.0.0-abc1.0 -> 10.0.0-abc1 */
-    if version_string == nil || version_string!.isEmpty {
-        return ""
-    }
-    var version_parts = version_string!.split(separator: ".")
-    while version_parts.count > 2, version_parts.last == "0" {
-        version_parts.removeLast()
-    }
-    return version_parts.joined(separator: ".")
-}
-
-func getconsoleuser() -> String? {
-    // Get current GUI user
-    return SCDynamicStoreCopyConsoleUser(nil, nil, nil) as String?
-}
-
 func currentGUIusers() -> [String] {
     // Gets a list of GUI users by parsing the output of /usr/bin/who
     // TO-DO: rewrite this to use the utmpx API
@@ -614,13 +486,13 @@ func logoutNow() {
 func logoutAndUpdate() throws {
     // Touch a flag so the process that runs after logout
     // knows it's OK to install everything, then trigger logout
-    if !(FileManager.default.fileExists(atPath: INSTALLATLOGOUTFILE)) {
+    if !(FileManager.default.fileExists(atPath: INSTALLATLOGOUTFLAG)) {
         let success = FileManager.default.createFile(
-            atPath: INSTALLATLOGOUTFILE, contents: nil, attributes: nil
+            atPath: INSTALLATLOGOUTFLAG, contents: nil, attributes: nil
         )
         if !success {
             throw ProcessStartError.error(
-                description: "Could not create file \(INSTALLATLOGOUTFILE)")
+                description: "Could not create file \(INSTALLATLOGOUTFLAG)")
         }
     }
     logoutNow()
@@ -641,48 +513,6 @@ func justUpdate() throws {
         throw ProcessStartError.error(
             description: "Could not create file \(INSTALLWITHOUTLOGOUTFILE)")
     }
-}
-
-/// Returns true if a Python script matching scriptName is running
-func pythonScriptRunning(_ scriptName: String) -> Bool {
-    let output = exec("/bin/ps", args: ["-eo", "command="])
-    let lines = output.components(separatedBy: "\n")
-    for line in lines {
-        let part = line.components(separatedBy: " ")
-        if part[0].contains("/MacOS/Python") || part[0].contains("python") {
-            if part.count > 1 {
-                if (part[1] as NSString).lastPathComponent == scriptName {
-                    return true
-                }
-            }
-        }
-    }
-    return false
-}
-
-/// Returns true if there is a running executable exactly matching the name
-func executableRunning(_ name: String) -> Bool {
-    let result = exec("/usr/bin/pgrep", args: ["-x", name])
-    return !result.isEmpty
-}
-
-/// Returns true if managedsoftwareupdate is running
-func managedsoftwareupdateInstanceRunning() -> Bool {
-    // A Python version of managedsoftwareupdate might be running,
-    // or a compiled version
-    if executableRunning("managedsoftwareupdate") {
-        return true
-    }
-    if pythonScriptRunning(".managedsoftwareupdate.py") {
-        return true
-    }
-    if pythonScriptRunning("managedsoftwareupdate.py") {
-        return true
-    }
-    if pythonScriptRunning("managedsoftwareupdate") {
-        return true
-    }
-    return false
 }
 
 func getRunningProcessesWithUsers() -> [[String: String]] {
@@ -780,26 +610,6 @@ func getRunningBlockingApps(_ appnames: [String]) -> [BlockingAppInfo] {
         }
     }
     return running_apps
-}
-
-/// returns a list of blocking_applications for pkginfo item
-func blockingApplicationsForItem(_ pkginfo: PlistDict) -> [String] {
-    let blockingApplications = pkginfo["blocking_applications"] as? [String]
-    let configuredApplications = pkginfo["blocking_applications_with_launch_args"] as? [String: Any]
-    if blockingApplications != nil || configuredApplications != nil {
-        return Array(Set((blockingApplications ?? []) + (configuredApplications?.keys.map { $0 } ?? []))).sorted()
-    }
-    // if no explicit blocking applications are specified, get appnames
-    // from 'installs' list if it exists
-    if let installs = pkginfo["installs"] as? [PlistDict] {
-        let apps = installs.filter {
-            $0["type"] as? String ?? "" == "application"
-        }
-        return apps.map {
-            ($0["path"] as? NSString)?.lastPathComponent ?? ""
-        }.filter { !$0.isEmpty }
-    }
-    return []
 }
 
 /// Returns a list of blocking_applications for the pkginfo item that are running

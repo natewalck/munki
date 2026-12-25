@@ -727,6 +727,19 @@
 		C06E5A000000000000000012 /* BlockingApplications.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0684E3C2DC19C7A0091E774 /* BlockingApplications.swift */; };
 		C06E5A000000000000000013 /* processes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D9C29F2C6175A10019A067 /* processes.swift */; };
 		C06E5A000000000000000014 /* UNIXProcessInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06C21392C88CA1F0023E9D9 /* UNIXProcessInfo.swift */; };
+		F9283918472A99C9325451FE /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F9B38D6357DFC463377DA6D0 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F9A788D2C34EDDCD95761600 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F9F1EA629B4BE0D3D64E5B5B /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F92453373990F9A02C6BB844 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F986FFC2FD0E4DDD5C6B6309 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F9E56E9D672699743688A867 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F91C77CB0659B4ED0F8047D5 /* osversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F934BFE9E2B185B0364C706A /* osversion.swift */; };
+		F918F23B3012077923FDBBAC /* powersources.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EEEEF5A10C54F46A47083E /* powersources.swift */; };
+		F9D09C8B328A00FD38125002 /* powersources.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EEEEF5A10C54F46A47083E /* powersources.swift */; };
+		F957BD9D3A0AF2A329143DEB /* powersources.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EEEEF5A10C54F46A47083E /* powersources.swift */; };
+		F96450410335FCE1C5E3FAD2 /* authrestartfunctions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90369B9C4750DF6A592FF1F /* authrestartfunctions.swift */; };
+		F9C7771503EDB6CD768E8908 /* authrestartfunctions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90369B9C4750DF6A592FF1F /* authrestartfunctions.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1119,6 +1132,9 @@
 		C06E5A000000000000000005 /* removals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = removals.swift; sourceTree = "<group>"; };
 		C06E5A000000000000000009 /* receiptdb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = receiptdb.swift; sourceTree = "<group>"; };
 		C06E5A00000000000000000E /* installerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = installerTests.swift; sourceTree = "<group>"; };
+		F934BFE9E2B185B0364C706A /* osversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = osversion.swift; sourceTree = "<group>"; };
+		F9EEEEF5A10C54F46A47083E /* powersources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = powersources.swift; sourceTree = "<group>"; };
+		F90369B9C4750DF6A592FF1F /* authrestartfunctions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = authrestartfunctions.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1487,6 +1503,7 @@
 				C0D9C2582C5D4E570019A067 /* appusage.swift */,
 				C0B7FA002D288C2700CC14F0 /* authrestart.swift */,
 				C005199A2D2A28510060DDB6 /* authrestartclient.swift */,
+				F90369B9C4750DF6A592FF1F /* authrestartfunctions.swift */,
 				C0684E3C2DC19C7A0091E774 /* BlockingApplications.swift */,
 				C0AD97032F61A0000029A293 /* BlockingApplicationMetadata.swift */,
 				C06C21332C8793720023E9D9 /* bootstrapping.swift */,
@@ -1512,6 +1529,7 @@
 				C0684E462DC586250091E774 /* osinstaller */,
 				C0C7F1A32E37A31B0073E790 /* PosixSpawn.swift */,
 				C0D9C2AF2C62D4120019A067 /* powermanager.swift */,
+				F9EEEEF5A10C54F46A47083E /* powersources.swift */,
 				C0011CAB2C7A64F30004ED70 /* Predicates.m */,
 				C07A6FAF2C2B22A400090743 /* prefs.swift */,
 				C0D9C29F2C6175A10019A067 /* processes.swift */,
@@ -1539,6 +1557,7 @@
 				C030A9BE2C409738007F0B34 /* iconutils.swift */,
 				C06C213F2C8E1FF50023E9D9 /* ODutils.swift */,
 				C07074E42C34910F00B86310 /* osutils.swift */,
+				F934BFE9E2B185B0364C706A /* osversion.swift */,
 				C07074E72C34932400B86310 /* pkgutils.swift */,
 				C01364422C2DD1BA008DB215 /* plistutils.swift */,
 				ADECCEAC00932EBA0075DB1C /* orderedtasks.swift */,
@@ -2327,6 +2346,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9283918472A99C9325451FE /* osversion.swift in Sources */,
 				AE41E9EB9465504461B4436E /* pkginfo.swift in Sources */,
 				AD5D238EBB3018FC01B68CC5 /* dmgpkginfo.swift in Sources */,
 				ADF754925E41038BB7DF70D3 /* installsitems.swift in Sources */,
@@ -2361,6 +2381,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9B38D6357DFC463377DA6D0 /* osversion.swift in Sources */,
 				AE6077E1C572C4C425B7B2E5 /* pkginfo.swift in Sources */,
 				AD2CAF799E944E23C78F486E /* MIinteractive.swift in Sources */,
 				ADBDD9EF09F536C96DA5A849 /* MIrepo.swift in Sources */,
@@ -2457,6 +2478,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9A788D2C34EDDCD95761600 /* osversion.swift in Sources */,
 				C5CA7C022F3E58D80029A293 /* pkginfo.swift in Sources */,
 				C0684E4F2DC5903E0091E774 /* osinstaller.swift in Sources */,
 				C0684DF92DBFE3D70091E774 /* scriptutils.swift in Sources */,
@@ -2527,6 +2549,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F918F23B3012077923FDBBAC /* powersources.swift in Sources */,
+				F9F1EA629B4BE0D3D64E5B5B /* osversion.swift in Sources */,
 				AECF2A5F8FF8776512F1EFB5 /* manifest.swift in Sources */,
 				C5CA7C062F3E58D80029A293 /* pkginfoTests.swift in Sources */,
 				C5CA7C032F3E58D80029A293 /* pkginfo.swift in Sources */,
@@ -2669,6 +2693,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F96450410335FCE1C5E3FAD2 /* authrestartfunctions.swift in Sources */,
+				F9D09C8B328A00FD38125002 /* powersources.swift in Sources */,
+				F92453373990F9A02C6BB844 /* osversion.swift in Sources */,
 				AEEF33E03D6BA5D5F5D327DF /* manifest.swift in Sources */,
 				C5CA7C042F3E58D80029A293 /* pkginfo.swift in Sources */,
 				C06E5A00000000000000000A /* receiptdb.swift in Sources */,
@@ -2761,6 +2788,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9C7771503EDB6CD768E8908 /* authrestartfunctions.swift in Sources */,
+				F957BD9D3A0AF2A329143DEB /* powersources.swift in Sources */,
+				F986FFC2FD0E4DDD5C6B6309 /* osversion.swift in Sources */,
 				AED7A285C7DB970FB5BB4FED /* manifest.swift in Sources */,
 				C5CA7C052F3E58D80029A293 /* pkginfo.swift in Sources */,
 				C06E5A00000000000000000B /* receiptdb.swift in Sources */,
@@ -2907,6 +2937,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9E56E9D672699743688A867 /* osversion.swift in Sources */,
 				AE092BCB8DA29F0548D15C96 /* pkginfo.swift in Sources */,
 				C0684E482DC586660091E774 /* osinstallerinfo.swift in Sources */,
 				C0848D252C94D7B90008B463 /* iconutils.swift in Sources */,
@@ -2978,6 +3009,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F91C77CB0659B4ED0F8047D5 /* osversion.swift in Sources */,
 				C0D66ADA2D2DD174009EF807 /* info.swift in Sources */,
 				C0D66AC82D2CA459009EF807 /* plistutils.swift in Sources */,
 				C0D66ACF2D2DBB38009EF807 /* display.swift in Sources */,

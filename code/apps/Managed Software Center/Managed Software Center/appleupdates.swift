@@ -10,24 +10,21 @@ import AppKit
 import Foundation
 import OpenDirectory
 
-let INSTALLATSTARTUPFILE = "/Users/Shared/.com.googlecode.munki.installatstartup"
-let CHECKANDINSTALLATSTARTUPFILE = "/Users/Shared/.com.googlecode.munki.checkandinstallatstartup"
-
 func writeInstallAtStartupFlagFile(skipAppleUpdates: Bool = true) {
     // writes out a file to trigger Munki to install Munki updates at next restart or logout
     let plist = ["SkipAppleUpdates": skipAppleUpdates]
     do {
-        try writePlist(plist, toFile: INSTALLATSTARTUPFILE)
+        try writePlist(plist, toFile: INSTALLATSTARTUPFLAG)
     } catch {
         // unfortunate, but not fatal.
-        msc_log("MSC", "cant_write_file", msg: "Couldn't write \(INSTALLATSTARTUPFILE) -- \(error)")
+        msc_log("MSC", "cant_write_file", msg: "Couldn't write \(INSTALLATSTARTUPFLAG) -- \(error)")
     }
 }
 
 func clearLogoutAndStartupFlagFiles() {
     // Remove the all logout/startup flag files if they exist so we don't try to install at logout
     // while Apple Software Update is doing its thing
-    for fileName in [INSTALLATLOGOUTFILE, INSTALLATSTARTUPFILE, CHECKANDINSTALLATSTARTUPFILE] {
+    for fileName in [INSTALLATLOGOUTFLAG, INSTALLATSTARTUPFLAG, CHECKANDINSTALLATSTARTUPFLAG] {
         if FileManager.default.isDeletableFile(atPath: fileName) {
             do {
                 try FileManager.default.removeItem(atPath: fileName)
@@ -184,7 +181,7 @@ func date(fromLocalString string: String) -> Date? {
 func getDDMenforcementDates() -> [String: Date] {
     let ddmStatePath = "/var/db/softwareupdate/SoftwareUpdateDDMStatePersistence.plist"
     var enforcementDates = [String: Date]()
-    if let plist = try? readPlist(ddmStatePath) as? PlistDict,
+    if let plist = try? readPlist(fromFile: ddmStatePath) as? PlistDict,
        let policyFields = plist["SUCorePersistedStatePolicyFields"] as? PlistDict,
        let declarations = policyFields["Declarations"] as? PlistDict
     {

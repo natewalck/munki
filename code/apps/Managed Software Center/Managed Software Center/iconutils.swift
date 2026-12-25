@@ -65,7 +65,7 @@ func convertIconToPNG(_ icon_path: String,
 func findIconForApp(_ appPath: String) -> String? {
     guard FileManager.default.fileExists(atPath: appPath) else { return nil }
     let infoPlistPath = (appPath as NSString).appendingPathComponent("Contents/Info.plist")
-    guard let info = try? readPlist(infoPlistPath) as? PlistDict else { return nil }
+    guard let info = try? readPlist(fromFile: infoPlistPath) as? PlistDict else { return nil }
     let appName = (appPath as NSString).lastPathComponent
     var iconFilename = info["CFBundleIconFile"] as? String ?? info["CFBundleIconName"] as? String ?? appName
     if (iconFilename as NSString).pathExtension.isEmpty {

@@ -147,7 +147,7 @@ class MainWindowController: NSWindowController {
         // try custom client resources
         let customSidebarConfigPath = NSString.path(withComponents: [html_dir(), "custom/sidebar.plist"])
         if FileManager.default.fileExists(atPath: customSidebarConfigPath) {
-            if let plist = try? readPlist(customSidebarConfigPath) as? [String: Any] {
+            if let plist = try? readPlist(fromFile: customSidebarConfigPath) as? [String: Any] {
                 if let sidebarConfig = plist["CustomSidebarItems"] as? [[String: Any]] {
                     return sidebarConfig
                 }
