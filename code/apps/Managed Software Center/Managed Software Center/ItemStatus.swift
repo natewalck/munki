@@ -9,8 +9,8 @@ import Foundation
 
 /// The state of an item shown in Managed Software Center.
 ///
-/// The raw values are part of our interface with the HTML templates and CSS,
-/// including any that admins supply in custom.zip. Do not change them.
+/// The raw values are part of our interface with the layouts that admins supply
+/// in the CustomPages preference. Do not change them.
 enum ItemStatus: String, CaseIterable {
     case notInstalled = "not-installed"
     case installRequested = "install-requested"

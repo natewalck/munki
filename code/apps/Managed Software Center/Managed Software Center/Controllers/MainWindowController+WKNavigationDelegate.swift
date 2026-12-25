@@ -36,24 +36,6 @@ extension MainWindowController: WKNavigationDelegate {
                 decisionHandler(.cancel)
                 return
             }
-            if url.scheme == "file" {
-                // if this is a MSC page, generate it!
-                if url.deletingLastPathComponent().path == htmlDir {
-                    let filename = url.lastPathComponent
-                    if nativePage(named: pageName(fromFilename: filename)) != nil {
-                        // not a web page
-                        decisionHandler(.cancel)
-                        load_page(filename)
-                        return
-                    }
-                    do {
-                        try buildPage(filename)
-                    } catch {
-                        msc_debug_log(
-                            "Could not build page for \(filename): \(error)")
-                    }
-                }
-            }
         }
         decisionHandler(.allow)
     }
@@ -92,14 +74,8 @@ extension MainWindowController: WKNavigationDelegate {
         // proper toolbar button
         pageLoadProgress?.startAnimation(self)
         guard let main_url = webView.url else { return }
-        let pagename = main_url.lastPathComponent
-        if main_url.scheme == "file" {
-            msc_debug_log("Requested pagename is \(pagename)")
-        } else {
-            msc_debug_log("Requested URL is \(main_url)")
-        }
-        highlightSidebarItem(forPageURL: main_url.absoluteString,
-                             fallback: pagename == "updates.html" ? .updates : nil)
+        msc_debug_log("Requested URL is \(main_url)")
+        highlightSidebarItem(forPageURL: main_url.absoluteString, fallback: nil)
     }
     
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -129,11 +105,5 @@ extension MainWindowController: WKNavigationDelegate {
         pageLoadProgress?.stopAnimation(self)
         msc_debug_log("Provisional load error: \(error)")
         webPageDidFail(withError: error)
-        do {
-            let files = try FileManager.default.contentsOfDirectory(atPath: htmlDir)
-            msc_debug_log("Files in html_dir: \(files)")
-        } catch {
-            // ignore
-        }
     }
 }

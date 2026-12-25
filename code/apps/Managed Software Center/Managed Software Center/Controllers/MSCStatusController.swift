@@ -7,7 +7,6 @@
 //
 
 import Cocoa
-import WebKit
 
 class MSCStatusController: NSObject {
     
@@ -167,6 +166,18 @@ class MSCStatusController: NSObject {
         }
     }
     
+    /// What the Updates page shows while managedsoftwareupdate runs
+    var updateProgress: UpdateProgress {
+        return UpdateProgress(
+            title: statusWindowController._status_title,
+            message: plainText(fromHTML: _status_message),
+            detail: plainText(fromHTML: _status_detail),
+            percent: _status_percent,
+            isStopButtonHidden: _status_stopBtnHidden,
+            isStopButtonDisabled: _status_stopBtnDisabled
+        )
+    }
+
     // required status methods
 
     func initStatusSession() {
@@ -191,6 +202,7 @@ class MSCStatusController: NSObject {
         statusWindowController.displayUpdatesProgressSpinner(false)
         // reset all our status variables
         statusWindowController._update_in_progress = false
+        statusWindowController._status_title = ""
         _status_stopBtnDisabled = false
         _status_stopBtnHidden = false
         _status_stopBtnState = 0
@@ -232,29 +244,19 @@ class MSCStatusController: NSObject {
             percent = 100.0
         }
         _status_percent = percent
-        // tell JavaScript to update the percentage done
-        msc_debug_log("Calling JavaScript updateProgress")
-        statusWindowController.webView.evaluateJavaScript("updateProgress(\(percent))")
+        statusWindowController.updateProgressDidChange()
     }
 
     func setMessage(_ text: String) {
         // Display main status message
-        var messageText = MSCLocalizedRuntimeString(text)
-        _status_message = messageText
-        if messageText.isEmpty {
-            messageText = "&nbsp;"
-        }
-        statusWindowController.setInnerHTML(messageText, elementID: "primary-status-text")
+        _status_message = MSCLocalizedRuntimeString(text)
+        statusWindowController.updateProgressDidChange()
     }
     
     func setDetail(_ text: String) {
         // Display status detail
-        var detailText = MSCLocalizedRuntimeString(text)
-        _status_detail = detailText
-        if detailText.isEmpty {
-            detailText = "&nbsp;"
-        }
-        statusWindowController.setInnerHTML(detailText, elementID: "secondary-status-text")
+        _status_detail = MSCLocalizedRuntimeString(text)
+        statusWindowController.updateProgressDidChange()
     }
 
     func getStopButtonState() -> Bool {
@@ -270,7 +272,7 @@ class MSCStatusController: NSObject {
             return
         }
         _status_stopBtnHidden = true
-        statusWindowController.webView.evaluateJavaScript("hideStopButton()")
+        statusWindowController.updateProgressDidChange()
     }
     
     func showStopButton() {
@@ -280,7 +282,7 @@ class MSCStatusController: NSObject {
             return
         }
         _status_stopBtnHidden = false
-        statusWindowController.webView.evaluateJavaScript("showStopButton()")
+        statusWindowController.updateProgressDidChange()
     }
     
     func disableStopButton() {
@@ -289,8 +291,8 @@ class MSCStatusController: NSObject {
             // if the button is pressed, just exit
             return
         }
-        _status_stopBtnHidden = true
-        statusWindowController.webView.evaluateJavaScript("disableStopButton()")
+        _status_stopBtnDisabled = true
+        statusWindowController.updateProgressDidChange()
     }
     
     func enableStopButton() {
@@ -300,7 +302,7 @@ class MSCStatusController: NSObject {
             return
         }
         _status_stopBtnDisabled = false
-        statusWindowController.webView.evaluateJavaScript("enableStopButton()")
+        statusWindowController.updateProgressDidChange()
     }
     
     func getRestartAlertDismissed() -> Bool {

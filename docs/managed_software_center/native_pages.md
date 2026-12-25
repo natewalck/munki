@@ -1,6 +1,6 @@
 # Customizing native pages in Managed Software Center
 
-All pages except Updates are native SwiftUI pages. They do not use HTML templates: files in the `templates` folder of `custom.zip` are ignored, except for those of the Updates page and `footer_template.html`, which Updates still uses. To change the native pages, set the `CustomPages` preference in the `ManagedInstalls` domain, with a configuration profile or any other way you manage Munki's preferences.
+All pages are native SwiftUI pages. They do not use HTML templates: files in the `templates` folder of `custom.zip` are ignored. To change the pages, set the `CustomPages` preference in the `ManagedInstalls` domain, with a configuration profile or any other way you manage Munki's preferences.
 
 `CustomPages` is a dictionary. All keys are optional, and each one replaces the built-in layout as a whole.
 
@@ -10,6 +10,7 @@ All pages except Updates are native SwiftUI pages. They do not use HTML template
 | `software` | The Software page below its banner. Also used for one category, for one developer and for search results |
 | `categories` | The Categories page |
 | `myitems` | The My Items page |
+| `updates` | The Updates page, also while Munki checks for updates or installs them |
 | `detail` | The page with details about an item or an update |
 | `notfound` | What is shown for an address that doesn't exist |
 | `footer` | The footer of native pages, except the detail page, which has none |
@@ -153,7 +154,7 @@ Every block has a `type`. Blocks and keys that Managed Software Center doesn't k
 | `spacer` | | Empty space that pushes the blocks of a row or column apart |
 | `spinner` | | A progress spinner |
 | `progress` | `value`, `label` | A progress bar. `value` is a number from 0 to 100. If it is empty or negative, the bar only shows that something is going on |
-| `info` | `text`, `more_text`, `label` | An icon that opens a sheet with the text |
+| `info` | `text`, `more_text`, `label` | An icon that opens a sheet with the text. `font_size` and `color` are for the icon |
 
 Buttons can have these actions:
 
@@ -197,6 +198,12 @@ These set the style:
 - For `software`: `header_text`, `has_categories`, `primary_results_text`, `secondary_results_text`. Its list named `categories` has `category_name` and `category_link`
 - For `categories`: `header_text`, `primary_results_text`, `secondary_results_text`. Its items have `category_name`, `category_link`, and `item1_icon`, `item1_display_name` and `item1_detail_link`, also for `item2` and `item3`
 - For `detail`, the values of the item, and `developer_link`, `category_link`, `dueLabel`, `short_due_date`, `restart_action_text`, `requires_restart`, `requires_logout`, `hide_cancel_button`, `hide_low_data_button`, `low_data_action_text`, `informationLabel`, `developerLabel`, `sizeLabel`, `categoryLabel`, `versionLabel`, `statusLabel`, `typeLabel`, `moreInCategoryLabel`, `moreByDeveloperLabel`, `seeAllLocalizedString`. Its lists are named `more_in_category` and `more_by_developer`
+- For `updates`:
+  - The pending updates: `update_count`, `warning_text`, `install_btn_label`, `show_update_button`, `update_button_disabled`
+  - Progress, or that there is nothing to do: `primary_status_text`, `secondary_status_text`, `checking` while Munki is busy, and `progress` from 0 to 100
+  - Its lists `apple_updates`, `updates`, `problem_updates`, `other_updates` and `suggested_removals`. They are empty while Munki is busy. For each list there is a value that starts with `has_`, such as `has_other_updates`, if the list has items
+  - Titles: `apple_update_count`, `apple_update_warning_text`, `show_apple_updates_label`, `problem_updates_header_message`, `other_updates_header_message`, `optional_uninstalls_header_message`, `optional_uninstalls_more_info_text`
+  - Its items also have `hide_cancel_button`, `hide_low_data_button`, `low_data_action_text`, `requires_restart`, `requires_logout` and `more_link_text`
 - For `notfound`: `item_not_found_title`, `item_not_found_message`
 - For each item in a list, the values of the page and: `display_name`, `developer`, `category`, `icon`, `detail_link`, `version_label`, `display_version`, `display_version_and_size`, `size`, `status_text`, `short_action_text`, `long_action_text`, `myitem_action_text`, and the item's other values
 
