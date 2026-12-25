@@ -156,7 +156,7 @@ Every block has a `type`. Blocks and keys that Managed Software Center doesn't k
 | `progress` | `value`, `label` | A progress bar. `value` is a number from 0 to 100. If it is empty or negative, the bar only shows that something is going on |
 | `info` | `text`, `more_text`, `label` | An icon that opens a sheet with the text. `font_size` and `color` are for the icon |
 
-`label` describes an image, link, slide, spinner or progress bar for VoiceOver. VoiceOver skips images, spinners and slides without one, except for slides with a `url`. Semibold or bold `text` with a `font_size` of 16 or more is a heading for VoiceOver.
+`label` describes an image, link, slide, spinner or progress bar for VoiceOver. VoiceOver skips images, spinners and slides without one, except for slides with a `url`. Give those a `label` too, because VoiceOver otherwise reads the address. Semibold or bold `text` with a `font_size` of 16 or more is a heading for VoiceOver.
 
 Buttons can have these actions:
 
