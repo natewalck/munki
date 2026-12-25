@@ -21,14 +21,284 @@ import Foundation
 
 private let display = DisplayAndLog.main
 
+/// The contents of InstallInfo.plist: what the last update check decided. AppleUpdates.plist
+/// has the same form.
+struct InstallInfo: PlistRecord {
+    var plist: PlistDict
+
+    init(_ plist: PlistDict) {
+        self.plist = plist
+    }
+
+    var managedInstalls: [InstallInfoItem]? {
+        get { records("managed_installs") }
+        set { setRecords(newValue, for: "managed_installs") }
+    }
+
+    var removals: [InstallInfoItem]? {
+        get { records("removals") }
+        set { setRecords(newValue, for: "removals") }
+    }
+
+    var optionalInstalls: [InstallInfoItem]? {
+        get { records("optional_installs") }
+        set { setRecords(newValue, for: "optional_installs") }
+    }
+
+    var optionalUninstalls: [InstallInfoItem]? {
+        get { records("optional_uninstalls") }
+        set { setRecords(newValue, for: "optional_uninstalls") }
+    }
+
+    /// Items to install that we have no installer for
+    var problemItems: [InstallInfoItem]? {
+        get { records("problem_items") }
+        set { setRecords(newValue, for: "problem_items") }
+    }
+
+    // MARK: names of items
+
+    var featuredItems: [String] {
+        get { strings("featured_items") ?? [] }
+        set { plist["featured_items"] = newValue }
+    }
+
+    var managedUpdates: [String] {
+        get { strings("managed_updates") ?? [] }
+        set { plist["managed_updates"] = newValue }
+    }
+
+    var processedInstalls: [String] {
+        get { strings("processed_installs") ?? [] }
+        set { plist["processed_installs"] = newValue }
+    }
+
+    var processedUninstalls: [String] {
+        get { strings("processed_uninstalls") ?? [] }
+        set { plist["processed_uninstalls"] = newValue }
+    }
+
+    /// only in AppleUpdates.plist
+    var appleUpdates: [InstallInfoItem]? { records("AppleUpdates") }
+}
+
+/// An item to install or remove, or an optional item. It has some keys of the item's pkginfo,
+/// and others that the update check adds.
+struct InstallInfoItem: PlistRecord {
+    var plist: PlistDict
+
+    init(_ plist: PlistDict) {
+        self.plist = plist
+    }
+
+    var name: String? {
+        get { string("name") }
+        set { plist["name"] = newValue }
+    }
+
+    /// for messages
+    var nameOrUnknown: String { name ?? "<unknown>" }
+    /// for messages. An empty name counts as unknown.
+    var visibleName: String { plist.getString(for: "name", fallback: "<unknown>") }
+    /// The display name, or the name if there's none
+    var visibleDisplayName: String { plist.getString(for: "display_name", fallback: visibleName) }
+
+    var description: String? {
+        get { string("description") }
+        set { plist["description"] = newValue }
+    }
+
+    var versionToInstall: String? {
+        get { string("version_to_install") }
+        set { plist["version_to_install"] = newValue }
+    }
+
+    // MARK: status
+
+    var installed: Bool {
+        get { bool("installed") ?? false }
+        set { plist["installed"] = newValue }
+    }
+
+    /// True only if we recorded that it isn't installed
+    var isRecordedAsNotInstalled: Bool { bool("installed") == false }
+
+    var installedVersion: String? {
+        get { string("installed_version") }
+        set { plist["installed_version"] = newValue }
+    }
+
+    var needsUpdate: Bool {
+        get { bool("needs_update") ?? false }
+        set { plist["needs_update"] = newValue }
+    }
+
+    /// There is an update, but it can't be installed now
+    var updateAvailable: Bool {
+        get { bool("update_available") ?? false }
+        set { plist["update_available"] = newValue }
+    }
+
+    var willBeInstalled: Bool {
+        get { bool("will_be_installed") ?? false }
+        set { plist["will_be_installed"] = newValue }
+    }
+
+    var willBeRemoved: Bool {
+        get { bool("will_be_removed") ?? false }
+        set { plist["will_be_removed"] = newValue }
+    }
+
+    var uninstallable: Bool {
+        get { bool("uninstallable") ?? false }
+        set { plist["uninstallable"] = newValue }
+    }
+
+    /// Why it can't be installed, to show in MSC.app
+    var note: String? {
+        get { string("note") }
+        set { plist["note"] = newValue }
+    }
+
+    /// Its download, or that of an item it requires, was put off on a low data connection
+    var lowDataDeferred: Bool {
+        get { bool("low_data_deferred") ?? false }
+        set { plist["low_data_deferred"] = newValue }
+    }
+
+    var licensedSeatInfoAvailable: Bool {
+        get { bool("licensed_seat_info_available") ?? false }
+        set { plist["licensed_seat_info_available"] = newValue }
+    }
+
+    var licensedSeatsAvailable: Bool {
+        get { bool("licensed_seats_available") ?? true }
+        set { plist["licensed_seats_available"] = newValue }
+    }
+
+    var onDemand: Bool { bool("OnDemand") ?? false }
+
+    var precache: Bool {
+        get { bool("precache") ?? false }
+        set { plist["precache"] = newValue }
+    }
+
+    var isAppleItem: Bool {
+        get { bool("apple_item") ?? false }
+        set { plist["apple_item"] = newValue }
+    }
+
+    // MARK: whether it can be processed now
+
+    var unattendedInstall: Bool {
+        get { bool("unattended_install") ?? false }
+        set { plist["unattended_install"] = newValue }
+    }
+
+    var unattendedUninstall: Bool {
+        get { bool("unattended_uninstall") ?? false }
+        set { plist["unattended_uninstall"] = newValue }
+    }
+
+    var forceInstallAfterDate: Date? { plist["force_install_after_date"] as? Date }
+    var restartAction: String? { string("RestartAction") }
+    var restartActionForUninstall: String? { string("RestartActionForUninstall") }
+    /// The names of the items this one requires or is an update for. Only lists count here.
+    var prerequisites: [String] { (strings("requires") ?? []) + (strings("update_for") ?? []) }
+
+    // MARK: installing
+
+    /// in KB
+    var installerItemSize: Int? {
+        get { int("installer_item_size") }
+        set { plist["installer_item_size"] = newValue }
+    }
+
+    /// in KB
+    var installedSize: Int? {
+        get { int("installed_size") }
+        set { plist["installed_size"] = newValue }
+    }
+
+    /// The name of an installer that we have only a part of
+    var partialInstallerItem: String? {
+        get { string("partial_installer_item") }
+        set { plist["partial_installer_item"] = newValue }
+    }
+
+    /// The installer's location in the repo. Only precache items have it.
+    var installerItemLocation: String? { string("installer_item_location") }
+    var installerType: String? { string("installer_type") }
+
+    /// The name of the installer in Munki's cache
+    var installerItem: String? {
+        get { string("installer_item") }
+        set { plist["installer_item"] = newValue }
+    }
+
+    var itemsToCopy: [ItemToCopy]? { records("items_to_copy") }
+    /// The path of the package on its disk image
+    var packagePath: String? { string("package_path") }
+    var installerChoicesXML: [PlistDict]? { plist["installer_choices_xml"] as? [PlistDict] }
+    var installerEnvironment: [String: String]? { plist["installer_environment"] as? [String: String] }
+    var allowUntrusted: Bool { bool("allow_untrusted") ?? false }
+    /// no longer supported
+    var suppressBundleRelocation: Bool { bool("suppress_bundle_relocation") ?? false }
+
+    var downloadKbytesPerSec: Int? {
+        get { int("download_kbytes_per_sec") }
+        set { plist["download_kbytes_per_sec"] = newValue }
+    }
+
+    // MARK: removing
+
+    var uninstallMethod: String? {
+        get { string("uninstall_method") }
+        set { plist["uninstall_method"] = newValue }
+    }
+
+    /// The name of the uninstall package in Munki's cache
+    var uninstallerItem: String? {
+        get { string("uninstaller_item") }
+        set { plist["uninstaller_item"] = newValue }
+    }
+
+    /// The receipts of the packages to remove
+    var packages: [String]? {
+        get { strings("packages") }
+        set { plist["packages"] = newValue }
+    }
+
+    var itemsToRemove: [ItemToCopy]? { records("items_to_remove") }
+}
+
+/// Something to copy from a disk image, or to remove if it was copied before
+struct ItemToCopy: PlistRecord {
+    var plist: PlistDict
+
+    init(_ plist: PlistDict) {
+        self.plist = plist
+    }
+
+    var sourceItem: String? { string("source_item") }
+    /// The directory to copy to
+    var destinationPath: String? { string("destination_path") }
+    /// The new name, or the full path if there's no destination path
+    var destinationItem: String? { string("destination_item") }
+    var user: String { string("user") ?? "root" }
+    var group: String { string("group") ?? "admin" }
+    /// as for chmod
+    var mode: String { string("mode") ?? "o-w,go+rX" }
+}
+
 /// Gets info from InstallInfo.plist
-func getInstallInfo() -> PlistDict? {
+func getInstallInfo() -> InstallInfo? {
     // TODO: there is at least one other similar function elsewhere; de-dup
     let installInfoPath = managedInstallsDir(subpath: "InstallInfo.plist")
     if pathExists(installInfoPath) {
         do {
             if let plist = try readPlist(fromFile: installInfoPath) as? PlistDict {
-                return plist
+                return InstallInfo(plist)
             } else {
                 display.error("\(installInfoPath) does not have the expected format")
             }
@@ -42,7 +312,7 @@ func getInstallInfo() -> PlistDict? {
 }
 
 /// Returns any available Apple updates
-func getAppleUpdates() -> PlistDict? {
+func getAppleUpdates() -> InstallInfo? {
     let installAppleUpdates = boolPref("InstallAppleSoftwareUpdates") ?? false
     let appleUpdatesOnly = boolPref("AppleSoftwareUpdatesOnly") ?? false
     let appleUpdatesFile = managedInstallsDir(subpath: "AppleUpdates.plist")
@@ -51,7 +321,7 @@ func getAppleUpdates() -> PlistDict? {
     {
         do {
             if let plist = try readPlist(fromFile: appleUpdatesFile) as? PlistDict {
-                return plist
+                return InstallInfo(plist)
             } else {
                 display.error("\(appleUpdatesFile) does not have the expected format")
             }
@@ -138,15 +408,14 @@ struct PendingUpdateInfo {
 /// managedsoftwareupdate records at the end of a run
 func getPendingUpdateInfo() -> PendingUpdateInfo {
     let installInfo = getInstallInfo()
-    let managedInstalls = installInfo?["managed_installs"] as? [PlistDict] ?? []
-    let removals = installInfo?["removals"] as? [PlistDict] ?? []
-    let appleUpdateInfo = getAppleUpdates()
-    let appleUpdates = appleUpdateInfo?["AppleUpdates"] as? [PlistDict] ?? []
+    let managedInstalls = installInfo?.managedInstalls ?? []
+    let removals = installInfo?.removals ?? []
+    let appleUpdates = getAppleUpdates()?.appleUpdates ?? []
 
     // calculate earliest date a forced install (if any) is due
     var earliestForcedDate: Date? = nil
     for install in managedInstalls + appleUpdates {
-        if var thisForceInstallDate = install["force_install_after_date"] as? Date {
+        if var thisForceInstallDate = install.forceInstallAfterDate {
             thisForceInstallDate = subtractTZOffsetFromDate(thisForceInstallDate)
             if earliestForcedDate == nil {
                 earliestForcedDate = thisForceInstallDate
@@ -171,8 +440,7 @@ func getPendingUpdateInfo() -> PendingUpdateInfo {
 /// notifications.
 func getAppleUpdatesWithHistory() -> [String: Date] {
     let appleUpdateHistoryPath = managedInstallsDir(subpath: "AppleUpdateHistory.plist")
-    let appleUpdateInfo = getAppleUpdates()
-    let appleUpdates = appleUpdateInfo?["AppleUpdates"] as? [PlistDict] ?? []
+    let appleUpdates = getAppleUpdates()?.appleUpdates ?? []
     if appleUpdates.isEmpty {
         // nothing more to do
         return [String: Date]()
@@ -183,7 +451,7 @@ func getAppleUpdatesWithHistory() -> [String: Date] {
     let now = Date()
     for item in appleUpdates {
         guard let productKey = item["productKey"] as? String,
-              let name = item["name"] as? String
+              let name = item.name
         else {
             continue
         }
@@ -194,7 +462,7 @@ func getAppleUpdatesWithHistory() -> [String: Date] {
             appleUpdateHistory[productKey] = [
                 "firstSeen": now,
                 "displayName": item["display_name"] as? String ?? "",
-                "version": item["version_to_install"] as? String ?? "",
+                "version": item.versionToInstall ?? "",
             ]
             historyUpdated = true
         }
@@ -215,18 +483,10 @@ func savePendingUpdateTimes() {
     let now = Date()
     let pendingUpdatesPath = managedInstallsDir(subpath: "UpdateNotificationTracking.plist")
     let installInfo = getInstallInfo()
-    let managedInstalls = installInfo?["managed_installs"] as? [PlistDict] ?? []
-    let installNames = managedInstalls.map {
-        $0["name"] as? String ?? ""
-    }.filter {
-        !$0.isEmpty
-    }
-    let removals = installInfo?["removals"] as? [PlistDict] ?? []
-    let removalNames = removals.map {
-        $0["name"] as? String ?? ""
-    }.filter {
-        !$0.isEmpty
-    }
+    let managedInstalls = installInfo?.managedInstalls ?? []
+    let installNames = managedInstalls.compactMap { $0.name }.filter { !$0.isEmpty }
+    let removals = installInfo?.removals ?? []
+    let removalNames = removals.compactMap { $0.name }.filter { !$0.isEmpty }
     let appleUpdates = getAppleUpdatesWithHistory()
     var stagedOSUpdateNames = [String]()
     if let stagedOSUpdate = getStagedOSInstallerInfo(),
@@ -269,11 +529,11 @@ func savePendingUpdateTimes() {
 func displayUpdateInfo() {
     ///
     /// Displays logout/restart info for item if present and also updates our report
-    func displayAndRecordRestartInfo(_ item: PlistDict, isRemoval: Bool = false) {
-        let restartAction: String = if isRemoval, let restartActionForUninstall = item["RestartActionForUninstall"] as? String {
+    func displayAndRecordRestartInfo(_ item: InstallInfoItem, isRemoval: Bool = false) {
+        let restartAction: String = if isRemoval, let restartActionForUninstall = item.restartActionForUninstall {
             restartActionForUninstall
         } else {
-            item["RestartAction"] as? String ?? ""
+            item.restartAction ?? ""
         }
         if ["RequireRestart", "RecommendRestart"].contains(restartAction) {
             display.info("       *Restart required")
@@ -284,7 +544,7 @@ func displayUpdateInfo() {
             Report.shared.record(true, to: "LogoutRequired")
         }
         // Displays force install deadline if present
-        if let forceInstallAfterDate = item["force_install_after_date"] as? Date {
+        if let forceInstallAfterDate = item.forceInstallAfterDate {
             // format string representation to not include timezone
             let formatter = ISO8601DateFormatter()
             formatter.formatOptions = [
@@ -299,9 +559,9 @@ func displayUpdateInfo() {
         }
     }
 
-    let installInfo = getInstallInfo() ?? [:]
-    let managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
-    let removals = installInfo["removals"] as? [PlistDict] ?? []
+    let installInfo = getInstallInfo()
+    let managedInstalls = installInfo?.managedInstalls ?? []
+    let removals = installInfo?.removals ?? []
     if managedInstalls.isEmpty, removals.isEmpty {
         display.info("No changes to managed software are available.")
         return
@@ -311,13 +571,13 @@ func displayUpdateInfo() {
         display.info("The following items will be installed or upgraded:")
     }
     for item in managedInstalls {
-        if let installerItem = item["installer_item"] as? String,
+        if let installerItem = item.installerItem,
            !installerItem.isEmpty
         {
-            let name = item["name"] as? String ?? "UNKNOWN"
-            let version = item["version_to_install"] as? String ?? "UNKNOWN"
+            let name = item.name ?? "UNKNOWN"
+            let version = item.versionToInstall ?? "UNKNOWN"
             display.info("    + \(name)-\(version)")
-            if let description = item["description"] as? String {
+            if let description = item.description {
                 display.info("        \(description)")
             }
             displayAndRecordRestartInfo(item)
@@ -327,8 +587,8 @@ func displayUpdateInfo() {
         display.info("The following items will be removed:")
     }
     for item in removals {
-        if let installed = item["installed"] as? Bool, installed {
-            let name = item["name"] as? String ?? "UNKNOWN"
+        if item.installed {
+            let name = item.name ?? "UNKNOWN"
             display.info("    - \(name)")
             displayAndRecordRestartInfo(item, isRemoval: true)
         }
@@ -369,25 +629,28 @@ func forceInstallPackageCheck(infoDir: String = managedInstallsDir()) -> ForceIn
 
     for (infoPlist, plistKey) in installInfoTypes {
         let infoPlistPath = (infoDir as NSString).appendingPathComponent(infoPlist)
-        guard var installInfo = (try? readPlist(fromFile: infoPlistPath)) as? PlistDict, let installList = installInfo[plistKey] as? [PlistDict] else {
+        guard let plist = (try? readPlist(fromFile: infoPlistPath)) as? PlistDict else {
+            continue
+        }
+        var installInfo = InstallInfo(plist)
+        guard let installList: [InstallInfoItem] = installInfo.records(plistKey) else {
             continue
         }
         var updatedList = installList
         var writeback = false
 
         for (index, install) in installList.enumerated() {
-            guard var forceInstallAfterDate = install["force_install_after_date"] as? Date else {
+            guard var forceInstallAfterDate = install.forceInstallAfterDate else {
                 continue
             }
             forceInstallAfterDate = subtractTZOffsetFromDate(forceInstallAfterDate)
-            let name = install["name"] as? String ?? "UNKNOWN"
+            let name = install.name ?? "UNKNOWN"
             display.debug1("Forced install for \(name) at \(forceInstallAfterDate)")
-            let unattendedInstall = install["unattended_install"] as? Bool ?? false
             if now >= forceInstallAfterDate {
                 if result == .none {
                     result = .now
                 }
-                if let restartAction = install["RestartAction"] as? String {
+                if let restartAction = install.restartAction {
                     if result == .now, restartAction == "RequireLogout" {
                         result = .logout
                     } else if result == .now || result == .logout,
@@ -395,11 +658,9 @@ func forceInstallPackageCheck(infoDir: String = managedInstallsDir()) -> ForceIn
                     {
                         result = .restart
                     }
-                } else if !unattendedInstall {
+                } else if !install.unattendedInstall {
                     display.debug1("Setting unattended install for \(name)")
-                    var mutableInstall = install
-                    mutableInstall["unattended_install"] = true
-                    updatedList[index] = mutableInstall
+                    updatedList[index].unattendedInstall = true
                     writeback = true
                 }
             }
@@ -408,8 +669,8 @@ func forceInstallPackageCheck(infoDir: String = managedInstallsDir()) -> ForceIn
             }
         }
         if writeback {
-            installInfo[plistKey] = updatedList
-            try? writePlist(installInfo, toFile: infoPlistPath)
+            installInfo.setRecords(updatedList, for: plistKey)
+            try? writePlist(installInfo.plist, toFile: infoPlistPath)
         }
     }
     return result

@@ -17,13 +17,17 @@
 import Foundation
 import Testing
 
-private func item(_ name: String, _ extra: PlistDict = [:]) -> PlistDict {
+private func item(_ name: String, _ extra: PlistDict = [:]) -> InstallInfoItem {
     let base: PlistDict = ["name": name, "version_to_install": "1.0", "installer_item": "\(name).pkg"]
-    return base.merging(extra) { $1 }
+    return InstallInfoItem(base.merging(extra) { $1 })
 }
 
-private func names(_ items: [PlistDict]) -> [String] {
-    return items.compactMap { $0["name"] as? String }
+private func names(_ items: [InstallInfoItem]) -> [String] {
+    return items.compactMap { $0.name }
+}
+
+private func names(ofResults results: [PlistDict]) -> [String] {
+    return results.compactMap { $0["name"] as? String }
 }
 
 struct installModeTests {
@@ -49,7 +53,7 @@ struct requiresRestartTests {
     }
 
     @Test func uninstallCanHaveItsOwnAction() {
-        let pkginfo: PlistDict = ["RestartAction": "RequireRestart", "RestartActionForUninstall": "None"]
+        let pkginfo: InstallInfoItem = ["RestartAction": "RequireRestart", "RestartActionForUninstall": "None"]
         #expect(requiresRestartForInstall(pkginfo))
         #expect(!requiresRestartForUninstall(pkginfo))
     }
@@ -74,7 +78,7 @@ struct itemPrereqsInSkippedItemsTests {
 
 struct reasonToSkipInstallTests {
     private func reason(
-        _ item: PlistDict, _ mode: InstallMode, skipped: [PlistDict] = [], blocked: Bool = false
+        _ item: InstallInfoItem, _ mode: InstallMode, skipped: [InstallInfoItem] = [], blocked: Bool = false
     ) -> SkipReason? {
         return reasonToSkipInstall(of: item, mode: mode, skippedInstalls: skipped) { _ in blocked }
     }
@@ -158,10 +162,12 @@ struct installItemTests {
         let nopkg = item("A", ["installer_type": "nopkg", "RestartAction": "RequireRestart"])
         #expect(await installItem(nopkg) == InstallOutcome(exitcode: 0, restartNeeded: true))
         // a failed preinstall_script stops the install, and there's nothing to restart for
-        let failing = nopkg.merging(["preinstall_script": "#!/bin/sh\nexit 3\n"]) { $1 }
+        var failing = nopkg
+        failing["preinstall_script"] = "#!/bin/sh\nexit 3\n"
         #expect(await installItem(failing) == InstallOutcome(exitcode: 3))
         // but the item is already installed when a postinstall_script fails
-        let failingLater = nopkg.merging(["postinstall_script": "#!/bin/sh\nexit 3\n"]) { $1 }
+        var failingLater = nopkg
+        failingLater["postinstall_script"] = "#!/bin/sh\nexit 3\n"
         #expect(await installItem(failingLater).exitcode == 0)
     }
 }
@@ -200,7 +206,7 @@ struct processInstallsTests {
         #expect(attempted == ["Lib", "Other"])
         #expect(names(outcome.skipped) == ["Lib", "NeedsLib"])
         // an item we never tried to install has no result
-        #expect(names(results) == ["Lib", "Other"])
+        #expect(names(ofResults: results) == ["Lib", "Other"])
         #expect(results.map { $0["status"] as? Int } == [1, 0])
     }
 
@@ -228,7 +234,7 @@ struct skippedItemsThatRequireTests {
 
 struct reasonToSkipRemovalTests {
     private func reason(
-        _ item: PlistDict, _ mode: InstallMode, skipped: [PlistDict] = [], blocked: Bool = false
+        _ item: InstallInfoItem, _ mode: InstallMode, skipped: [InstallInfoItem] = [], blocked: Bool = false
     ) -> SkipReason? {
         return reasonToSkipRemoval(of: item, mode: mode, skippedRemovals: skipped) { _ in blocked }
     }
@@ -285,7 +291,7 @@ struct processRemovalsTests {
         #expect(attempted == ["App", "Other"])
         // an item that isn't installed doesn't need to be tried again
         #expect(names(outcome.skipped) == ["App", "Lib", "Other"])
-        #expect(names(results) == ["App", "Other"])
+        #expect(names(ofResults: results) == ["App", "Other"])
         #expect(results.allSatisfy { $0["status"] as? Int == 5 })
     }
 }
@@ -361,7 +367,7 @@ struct removeCopiedItemsTests {
 }
 
 struct updateOptionalItemsTests {
-    private func updated(_ item: PlistDict, removals: [PlistDict] = [], installs: [PlistDict] = []) -> PlistDict {
+    private func updated(_ item: InstallInfoItem, removals: [PlistDict] = [], installs: [PlistDict] = []) -> InstallInfoItem {
         return updateOptionalItems(
             updateOptionalItems([item], withRemovalResults: removals), withInstallResults: installs
         )[0]
@@ -427,8 +433,9 @@ struct validateSourceAndDestinationTests {
     @Test func findsTheDestination() throws {
         let mountpoint = try mountpoint()
         defer { try? FileManager.default.removeItem(atPath: mountpoint) }
-        func destination(_ item: PlistDict) -> String? {
-            let item = item.merging(["source_item": "Foo.app"]) { $1 }
+        func destination(_ item: ItemToCopy) -> String? {
+            var item = item
+            item["source_item"] = "Foo.app"
             return validateSourceAndDestination(mountpoint: mountpoint, item: item)?.destination
         }
         #expect(destination(["destination_path": "/private/tmp"]) == "/private/tmp/Foo.app")
@@ -450,17 +457,19 @@ struct validateSourceAndDestinationTests {
 struct forceInstallPackageCheckTests {
     /// Runs the check on the given items and returns its result and the names
     /// of the items that are unattended afterwards
-    private func check(_ items: [PlistDict]) throws -> (status: ForceInstallStatus, unattended: [String]) {
+    private func check(_ items: [InstallInfoItem]) throws -> (status: ForceInstallStatus, unattended: [String]) {
         let dir = NSTemporaryDirectory() + UUID().uuidString
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: dir) }
         let path = dir + "/InstallInfo.plist"
-        try writePlist(["managed_installs": items] as PlistDict, toFile: path)
+        var installInfo = InstallInfo()
+        installInfo.managedInstalls = items
+        try writePlist(installInfo.plist, toFile: path)
         let status = forceInstallPackageCheck(infoDir: dir)
-        let installInfo = try #require(try readPlist(fromFile: path) as? PlistDict)
-        let checked = try #require(installInfo["managed_installs"] as? [PlistDict])
+        let updated = try InstallInfo(#require(readPlist(fromFile: path) as? PlistDict))
+        let checked = try #require(updated.managedInstalls)
         #expect(names(checked) == names(items))
-        return (status, names(checked.filter { $0["unattended_install"] as? Bool ?? false }))
+        return (status, names(checked.filter { $0.unattendedInstall }))
     }
 
     private let overdue: PlistDict = ["force_install_after_date": Date(timeIntervalSinceNow: -48 * 3600)]
@@ -485,5 +494,72 @@ struct forceInstallPackageCheckTests {
         let result = try check([item("Later", later), item("NoDate")])
         #expect(result.status == .none)
         #expect(result.unattended.isEmpty)
+    }
+}
+
+struct installInfoTests {
+    @Test func sectionsMustBeListsOfDictionaries() {
+        let installInfo: InstallInfo = ["managed_installs": [["name": "A"]], "removals": ["B"], "optional_installs": "C"]
+        #expect(installInfo.managedInstalls?.map(\.name) == ["A"])
+        #expect(installInfo.removals == nil)
+        #expect(installInfo.optionalInstalls == nil)
+        #expect(installInfo.optionalUninstalls == nil)
+    }
+
+    @Test func unknownKeysAreKept() {
+        var installInfo: InstallInfo = ["managed_installs": [["name": "A", "_custom": 1] as PlistDict], "featured_items": ["A"]]
+        var items = installInfo.managedInstalls ?? []
+        items[0].unattendedInstall = true
+        installInfo.managedInstalls = items
+        let expected: PlistDict = [
+            "managed_installs": [["name": "A", "_custom": 1, "unattended_install": true] as PlistDict],
+            "featured_items": ["A"],
+        ]
+        #expect(installInfo.plist as NSDictionary == expected as NSDictionary)
+    }
+
+    @Test func appendingReplacesAnInvalidList() {
+        var installInfo: InstallInfo = ["removals": "A", "managed_installs": [["name": "A"]]]
+        for section in ["removals", "managed_installs", "optional_installs"] {
+            installInfo.append(item("B"), to: section)
+        }
+        #expect(names(installInfo.removals ?? []) == ["B"])
+        #expect(names(installInfo.managedInstalls ?? []) == ["A", "B"])
+        #expect(names(installInfo.optionalInstalls ?? []) == ["B"])
+    }
+
+    @Test func settingNilRemovesTheKey() {
+        var a = item("A", ["note": "B"])
+        a.note = nil
+        a.downloadKbytesPerSec = nil
+        #expect(a.plist.keys.sorted() == item("A").plist.keys.sorted())
+    }
+
+    @Test func unknownInstalledStateIsNotRecordedAsNotInstalled() {
+        #expect(item("A", ["installed": false]).isRecordedAsNotInstalled)
+        #expect(!item("A", ["installed": true]).isRecordedAsNotInstalled)
+        #expect(!item("A").isRecordedAsNotInstalled)
+        #expect(!item("A", ["installed": "false"]).isRecordedAsNotInstalled)
+    }
+
+    @Test func onlyListsArePrerequisites() {
+        #expect(item("A", ["requires": ["B"], "update_for": ["C"]]).prerequisites == ["B", "C"])
+        #expect(item("A", ["requires": "B", "update_for": ["C"]]).prerequisites == ["C"])
+        #expect(item("A", ["requires": ["B", 1] as [Any]]).prerequisites.isEmpty)
+    }
+
+    @Test func emptyNamesAreNotShown() {
+        let unnamed: InstallInfoItem = ["name": "", "display_name": ""]
+        #expect(unnamed.visibleName == "<unknown>")
+        #expect(unnamed.visibleDisplayName == "<unknown>")
+        #expect(item("A", ["display_name": ""]).visibleDisplayName == "A")
+    }
+
+    @Test func itemToCopyHasDefaultPermissions() {
+        let defaults: ItemToCopy = ["source_item": "Foo.app"]
+        #expect([defaults.user, defaults.group, defaults.mode] == ["root", "admin", "o-w,go+rX"])
+        // a mode has to be a string
+        let odd: ItemToCopy = ["user": "501", "group": "wheel", "mode": 755]
+        #expect([odd.user, odd.group, odd.mode] == ["501", "wheel", "o-w,go+rX"])
     }
 }

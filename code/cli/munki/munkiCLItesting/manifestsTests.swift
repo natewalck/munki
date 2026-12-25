@@ -189,9 +189,36 @@ struct manifestsTests {
         )
         let manifest = manifestData(manifestPath)
         #expect(manifest != nil)
-        #expect(manifest?.isEmpty == false)
+        #expect(manifest?.plist.isEmpty == false)
         #expect(try #require(manifest?["catalogs"]) as? [String] == ["testing", "production"])
         #expect(try #require(manifest?["managed_installs"]) as? [String] == ["Firefox", "GoogleChrome"])
+    }
+
+    /// Manifests are written by hand and by many tools, so this pins what happens with
+    /// unusual values
+    @Test func manifestIgnoresValuesOfTheWrongType() {
+        let manifest: Manifest = [
+            "catalogs": "production",
+            "included_manifests": ["a", 1] as [Any],
+            "conditional_items": [["condition": "TRUEPREDICATE", "managed_installs": ["A"]] as PlistDict, "B"] as [Any],
+            "managed_installs": [String](),
+        ]
+        #expect(manifest.catalogs == nil)
+        #expect(manifest.includedManifests == nil)
+        #expect(manifest.conditionalItems == nil)
+        #expect(manifest.managedInstalls == [])
+        #expect(manifest.managedUninstalls == nil)
+    }
+
+    @Test func conditionalItemsAreManifests() throws {
+        let manifest: Manifest = ["conditional_items": [
+            ["condition": "TRUEPREDICATE", "managed_installs": ["A"], "_custom": 1],
+            ["managed_installs": ["B"]],
+        ] as [PlistDict]]
+        let items = try #require(manifest.conditionalItems)
+        #expect(items.map(\.condition) == ["TRUEPREDICATE", nil])
+        #expect(items.map(\.managedInstalls) == [["A"], ["B"]])
+        #expect(items[0]["_custom"] as? Int == 1)
     }
 
     /// Test that getManifestValue gets the expected values from a manifest file
@@ -239,11 +266,11 @@ struct manifestsTests {
     /// deliberately not in the Manifests cache: re-entering it would mean
     /// fetching it, which would throw here.
     @Test func primaryManifestIncludingItselfIsSkipped() async throws {
-        let primary: PlistDict = [
+        let primary: Manifest = [
             "included_manifests": ["selfIncludingPrimary"],
             "featured_items": ["PrimaryItem"],
         ]
-        var installInfo = PlistDict()
+        var installInfo = InstallInfo()
         try await processManifest(
             primary,
             forKey: "featured_items",
@@ -268,11 +295,11 @@ struct manifestsTests {
         ])
         defer { uncacheTestManifests(Array(paths.keys)) }
 
-        let primary: PlistDict = [
+        let primary: Manifest = [
             "included_manifests": ["selfIncluding"],
             "featured_items": ["PrimaryItem"],
         ]
-        var installInfo = PlistDict()
+        var installInfo = InstallInfo()
         try await processManifest(
             primary,
             forKey: "featured_items",
@@ -301,11 +328,11 @@ struct manifestsTests {
         ])
         defer { uncacheTestManifests(Array(paths.keys)) }
 
-        let primary: PlistDict = [
+        let primary: Manifest = [
             "included_manifests": ["cycleB"],
             "featured_items": ["TopItem"],
         ]
-        var installInfo = PlistDict()
+        var installInfo = InstallInfo()
         try await processManifest(
             primary,
             forKey: "featured_items",
@@ -329,11 +356,11 @@ struct manifestsTests {
         defer { uncacheTestManifests(Array(paths.keys)) }
 
         // mutualA is the primary manifest and is not in the cache
-        let primary: PlistDict = [
+        let primary: Manifest = [
             "included_manifests": ["mutualB"],
             "featured_items": ["ItemA"],
         ]
-        var installInfo = PlistDict()
+        var installInfo = InstallInfo()
         try await processManifest(
             primary,
             forKey: "featured_items",
@@ -353,7 +380,7 @@ struct manifestsTests {
             "included_manifests": ["conditionalPrimary"],
             "featured_items": ["ConditionalItem"],
         ]
-        let primary: PlistDict = [
+        let primary: Manifest = [
             "conditional_items": [conditionalItem],
             "featured_items": ["PrimaryItem"],
         ]
@@ -364,7 +391,7 @@ struct manifestsTests {
         PredicateInfo.shared.info = ["os_vers": "test"]
         defer { PredicateInfo.shared.info = savedPredicateInfo }
 
-        var installInfo = PlistDict()
+        var installInfo = InstallInfo()
         try await processManifest(
             primary,
             forKey: "featured_items",
@@ -395,10 +422,10 @@ struct manifestsTests {
         ])
         defer { uncacheTestManifests(Array(paths.keys)) }
 
-        let primary: PlistDict = [
+        let primary: Manifest = [
             "included_manifests": ["left", "right"],
         ]
-        var installInfo = PlistDict()
+        var installInfo = InstallInfo()
         try await processManifest(
             primary,
             forKey: "featured_items",

@@ -145,34 +145,32 @@ func removeLowDataOverrides(names: [String]) {
 /// in the SelfServeManifest
 func processDefaultInstalls(_ defaultItems: [String]) {
     let selfServeManifest = selfServiceManifestPath()
-    var manifest = PlistDict()
+    var manifest = Manifest()
     if pathExists(selfServeManifest) {
         do {
-            manifest = try readPlist(fromFile: selfServeManifest) as? PlistDict ?? PlistDict()
+            manifest = try Manifest(readPlist(fromFile: selfServeManifest) as? PlistDict ?? [:])
         } catch {
             display.error("Could not read \(selfServeManifest): \(error.localizedDescription)")
             return
         }
     }
 
-    for key in ["default_installs", "managed_installs"] {
-        if !manifest.keys.contains(key) {
-            manifest[key] = [String]()
-        }
+    for key in ["default_installs", "managed_installs"] where manifest[key] == nil {
+        manifest[key] = [String]()
     }
 
     var manifestChanged = false
     for item in defaultItems {
-        if var defaultInstalls = manifest["default_installs"] as? [String],
+        if var defaultInstalls = manifest.defaultInstalls,
            !defaultInstalls.contains(item)
         {
             defaultInstalls.append(item)
-            manifest["default_installs"] = defaultInstalls
-            if var managedInstalls = manifest["managed_installs"] as? [String],
+            manifest.defaultInstalls = defaultInstalls
+            if var managedInstalls = manifest.managedInstalls,
                !managedInstalls.contains(item)
             {
                 managedInstalls.append(item)
-                manifest["managed_installs"] = managedInstalls
+                manifest.managedInstalls = managedInstalls
             }
             manifestChanged = true
         }
@@ -180,7 +178,7 @@ func processDefaultInstalls(_ defaultItems: [String]) {
 
     if manifestChanged {
         do {
-            try writePlist(manifest, toFile: selfServeManifest)
+            try writePlist(manifest.plist, toFile: selfServeManifest)
         } catch {
             display.error("Could not write \(selfServeManifest): \(error.localizedDescription)")
         }
@@ -189,37 +187,31 @@ func processDefaultInstalls(_ defaultItems: [String]) {
 
 /// Removes any already-removed items from the SelfServeManifest's
 /// managed_uninstalls (So the user can later install them again if they wish)
-func cleanUpSelfServeManagedUninstalls(_ installInfoRemovals: [PlistDict]) {
+func cleanUpSelfServeManagedUninstalls(_ installInfoRemovals: [InstallInfoItem]) {
     let selfServeManifest = selfServiceManifestPath()
     if !pathExists(selfServeManifest) {
         // nothing to do
         return
     }
-    var plist: PlistDict
+    var manifest: Manifest
     do {
-        plist = try readPlist(fromFile: selfServeManifest) as? PlistDict ?? PlistDict()
+        manifest = try Manifest(readPlist(fromFile: selfServeManifest) as? PlistDict ?? [:])
     } catch {
         display.error("Could not read \(selfServeManifest): \(error.localizedDescription)")
         return
     }
-    let removedItemNames: [String]
     // filter removals to get items already removed
     // (or never installed)
-    removedItemNames = installInfoRemovals.filter {
-        $0["installed"] is Bool && !($0["installed"] as? Bool ?? false)
-    }.map {
-        $0["name"] as? String ?? ""
-    }
+    let removedItemNames = installInfoRemovals.filter(\.isRecordedAsNotInstalled).map { $0.name ?? "" }
     // for any item in the managed_uninstalls in the self-serve
     // manifest that is not installed, we should remove it from
     // the list
-    if var managedUninstalls = plist["managed_uninstalls"] as? [String] {
-        managedUninstalls = managedUninstalls.filter {
+    if let managedUninstalls = manifest.managedUninstalls {
+        manifest.managedUninstalls = managedUninstalls.filter {
             !removedItemNames.contains($0)
         }
-        plist["managed_uninstalls"] = managedUninstalls
         do {
-            try writePlist(plist, toFile: selfServeManifest)
+            try writePlist(manifest.plist, toFile: selfServeManifest)
         } catch {
             display.error("Could not write \(selfServeManifest): \(error.localizedDescription)")
         }

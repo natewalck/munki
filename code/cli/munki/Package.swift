@@ -71,6 +71,7 @@ let package = Package(
                 "shared/munkistatus.swift",
                 "shared/network",
                 "shared/osinstaller",
+                "shared/pkginfo.swift",
                 "shared/PosixSpawn.swift",
                 "shared/powermanager.swift",
                 "shared/Predicates.m",

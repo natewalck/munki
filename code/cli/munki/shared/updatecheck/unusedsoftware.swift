@@ -36,11 +36,11 @@ func bundleIDisRunning(_ appBundleID: String) -> Bool {
 
 /// Extracts a list of application bundle_ids from the installs list of a
 /// pkginfo item
-func bundleIDsFromInstallsList(_ pkginfo: PlistDict) -> [String] {
-    func installsItemHasAppBundleIdentifier(_ item: PlistDict) -> Bool {
-        let bundleIdentifier = item["CFBundleIdentifier"] as? String ?? ""
-        let type = item["type"] as? String ?? ""
-        let path = item["path"] as? String ?? ""
+func bundleIDsFromInstallsList(_ pkginfo: PkgInfo) -> [String] {
+    func installsItemHasAppBundleIdentifier(_ item: InstallsItem) -> Bool {
+        let bundleIdentifier = item.bundleIdentifier ?? ""
+        let type = item.type ?? ""
+        let path = item.path ?? ""
         if bundleIdentifier.isEmpty {
             return false
         }
@@ -53,17 +53,16 @@ func bundleIDsFromInstallsList(_ pkginfo: PlistDict) -> [String] {
         return false
     }
 
-    let installsList = pkginfo["installs"] as? [PlistDict] ?? []
-    return installsList.filter {
+    return (pkginfo.installs ?? []).filter {
         installsItemHasAppBundleIdentifier($0)
     }.map {
-        $0["CFBundleIdentifier"] as? String ?? ""
+        $0.bundleIdentifier ?? ""
     }
 }
 
 /// Determines if an optional install item should be removed due to lack of use.
-func shouldBeRemovedIfUnused(_ pkginfo: PlistDict) -> Bool {
-    let name = pkginfo["name"] as? String ?? "UNKNOWN"
+func shouldBeRemovedIfUnused(_ pkginfo: PkgInfo) -> Bool {
+    let name = pkginfo.name ?? "UNKNOWN"
     let removalInfo = pkginfo["unused_software_removal_info"] as? PlistDict ?? PlistDict()
     if removalInfo.isEmpty {
         return false

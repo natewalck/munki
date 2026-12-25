@@ -132,51 +132,21 @@ func doCleanupTasks(runType: String) async {
 
 /// Return count of available updates.
 func munkiUpdatesAvailable() -> Int {
-    if let plist = getInstallInfo() {
-        var updatesAvailable = 0
-        if let removals = plist["removals"] as? [PlistDict] {
-            updatesAvailable += removals.count
-        }
-        if let installs = plist["managed_installs"] as? [PlistDict] {
-            updatesAvailable += installs.count
-        }
-        return updatesAvailable
-    }
-    return 0
+    let installInfo = getInstallInfo()
+    return (installInfo?.removals ?? []).count + (installInfo?.managedInstalls ?? []).count
 }
 
 /// Return true if there is an item with this installerType in the list of updates
 func munkiUpdatesContainItemWithInstallerType(_ installerType: String) -> Bool {
-    if let plist = getInstallInfo(),
-       let managedInstalls = plist["managed_installs"] as? [PlistDict]
-    {
-        for item in managedInstalls {
-            if let type = item["installer_type"] as? String,
-               type == installerType
-            {
-                return true
-            }
-        }
-    }
-    return false
+    let managedInstalls = getInstallInfo()?.managedInstalls ?? []
+    return managedInstalls.contains { $0.installerType == installerType }
 }
 
 /// Return True if there are any Apple items in the list of updates
 func munkiUpdatesContainAppleItems() -> Bool {
-    if let plist = getInstallInfo() {
-        for key in ["managed_installs", "removals"] {
-            if let items = plist[key] as? [PlistDict] {
-                for item in items {
-                    if let appleItem = item["apple_item"] as? Bool,
-                       appleItem == true
-                    {
-                        return true
-                    }
-                }
-            }
-        }
-    }
-    return false
+    let installInfo = getInstallInfo()
+    let items = (installInfo?.managedInstalls ?? []) + (installInfo?.removals ?? [])
+    return items.contains { $0.isAppleItem }
 }
 
 /// Record last check date and result

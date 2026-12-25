@@ -21,7 +21,7 @@ import Foundation
 
 /// Records # of available seats for each optional install
 /// returns an updated list of optional_installs with license info
-func updateAvailableLicenseSeats(_ optionalInstalls: [PlistDict]) -> [PlistDict] {
+func updateAvailableLicenseSeats(_ optionalInstalls: [InstallInfoItem]) -> [InstallInfoItem] {
     guard let licenseInfoURL = pref("LicenseInfoURL") as? String else {
         // nothing to do
         return optionalInstalls
@@ -33,10 +33,9 @@ func updateAvailableLicenseSeats(_ optionalInstalls: [PlistDict]) -> [PlistDict]
     var licenseInfo = PlistDict()
     let itemsToCheck: [String]
     itemsToCheck = mutableOptionalInstalls.filter {
-        ($0["licensed_seat_info_available"] as? Bool ?? false) &&
-            !($0["installed"] as? Bool ?? false)
+        $0.licensedSeatInfoAvailable && !$0.installed
     }.map {
-        $0["name"] as? String ?? ""
+        $0.name ?? ""
     }.filter {
         !$0.isEmpty
     }
@@ -81,7 +80,7 @@ func updateAvailableLicenseSeats(_ optionalInstalls: [PlistDict]) -> [PlistDict]
 
     // use licenseInfo to update remaining seats
     for (index, item) in mutableOptionalInstalls.enumerated() {
-        guard let itemName = item["name"] as? String else {
+        guard let itemName = item.name else {
             continue
         }
         if itemsToCheck.contains(itemName) {
@@ -92,7 +91,7 @@ func updateAvailableLicenseSeats(_ optionalInstalls: [PlistDict]) -> [PlistDict]
             if seatInfo > 0 {
                 seatsAvailable = true
             }
-            mutableOptionalInstalls[index]["licensed_seats_available"] = seatsAvailable
+            mutableOptionalInstalls[index].licensedSeatsAvailable = seatsAvailable
         }
     }
     return mutableOptionalInstalls

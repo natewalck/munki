@@ -30,7 +30,7 @@ let assistedQuitPkginfoKeys = [
     "blocking_applications_with_launch_args",
 ]
 
-func copyAssistedQuitMetadata(from pkginfo: PlistDict, to item: inout PlistDict) {
+func copyAssistedQuitMetadata(from pkginfo: PkgInfo, to item: inout InstallInfoItem) {
     for key in assistedQuitPkginfoKeys {
         item[key] = pkginfo[key]
     }
@@ -42,74 +42,52 @@ private let display = DisplayAndLog.main
 ///
 /// Returns true if the item has already been processed (it's in the list)
 /// and, optionally, the version is the same or greater.
-func itemInInstallInfo(_ thisItem: PlistDict, theList: [PlistDict], version: String = "") -> Bool {
-    for listItem in theList {
-        if let listItemName = listItem["name"] as? String,
-           let thisItemName = thisItem["name"] as? String
-        {
-            if listItemName == thisItemName {
-                if version.isEmpty {
-                    return true
-                }
-                // if the version already installed or processed to be
-                // installed is the same or greater, then we're good.
-                if let installed = listItem["installed"] as? Bool,
-                   installed == true,
-                   let installedVersion = listItem["installed_version"] as? String,
-                   compareVersions(installedVersion, version).rawValue > 0
-                {
-                    return true
-                }
-                if let versionToInstall = listItem["version_to_install"] as? String,
-                   compareVersions(versionToInstall, version).rawValue > 0
-                {
-                    return true
-                }
-            }
-        }
+func itemInInstallInfo(_ thisItem: some PlistRecord, theList: [InstallInfoItem], version: String = "") -> Bool {
+    guard let itemName = thisItem.string("name") else {
+        return false
     }
-    return false
+    return theList.contains { listItem in
+        guard listItem.name == itemName else {
+            return false
+        }
+        if version.isEmpty {
+            return true
+        }
+        // if the version already installed or processed to be
+        // installed is the same or greater, then we're good.
+        if listItem.installed,
+           let installedVersion = listItem.installedVersion,
+           compareVersions(installedVersion, version).rawValue > 0
+        {
+            return true
+        }
+        if let versionToInstall = listItem.versionToInstall,
+           compareVersions(versionToInstall, version).rawValue > 0
+        {
+            return true
+        }
+        return false
+    }
 }
 
 /// Returns true if the item to be installed or removed appears to be from
 /// Apple. If we are installing or removing any Apple items in a check/install
 /// cycle, we skip checking/installing Apple updates from an Apple Software
 /// Update server so we don't stomp on each other
-func isAppleItem(_ pkginfo: PlistDict) -> Bool {
+func isAppleItem(_ pkginfo: PkgInfo) -> Bool {
     // is this a startosinstall item?
-    if let installerType = pkginfo["installer_type"] as? String,
-       installerType == "startosinstall"
-    {
+    if pkginfo.installerType == "startosinstall" {
         return true
     }
-    // check receipts
-    if let receipts = pkginfo["receipts"] as? [PlistDict] {
-        for receipt in receipts {
-            if let pkgid = receipt["packageid"] as? String,
-               pkgid.hasPrefix("com.apple.")
-            {
-                return true
-            }
-        }
-    }
-    // check installs items
-    if let installs = pkginfo["installs"] as? [PlistDict] {
-        for install in installs {
-            if let bundleID = install["CFBundleIdentifier"] as? String,
-               bundleID.hasPrefix("com.apple.")
-            {
-                return true
-            }
-        }
-    }
-    // if we get here, no receipts or installs items have Apple
-    // identifiers
-    return false
+    // do any receipts or installs items have Apple identifiers?
+    let identifiers = (pkginfo.receipts ?? []).map(\.packageid)
+        + (pkginfo.installs ?? []).map(\.bundleIdentifier)
+    return identifiers.contains { $0?.hasPrefix("com.apple.") ?? false }
 }
 
 /// Returns true if itemname has already been added to installinfo in one
 /// of the given sections
-func alreadyProcessed(_ itemName: String, installInfo: PlistDict, sections: [String]) -> Bool {
+func alreadyProcessed(_ itemName: String, installInfo: InstallInfo, sections: [String]) -> Bool {
     let description = [
         "processed_installs": "install",
         "processed_uninstalls": "uninstall",
@@ -118,20 +96,12 @@ func alreadyProcessed(_ itemName: String, installInfo: PlistDict, sections: [Str
         "optional_uninstalls": "optional uninstall",
     ]
     for section in sections {
-        if let listOfNames = installInfo[section] as? [String],
-           listOfNames.contains(itemName)
-        {
+        // a section is a list of names or a list of items
+        let items: [InstallInfoItem] = installInfo.records(section) ?? []
+        let names = installInfo.strings(section) ?? items.compactMap(\.name)
+        if names.contains(itemName) {
             display.debug1("\(itemName) has already been processed for \(description[section] ?? "")")
             return true
-        } else if let listOfPkgInfos = installInfo[section] as? [PlistDict] {
-            for pkginfo in listOfPkgInfos {
-                if let pkginfoName = pkginfo["name"] as? String {
-                    if itemName == pkginfoName {
-                        display.debug1("\(itemName) has already been processed for \(description[section] ?? "")")
-                        return true
-                    }
-                }
-            }
         }
     }
     return false
@@ -140,8 +110,8 @@ func alreadyProcessed(_ itemName: String, installInfo: PlistDict, sections: [Str
 /// True if the item's force_install_after_date has been reached (in local time,
 /// matching the forced-install logic in installinfo.swift). Such an item is due
 /// to be force-installed, so it must download regardless of connection.
-func forceInstallDeadlinePassed(_ pkginfo: PlistDict) -> Bool {
-    guard let forceDate = pkginfo["force_install_after_date"] as? Date else {
+func forceInstallDeadlinePassed(_ pkginfo: PkgInfo) -> Bool {
+    guard let forceDate = pkginfo.forceInstallAfterDate else {
         return false
     }
     return Date() >= subtractTZOffsetFromDate(forceDate)
@@ -160,7 +130,7 @@ func forceInstallDeadlinePassed(_ pkginfo: PlistDict) -> Bool {
 /// With a threshold of 0, auto/default items defer while explicit "always"
 /// items still download.
 func shouldDeferDownloadForLowData(
-    _ pkginfo: PlistDict,
+    _ pkginfo: PkgInfo,
     installerItemSize: Int,
     onLowDataConnection: Bool,
     maxSizeOverLowDataConnection: Int
@@ -175,7 +145,7 @@ func shouldDeferDownloadForLowData(
     if maxSizeOverLowDataConnection < 0 {
         return false
     }
-    switch pkginfo["download_on_low_data"] as? String {
+    switch pkginfo.downloadOnLowData {
     case "always":
         return false
     case "never":
@@ -190,7 +160,7 @@ func shouldDeferDownloadForLowData(
 /// real work; tests substitute their own.
 struct InstallDownloads {
     /// Returns true if the item was downloaded, false if it was already cached.
-    var download: (_ pkginfo: PlistDict, _ installInfo: PlistDict) throws -> Bool = {
+    var download: (_ pkginfo: PkgInfo, _ installInfo: InstallInfo) throws -> Bool = {
         try downloadInstallerItem($0, installInfo: $1)
     }
 
@@ -221,9 +191,9 @@ enum InstallerResult {
 
 /// If the item, or a newer version of it, is already in managed_installs, returns whether it
 /// is or will be installed. Returns nil if the item hasn't been processed yet.
-func resultOfEarlierInstallProcessing(_ pkginfo: PlistDict, managedInstalls: [PlistDict]) -> Bool? {
-    guard let itemName = pkginfo["name"] as? String,
-          let itemVersion = pkginfo["version"] as? String,
+func resultOfEarlierInstallProcessing(_ pkginfo: PkgInfo, managedInstalls: [InstallInfoItem]) -> Bool? {
+    guard let itemName = pkginfo.name,
+          let itemVersion = pkginfo.version,
           itemInInstallInfo(pkginfo, theList: managedInstalls, version: itemVersion)
     else {
         return nil
@@ -231,57 +201,41 @@ func resultOfEarlierInstallProcessing(_ pkginfo: PlistDict, managedInstalls: [Pl
     // item has been processed for install; now check to see if there
     // was a problem when it was processed
     return !managedInstalls.contains {
-        $0["name"] as? String == itemName &&
-            $0["installed"] as? Bool == false &&
-            $0["installer_item"] == nil
+        $0.name == itemName && $0.isRecordedAsNotInstalled && $0["installer_item"] == nil
     }
-}
-
-/// Returns the names of the items that must be installed before this one.
-/// 'requires' should be a list of strings, but sometimes admins define it as
-/// just a single string. Accounts for both possibilities.
-func requiredItemNames(_ pkginfo: PlistDict) -> [String] {
-    if let requires = pkginfo["requires"] as? [String] {
-        return requires
-    }
-    if let requires = pkginfo["requires"] as? String {
-        return [requires]
-    }
-    return []
 }
 
 /// True if the named dependency was recorded as deferred on a low data
 /// connection (rather than genuinely unavailable). Used to decide whether a
 /// parent blocked only by low-data-deferred requirements should itself be
 /// presented as deferred/overridable.
-func dependencyWasLowDataDeferred(_ depItem: String, managedInstalls: [PlistDict]) -> Bool {
+func dependencyWasLowDataDeferred(_ depItem: String, managedInstalls: [InstallInfoItem]) -> Bool {
     let depName = (depItem as NSString).lastPathComponent
     let (depNameNoVersion, _) = nameAndVersion(depName, onlySplitOnHyphens: true)
     return managedInstalls.contains { entry in
-        guard entry["low_data_deferred"] as? Bool ?? false else { return false }
-        let entryName = entry["name"] as? String ?? ""
-        return entryName == depName || entryName == depNameNoVersion
+        let entryName = entry.name ?? ""
+        return entry.lowDataDeferred && (entryName == depName || entryName == depNameNoVersion)
     }
 }
 
 /// Gets the item's installer, downloading it if needed and allowed.
 func getInstaller(
-    _ pkginfo: PlistDict,
+    _ pkginfo: PkgInfo,
     manifestItemName: String,
-    installInfo: PlistDict,
+    installInfo: InstallInfo,
     lowDataExempt: Bool,
     hasLowDataOverride: Bool,
     downloads: InstallDownloads
 ) -> InstallerResult {
-    if pkginfo["installer_type"] as? String == "nopkg" {
+    if pkginfo.installerType == "nopkg" {
         // "install" that has no actual download
         return .ready(filename: "packageless_install", kbytesPerSec: nil)
     }
-    let name = pkginfo["name"] as? String ?? "<unknown>"
-    let installerItemSize = pkginfo["installer_item_size"] as? Int ?? 0
+    let name = pkginfo.nameOrUnknown
+    let installerItemSize = pkginfo.installerItemSize ?? 0
     // Skip deferral if the item is exempt (forced/dependency of forced)
     // or already fully cached (installing it transfers no data).
-    let installerLocation = pkginfo["installer_item_location"] as? String ?? ""
+    let installerLocation = pkginfo.installerItemLocation ?? ""
     // ponytail: presence check, not a hash check; a partial cache would
     // still resume on low data. Full-cache is the case that matters here.
     let alreadyCached = !installerLocation.isEmpty && downloads.isCached(installerLocation)
@@ -316,7 +270,7 @@ func getInstaller(
         return .failed(error)
     }
     // download succeeded or cached item is current
-    let filename = (pkginfo["installer_item_location"] as? String).map { baseName($0) } ?? ""
+    let filename = pkginfo.installerItemLocation.map { baseName($0) } ?? ""
     guard installerItemSize >= 1024, downloadSeconds > 0 else {
         return .ready(filename: filename, kbytesPerSec: nil)
     }
@@ -348,19 +302,18 @@ func noteForFailedDownload(_ error: Error, manifestItemName: String) -> String {
 
 /// Copies what's needed to install the item later from its pkginfo
 func copyInstallMetadata(
-    from pkginfo: PlistDict,
-    to item: inout PlistDict,
+    from pkginfo: PkgInfo,
+    to item: inout InstallInfoItem,
     enforceForceInstallDate: Bool
 ) {
-    let name = pkginfo["name"] as? String ?? "<unknown>"
+    let name = pkginfo.nameOrUnknown
     // we will ignore the unattended_install key if the item needs a
     // restart or logout...
-    if (pkginfo["unattended_install"] as? Bool ?? false) || (pkginfo["forced_install"] as? Bool ?? false) {
-        let restartAction = pkginfo["RestartAction"] as? String ?? "None"
-        if restartAction != "None" {
-            display.warning("Ignoring unattended_install key for \(name) because RestartAction is \(restartAction).")
+    if pkginfo.unattendedInstall {
+        if pkginfo.restartAction != "None" {
+            display.warning("Ignoring unattended_install key for \(name) because RestartAction is \(pkginfo.restartAction).")
         } else {
-            item["unattended_install"] = true
+            item.unattendedInstall = true
         }
     }
 
@@ -404,7 +357,7 @@ func copyInstallMetadata(
     if pkginfo["apple_item"] == nil, isAppleItem(pkginfo) {
         // admin did not explicitly mark this item, and it's from Apple
         munkiLog("Marking \(name) as an apple_item - this will block Apple SUS updates")
-        item["apple_item"] = true
+        item.isAppleItem = true
     }
 }
 
@@ -461,17 +414,15 @@ func updatesForInstalledItem(
 func processInstall(
     _ manifestItem: String,
     catalogList: [String],
-    installInfo: inout PlistDict,
+    installInfo: inout InstallInfo,
     isManagedUpdate: Bool = false,
     isOptionalInstall: Bool = false,
     lowDataExempt: Bool = false,
     downloads: InstallDownloads = InstallDownloads()
 ) async -> Bool {
     /// helper function
-    func appendToProcessedManagedInstalls(_ item: PlistDict) {
-        var managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
-        managedInstalls.append(item)
-        installInfo["managed_installs"] = managedInstalls
+    func appendToProcessedManagedInstalls(_ item: InstallInfoItem) {
+        installInfo.append(item, to: "managed_installs")
     }
 
     let manifestItemName = (manifestItem as NSString).lastPathComponent
@@ -479,15 +430,12 @@ func processInstall(
     let (manifestItemNameWithoutVersion, includedVersion) = nameAndVersion(manifestItemName, onlySplitOnHyphens: true)
 
     // have we processed this already?
-    if let processedInstalls = installInfo["processed_installs"] as? [String],
-       processedInstalls.contains(manifestItemName) || processedInstalls.contains(manifestItemNameWithoutVersion)
-    {
+    let processedInstalls = installInfo.processedInstalls
+    if processedInstalls.contains(manifestItemName) || processedInstalls.contains(manifestItemNameWithoutVersion) {
         display.debug1("\(manifestItemNameWithoutVersion) has already been processed for install.")
         return true
     }
-    if let processedUninstalls = installInfo["processed_uninstalls"] as? [String],
-       processedUninstalls.contains(manifestItemNameWithoutVersion)
-    {
+    if installInfo.processedUninstalls.contains(manifestItemNameWithoutVersion) {
         display.debug1("Will not process \(manifestItemName) for install because it has already been processed for uninstall!")
         return false
     }
@@ -499,7 +447,7 @@ func processInstall(
 
     if let succeeded = resultOfEarlierInstallProcessing(
         pkginfo,
-        managedInstalls: installInfo["managed_installs"] as? [PlistDict] ?? []
+        managedInstalls: installInfo.managedInstalls ?? []
     ) {
         if succeeded {
             display.debug1("\(manifestItem) is or will be installed.")
@@ -531,8 +479,8 @@ func processInstall(
     //
     //  When removing an item, any updates for that item are removed as well.
 
-    let name = pkginfo["name"] as? String ?? "<unknown>"
-    let version = pkginfo["version"] as? String ?? "<unknown>"
+    let name = pkginfo.nameOrUnknown
+    let version = pkginfo.versionOrUnknown
 
     // A forced item past its deadline (or a dependency of one) must download
     // even on low data, so propagate that exemption to its required items. A
@@ -541,7 +489,7 @@ func processInstall(
     // otherwise the parent can never install (its dependencies stay deferred).
     let hasLowDataOverride = downloads.allowLowDataOverride() && downloads.lowDataOverrides().contains(name)
     let lowDataExemptForDependencies = lowDataExempt || forceInstallDeadlinePassed(pkginfo) || hasLowDataOverride
-    for item in requiredItemNames(pkginfo) {
+    for item in pkginfo.requiredItemNames {
         display.detail("\(name)-\(version) requires \(item). Getting info on \(item)...")
         let success = await processInstall(
             item,
@@ -553,7 +501,7 @@ func processInstall(
             downloads: downloads
         )
         if !success {
-            let managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
+            let managedInstalls = installInfo.managedInstalls ?? []
             if !dependencyWasLowDataDeferred(item, managedInstalls: managedInstalls) {
                 requirements = .unmet
             } else if requirements == .met {
@@ -562,11 +510,11 @@ func processInstall(
         }
     }
 
-    var processedItem = PlistDict()
-    processedItem["name"] = name
-    let displayName = pkginfo.getString(for: "display_name", fallback: name)
+    var processedItem = InstallInfoItem()
+    processedItem.name = name
+    let displayName = pkginfo.plist.getString(for: "display_name", fallback: name)
     processedItem["display_name"] = displayName
-    processedItem["description"] = pkginfo.getString(for: "description")
+    processedItem.description = pkginfo.plist.getString(for: "description")
     processedItem["localized_strings"] = pkginfo["localized_strings"]
     processedItem["developer"] = pkginfo["developer"]
     processedItem["icon_name"] = pkginfo["icon_name"]
@@ -581,14 +529,14 @@ func processInstall(
                 // single "Download anyway": the override cascades the exemption
                 // to its requirements (see lowDataExemptForDependencies above).
                 display.detail("Deferring \(manifestItemName) on a low data connection because a required item was deferred.")
-                processedItem["installed"] = false
-                processedItem["low_data_deferred"] = true
+                processedItem.installed = false
+                processedItem.lowDataDeferred = true
                 // Set version_to_install so the "already processed" guard
                 // (itemInInstallInfo) recognizes this deferred entry; otherwise
                 // an item reached via multiple dependency paths is appended once
                 // per visit, duplicating it in problem_items.
-                processedItem["version_to_install"] = version
-                processedItem["note"] = "Download of \(displayName) was paused because this Mac is on a low data connection."
+                processedItem.versionToInstall = version
+                processedItem.note = "Download of \(displayName) was paused because this Mac is on a low data connection."
                 appendToProcessedManagedInstalls(processedItem)
                 return false
             }
@@ -596,18 +544,18 @@ func processInstall(
             display.warning("Didn't attempt to install \(manifestItemName) because could not resolve all dependencies.")
             // add information to managed_installs so we have some feedback
             // to display in MSC.app
-            processedItem["installed"] = false
-            processedItem["note"] = "Can't install \(displayName) because could not verify all other items it requires are or will be installed."
+            processedItem.installed = false
+            processedItem.note = "Can't install \(displayName) because could not verify all other items it requires are or will be installed."
             appendToProcessedManagedInstalls(processedItem)
             return false
         }
 
         display.detail("Need to install \(manifestItemName)")
-        processedItem["installed"] = false
-        processedItem["version_to_install"] = version
-        let installerItemSize = pkginfo["installer_item_size"] as? Int ?? 0
-        processedItem["installer_item_size"] = installerItemSize
-        processedItem["installed_size"] = pkginfo["installer_item_size"] as? Int ?? installerItemSize
+        processedItem.installed = false
+        processedItem.versionToInstall = version
+        let installerItemSize = pkginfo.installerItemSize ?? 0
+        processedItem.installerItemSize = installerItemSize
+        processedItem.installedSize = pkginfo.installerItemSize ?? installerItemSize
         switch getInstaller(
             pkginfo,
             manifestItemName: manifestItemName,
@@ -617,19 +565,19 @@ func processInstall(
             downloads: downloads
         ) {
         case let .ready(filename, kbytesPerSec):
-            processedItem["installer_item"] = filename
-            processedItem["download_kbytes_per_sec"] = kbytesPerSec
+            processedItem.installerItem = filename
+            processedItem.downloadKbytesPerSec = kbytesPerSec
         case .deferredForLowData:
-            processedItem["low_data_deferred"] = true
-            processedItem["note"] = "Download of \(displayName) was paused because this Mac is on a low data connection."
+            processedItem.lowDataDeferred = true
+            processedItem.note = "Download of \(displayName) was paused because this Mac is on a low data connection."
             appendToProcessedManagedInstalls(processedItem)
             return false
         case let .failed(error):
-            processedItem["note"] = noteForFailedDownload(error, manifestItemName: manifestItemName)
+            processedItem.note = noteForFailedDownload(error, manifestItemName: manifestItemName)
             if case FetchError.verification = error {
                 // the download was complete, but bad
-            } else if let installerItemLocation = pkginfo["installer_item_location"] as? String {
-                processedItem["partial_installer_item"] = baseName(installerItemLocation)
+            } else if let installerItemLocation = pkginfo.installerItemLocation {
+                processedItem.partialInstallerItem = baseName(installerItemLocation)
             }
             appendToProcessedManagedInstalls(processedItem)
             return false
@@ -662,35 +610,34 @@ func processInstall(
         }
     } else {
         // same or higher version installed
-        processedItem["installed"] = true
+        processedItem.installed = true
 
         if requirements != .met {
             display.warning("Could not resolve all dependencies for \(manifestItemName), but no install or update needed.")
         }
 
-        if let installerType = pkginfo["installer_type"] as? String,
-           installerType == "stage_os_installer",
+        if pkginfo.installerType == "stage_os_installer",
            installedState == .thisVersionInstalled
         {
             // installer appears to be staged; make sure the info is recorded
             // so we know we can launch the installer later
             // TODO: maybe filter the actual info recorded
             display.info("Recording staged macOS installer...")
-            recordStagedOSInstaller(pkginfo)
+            recordStagedOSInstaller(pkginfo.plist)
         }
         // record installed size and version
-        let installedSize = pkginfo["installed_size"] as? Int ?? pkginfo["installer_item_size"] as? Int ?? 0
-        processedItem["installed_size"] = installedSize
+        let installedSize = pkginfo.installedSize ?? pkginfo.installerItemSize ?? 0
+        processedItem.installedSize = installedSize
         if installedState == .thisVersionInstalled {
             // just use the version from the pkginfo
-            processedItem["installed_version"] = version
+            processedItem.installedVersion = version
         } else {
             // might be newer; attempt to figure out the version
             var installedVersion = getInstalledVersion(pkginfo)
             if installedVersion == "UNKNOWN" {
                 installedVersion = "(newer than \(version))"
             }
-            processedItem["installed_version"] = installedVersion
+            processedItem.installedVersion = installedVersion
         }
         appendToProcessedManagedInstalls(processedItem)
         display.detail("\(manifestItemNameWithoutVersion) version \(version) (or newer) is already installed.")
@@ -698,7 +645,7 @@ func processInstall(
         // now look for update_for items and process them
         let updateList = updatesForInstalledItem(
             name,
-            installedVersion: processedItem["installed_version"] as? String ?? "",
+            installedVersion: processedItem.installedVersion ?? "",
             requestedVersion: includedVersion,
             catalogList: catalogList
         )
@@ -718,9 +665,7 @@ func processInstall(
     // (unless it is a managed_update)
     if !isManagedUpdate {
         display.debug2("Adding \(manifestItemName) to the list of processed installs")
-        var processedInstalls = installInfo["processed_installs"] as? [String] ?? []
-        processedInstalls.append(manifestItemNameWithoutVersion)
-        installInfo["processed_installs"] = processedInstalls
+        installInfo.processedInstalls.append(manifestItemNameWithoutVersion)
     }
     return true
 }
@@ -729,7 +674,7 @@ func processInstall(
 func processManagedUpdate(
     _ manifestItem: String,
     catalogList: [String],
-    installInfo: inout PlistDict,
+    installInfo: inout InstallInfo,
     downloads: InstallDownloads = InstallDownloads()
 ) async {
     let manifestItemName = (manifestItem as NSString).lastPathComponent
@@ -752,9 +697,7 @@ func processManagedUpdate(
     // installed, so let's check
     if await someVersionInstalled(pkginfo) {
         // add to the list of processed managed_updates
-        var managedUpdates = installInfo["managed_updates"] as? [String] ?? []
-        managedUpdates.append(manifestItemName)
-        installInfo["managed_updates"] = managedUpdates
+        installInfo.managedUpdates.append(manifestItemName)
         _ = await processInstall(
             manifestItemName,
             catalogList: catalogList,
@@ -772,7 +715,7 @@ func processManagedUpdate(
 func processOptionalInstall(
     _ manifestItem: String,
     catalogList: [String],
-    installInfo: inout PlistDict
+    installInfo: inout InstallInfo
 ) async {
     let manifestItemName = (manifestItem as NSString).lastPathComponent
     display.debug1("* Processing manifest item \(manifestItemName) for optional install")
@@ -785,43 +728,36 @@ func processOptionalInstall(
         return
     }
 
-    var processedItem = PlistDict()
-    var pkginfo = PlistDict()
-    if let testPkginfo = await getItemDetail(
+    var processedItem = InstallInfoItem()
+    var foundPkginfo = await getItemDetail(
         manifestItemName,
         catalogList: catalogList,
         suppressWarnings: true
-    ) {
-        pkginfo = testPkginfo
-    }
+    )
 
-    if pkginfo.isEmpty,
+    if foundPkginfo == nil,
        let show = boolPref("ShowOptionalInstallsForHigherOSVersions"),
        show == true
     {
         // could not find an item valid for the current OS and hardware
         // try again to see if there is an item for a higher OS
-        if let testPkginfo = await getItemDetail(
+        foundPkginfo = await getItemDetail(
             manifestItemName,
             catalogList: catalogList,
             skipMinimumOSCheck: true,
             suppressWarnings: true
-        ) {
-            pkginfo = testPkginfo
-        }
-        if !pkginfo.isEmpty {
+        )
+        if let pkginfo = foundPkginfo {
             // found an item that requires a higher OS version
-            let pkginfoName = pkginfo["name"] as? String ?? "<unknown>"
-            let pkginfoVersion = pkginfo["version"] as? String ?? "<unknown>"
-            display.debug1("Found \(pkginfoName), version \(pkginfoVersion) that requires a higher os version")
+            display.debug1("Found \(pkginfo.nameOrUnknown), version \(pkginfo.versionOrUnknown) that requires a higher os version")
             // insert a note about the OS version requirement
             if let minimumOSVersion = pkginfo["minimum_os_version"] {
-                processedItem["note"] = "Requires macOS version \(minimumOSVersion)."
+                processedItem.note = "Requires macOS version \(minimumOSVersion)."
             }
-            processedItem["update_available"] = true
+            processedItem.updateAvailable = true
         }
     }
-    if pkginfo.isEmpty {
+    guard var pkginfo = foundPkginfo else {
         // could not find anything that matches and is applicable
         display.warning("Could not process item \(manifestItemName) for optional install. No pkginfo found in catalogs: \(catalogList)")
         return
@@ -849,9 +785,7 @@ func processOptionalInstall(
             //
             // TL;DR: only check installed_state if no installcheck_script
             let installationState = await installedState(pkginfo)
-            if let installerType = pkginfo["installer_type"] as? String,
-               installerType == "stage_os_installer"
-            {
+            if pkginfo.installerType == "stage_os_installer" {
                 // .thisVersionInstalled means installer is staged, but not _installed_
                 // (if it's installed, it will be .newerVersionInstalled
                 needsUpdate = installationState != .newerVersionInstalled
@@ -872,28 +806,26 @@ func processOptionalInstall(
                 catalogList: catalogList,
                 skipMinimumOSCheck: true,
                 suppressWarnings: true
-            ), !NSDictionary(dictionary: anotherPkgInfo).isEqual(to: NSDictionary(dictionary: pkginfo)) {
+            ), !NSDictionary(dictionary: anotherPkgInfo.plist).isEqual(to: pkginfo.plist) {
                 // we found a different item. Replace the one we found
                 // previously with this one.
                 pkginfo = anotherPkgInfo
-                let pkginfoName = pkginfo["name"] as? String ?? "<unknown>"
-                let pkginfoVersion = pkginfo["version"] as? String ?? "<unknown>"
-                display.debug1("Found \(pkginfoName), version \(pkginfoVersion) that requires a higher os version")
+                display.debug1("Found \(pkginfo.nameOrUnknown), version \(pkginfo.versionOrUnknown) that requires a higher os version")
                 // insert a note about the OS version requirement
                 if let minimumOSVersion = pkginfo["minimum_os_version"] {
-                    processedItem["note"] = "Requires macOS version \(minimumOSVersion)."
+                    processedItem.note = "Requires macOS version \(minimumOSVersion)."
                 }
-                processedItem["update_available"] = true
+                processedItem.updateAvailable = true
             }
         }
     }
     // if we get to this point we can add this item
     // to the list of optional installs
-    processedItem["name"] = pkginfo["name"] as? String ?? manifestItemName
+    processedItem.name = pkginfo.name ?? manifestItemName
     processedItem["display_name"] = pkginfo["display_name"] ?? ""
     processedItem["description"] = pkginfo["description"] ?? ""
     processedItem["version_to_install"] = pkginfo["version"] ?? "UNKNOWN"
-    processedItem["needs_update"] = needsUpdate
+    processedItem.needsUpdate = needsUpdate
     for key in [
         "category",
         "developer",
@@ -906,19 +838,19 @@ func processOptionalInstall(
     ] {
         processedItem[key] = pkginfo[key]
     }
-    processedItem["installed"] = isCurrentlyInstalled
-    processedItem["licensed_seat_info_available"] = pkginfo["licensed_seat_info_available"] as? Bool ?? false
-    processedItem["uninstallable"] = (pkginfo["uninstallable"] as? Bool ?? false) && !(pkginfo["uninstall_method"] as? String ?? "").isEmpty
+    processedItem.installed = isCurrentlyInstalled
+    processedItem.licensedSeatInfoAvailable = pkginfo.bool("licensed_seat_info_available") ?? false
+    processedItem.uninstallable = pkginfo.uninstallable && !pkginfo.uninstallMethod.isEmpty
     // If the item is a precache item, record the precache flag
     // and also the installer item location (as long as item doesn't have a note
     // explaining why it's not available and as long as available seats is not 0)
-    if let installerItemLocation = pkginfo["installer_item_location"] as? String,
+    if let installerItemLocation = pkginfo.installerItemLocation,
        !installerItemLocation.isEmpty,
-       pkginfo["precache"] as? Bool ?? false,
+       pkginfo.precache,
        pkginfo["note"] == nil,
        pkginfo["licensed_seats_available"] as? Bool ?? true
     {
-        processedItem["precache"] = true
+        processedItem.precache = true
         for key in [
             "installer_item_location",
             "installer_item_hash",
@@ -928,28 +860,27 @@ func processOptionalInstall(
             processedItem[key] = pkginfo[key]
         }
     }
-    let installerSize = pkginfo["installer_item_size"] as? Int ?? 0
-    processedItem["installer_item_size"] = installerSize
-    processedItem["installed_size"] = pkginfo["installed_size"] as? Int ?? installerSize
+    let installerSize = pkginfo.installerItemSize ?? 0
+    processedItem.installerItemSize = installerSize
+    processedItem.installedSize = pkginfo.installedSize ?? installerSize
     if let pkgInfoNote = pkginfo["note"] as? String,
-       processedItem["note"] == nil
+       processedItem.note == nil
     {
-        processedItem["note"] = pkgInfoNote
+        processedItem.note = pkgInfoNote
     } else if needsUpdate || !isCurrentlyInstalled {
-        if let installerType = pkginfo["installer_type"] as? String,
-           installerType == "stage_os_installer",
+        if pkginfo.installerType == "stage_os_installer",
            await installedState(pkginfo) == .thisVersionInstalled
         {
             // Install macOS app is already staged so there's nothing to download
         } else if !enoughDiskSpaceFor(
             pkginfo,
-            installList: installInfo["managed_installs"] as? [PlistDict] ?? [],
+            installList: installInfo.managedInstalls ?? [],
             warn: false
         ) {
-            processedItem["note"] = "Insufficient disk space to download and install."
+            processedItem.note = "Insufficient disk space to download and install."
             if needsUpdate {
-                processedItem["needs_update"] = false
-                processedItem["update_available"] = true
+                processedItem.needsUpdate = false
+                processedItem.updateAvailable = true
             }
         }
     }
@@ -967,11 +898,8 @@ func processOptionalInstall(
         processedItem[key] = pkginfo[key]
     }
     copyAssistedQuitMetadata(from: pkginfo, to: &processedItem)
-    let itemName = processedItem["name"] as? String ?? "<unknown>"
-    display.debug1("Adding \(itemName) to the optional install list")
-    var optionalInstalls = installInfo["optional_installs"] as? [PlistDict] ?? []
-    optionalInstalls.append(processedItem)
-    installInfo["optional_installs"] = optionalInstalls
+    display.debug1("Adding \(processedItem.nameOrUnknown) to the optional install list")
+    installInfo.append(processedItem, to: "optional_installs")
 }
 
 /// Process an optional uninstall item to see if it should be added to
@@ -980,7 +908,7 @@ func processOptionalInstall(
 func processOptionalUninstall(
     _ manifestItem: String,
     catalogList: [String],
-    installInfo: inout PlistDict
+    installInfo: inout InstallInfo
 ) async {
     let manifestItemName = (manifestItem as NSString).lastPathComponent
     display.debug1("* Processing manifest item \(manifestItemName) for optional uninstall")
@@ -994,13 +922,11 @@ func processOptionalUninstall(
     }
 
     // check to see if item (any version) is already in the optional_uninstalls list
-    if let existingItems = installInfo["optional_uninstalls"] as? [PlistDict] {
-        for item in existingItems {
-            if let name = item["name"] as? String, name == manifestItemName {
-                display.debug1("\(manifestItemName) has already been processed for optional uninstall.")
-                return
-            }
-        }
+    if let existingItems = installInfo.optionalUninstalls,
+       existingItems.contains(where: { $0.name == manifestItemName })
+    {
+        display.debug1("\(manifestItemName) has already been processed for optional uninstall.")
+        return
     }
 
     guard let pkginfo = await getItemDetail(manifestItemName, catalogList: catalogList) else {
@@ -1014,8 +940,8 @@ func processOptionalUninstall(
         return
     }
 
-    var processedItem = PlistDict()
-    processedItem["name"] = pkginfo["name"] as? String ?? manifestItemName
+    var processedItem = InstallInfoItem()
+    processedItem.name = pkginfo.name ?? manifestItemName
     processedItem["display_name"] = pkginfo["display_name"] ?? ""
     processedItem["description"] = pkginfo["description"] ?? ""
     processedItem["version_to_install"] = pkginfo["version"] ?? "UNKNOWN"
@@ -1031,15 +957,15 @@ func processOptionalUninstall(
     ] {
         processedItem[key] = pkginfo[key]
     }
-    processedItem["installed"] = true
-    processedItem["needs_update"] = false
-    processedItem["licensed_seat_info_available"] = pkginfo["licensed_seat_info_available"] as? Bool ?? false
-    processedItem["uninstallable"] = (pkginfo["uninstallable"] as? Bool ?? false) && !(pkginfo["uninstall_method"] as? String ?? "").isEmpty
-    let installerSize = pkginfo["installer_item_size"] as? Int ?? 0
-    processedItem["installer_item_size"] = installerSize
-    processedItem["installed_size"] = pkginfo["installed_size"] as? Int ?? installerSize
+    processedItem.installed = true
+    processedItem.needsUpdate = false
+    processedItem.licensedSeatInfoAvailable = pkginfo.bool("licensed_seat_info_available") ?? false
+    processedItem.uninstallable = pkginfo.uninstallable && !pkginfo.uninstallMethod.isEmpty
+    let installerSize = pkginfo.installerItemSize ?? 0
+    processedItem.installerItemSize = installerSize
+    processedItem.installedSize = pkginfo.installedSize ?? installerSize
     if let pkgInfoNote = pkginfo["note"] as? String {
-        processedItem["note"] = pkgInfoNote
+        processedItem.note = pkgInfoNote
     }
     let optionalKeys = [
         "custom_action_labels",
@@ -1051,22 +977,19 @@ func processOptionalUninstall(
         processedItem[key] = pkginfo[key]
     }
     copyAssistedQuitMetadata(from: pkginfo, to: &processedItem)
-    let itemName = processedItem["name"] as? String ?? "<unknown>"
-    display.debug1("Adding \(itemName) to the optional uninstall list")
-    var optionalUninstalls = installInfo["optional_uninstalls"] as? [PlistDict] ?? []
-    optionalUninstalls.append(processedItem)
-    installInfo["optional_uninstalls"] = optionalUninstalls
+    display.debug1("Adding \(processedItem.nameOrUnknown) to the optional uninstall list")
+    installInfo.append(processedItem, to: "optional_uninstalls")
 }
 
 /// Returns whether we can remove an item with its uninstall_method. Warns if we can't.
-func canUninstall(_ pkginfo: PlistDict, manifestItemName: String) async -> Bool {
-    let name = pkginfo["name"] as? String ?? "<unknown>"
-    let version = pkginfo["version"] as? String ?? "<unknown>"
-    guard pkginfo["uninstallable"] as? Bool ?? false else {
+func canUninstall(_ pkginfo: PkgInfo, manifestItemName: String) async -> Bool {
+    let name = pkginfo.nameOrUnknown
+    let version = pkginfo.versionOrUnknown
+    guard pkginfo.uninstallable else {
         display.warning("Item \(name)-\(version) is not marked as uninstallable.")
         return false
     }
-    let uninstallMethod = pkginfo["uninstall_method"] as? String ?? ""
+    let uninstallMethod = pkginfo.uninstallMethod
     switch uninstallMethod {
     case "":
         display.warning("No uninstall_method in \(name)-\(version).")
@@ -1096,15 +1019,15 @@ func canUninstall(_ pkginfo: PlistDict, manifestItemName: String) async -> Bool 
 }
 
 /// Returns the installed packages (receipts) that belong to an item, which other items may also use
-private func installedPackages(for pkginfo: PlistDict) async -> [String] {
-    guard let name = pkginfo["name"] as? String else { return [] }
+private func installedPackages(for pkginfo: PkgInfo) async -> [String] {
+    guard let name = pkginfo.name else { return [] }
     return await analyzeInstalledPkgs().receiptsForName[name] ?? []
 }
 
 /// Returns the installed packages that belong to an item and to no other installed item.
 /// Warns if there are none.
-private func packagesToRemove(for pkginfo: PlistDict) async -> [String] {
-    let name = pkginfo["name"] as? String ?? "<unknown>"
+private func packagesToRemove(for pkginfo: PkgInfo) async -> [String] {
+    let name = pkginfo.nameOrUnknown
     let pkgReferences = await analyzeInstalledPkgs().pkgReferences
     var packagesToRemove = [String]()
     var messages = [String]()
@@ -1135,19 +1058,19 @@ private func packagesToRemove(for pkginfo: PlistDict) async -> [String] {
 
 /// Returns the ways that `requires` and `update_for` can refer to an item: by name alone, or
 /// with its version after one or two hyphens
-private func referencesTo(_ pkginfo: PlistDict) -> [String] {
-    let name = pkginfo["name"] as? String ?? "<unknown>"
-    let version = pkginfo["version"] as? String ?? "<unknown>"
+private func referencesTo(_ pkginfo: PkgInfo) -> [String] {
+    let name = pkginfo.nameOrUnknown
+    let version = pkginfo.versionOrUnknown
     return [name, "\(name)-\(version)", "\(name)--\(version)"]
 }
 
 /// Processes the removal of installed items that require this item.
 /// Returns false if any of them can't be removed.
 private func removeItemsThatRequire(
-    _ pkginfo: PlistDict,
+    _ pkginfo: PkgInfo,
     manifestItemName: String,
     catalogList: [String],
-    installInfo: inout PlistDict,
+    installInfo: inout InstallInfo,
     download: RemovalDownload
 ) async -> Bool {
     // still not sure how to handle references to specific versions --
@@ -1160,11 +1083,11 @@ private func removeItemsThatRequire(
     for catalogName in catalogList {
         // the list might refer to a non-existent catalog
         for catalogItem in Catalogs.shared.get(catalogName)?.items ?? [] {
-            let name = catalogItem["name"] as? String ?? "<unknown>"
+            let name = catalogItem.nameOrUnknown
             if processedNames.contains(name) {
                 continue
             }
-            if let requires = catalogItem["requires"] as? [String],
+            if let requires = catalogItem.requires,
                references.contains(where: requires.contains)
             {
                 display.debug1("\(name) requires \(manifestItemName), checking to see if it's installed...")
@@ -1187,25 +1110,25 @@ private func removeItemsThatRequire(
 }
 
 /// Returns the information that removals of any kind need
-private func removalRecord(for pkginfo: PlistDict) -> PlistDict {
-    let name = pkginfo["name"] as? String ?? "<unknown>"
-    var record = PlistDict()
-    record["name"] = name
+private func removalRecord(for pkginfo: PkgInfo) -> InstallInfoItem {
+    let name = pkginfo.nameOrUnknown
+    var record = InstallInfoItem()
+    record.name = name
     record["display_name"] = pkginfo["display_name"]
-    record["description"] = "Will be removed."
-    record["installed"] = true
-    record["installed_version"] = pkginfo["version"] as? String ?? "<unknown>"
+    record.description = "Will be removed."
+    record.installed = true
+    record.installedVersion = pkginfo.versionOrUnknown
 
     // we will ignore the unattended_uninstall key if the item needs a restart
     // or logout...
-    if (pkginfo["unattended_uninstall"] as? Bool ?? false) || (pkginfo["forced_uninstall"] as? Bool ?? false) {
+    if pkginfo.unattendedUninstall {
         let restartActionKey = pkginfo["RestartActionForUninstall"] is String
             ? "RestartActionForUninstall" : "RestartAction"
         let restartAction = pkginfo[restartActionKey] as? String ?? "None"
         if restartAction != "None" {
             display.warning("Ignoring unattended_uninstall key for \(name) because \(restartActionKey) is \(restartAction).")
         } else {
-            record["unattended_uninstall"] = true
+            record.unattendedUninstall = true
         }
     }
 
@@ -1234,7 +1157,7 @@ private func removalRecord(for pkginfo: PlistDict) -> PlistDict {
     if record["apple_item"] == nil, isAppleItem(pkginfo) {
         // admin did not explicitly mark this item, but it's from Apple
         munkiLog("Marking \(name) as an apple_item - this will block Apple SUS updates")
-        record["apple_item"] = true
+        record.isAppleItem = true
     }
     return record
 }
@@ -1242,21 +1165,21 @@ private func removalRecord(for pkginfo: PlistDict) -> PlistDict {
 /// Adds what an item's uninstall_method needs to its removal record, and downloads its
 /// uninstaller if it has one. Returns false, with a warning, if something is missing.
 private func addUninstallInfo(
-    from pkginfo: PlistDict,
-    to record: inout PlistDict,
-    installInfo: PlistDict,
+    from pkginfo: PkgInfo,
+    to record: inout InstallInfoItem,
+    installInfo: InstallInfo,
     download: RemovalDownload
 ) async -> Bool {
-    let name = pkginfo["name"] as? String ?? "<unknown>"
-    let uninstallMethod = pkginfo["uninstall_method"] as? String ?? ""
-    record["uninstall_method"] = uninstallMethod
+    let name = pkginfo.nameOrUnknown
+    let uninstallMethod = pkginfo.uninstallMethod
+    record.uninstallMethod = uninstallMethod
     switch uninstallMethod {
     case "removepackages":
         let packages = await packagesToRemove(for: pkginfo)
         if packages.isEmpty {
             return false
         }
-        record["packages"] = packages
+        record.packages = packages
     case "remove_copied_items":
         guard let itemsToCopy = pkginfo["items_to_copy"] as? [PlistDict] else {
             display.warning("Can't uninstall \(name) because there is no info on installed items.")
@@ -1264,13 +1187,13 @@ private func addUninstallInfo(
         }
         record["items_to_remove"] = itemsToCopy
     case "uninstall_script":
-        guard let uninstallScript = pkginfo["uninstall_script"] as? String else {
+        guard let uninstallScript = pkginfo.uninstallScript else {
             display.warning("Can't uninstall \(name) because uninstall_script is undefined or invalid.")
             return false
         }
         record["uninstall_script"] = uninstallScript
     case "uninstall_package":
-        guard let location = pkginfo["uninstaller_item_location"] as? String else {
+        guard let location = pkginfo.uninstallerItemLocation else {
             display.warning("Can't uninstall \(name) because there is no URL for the uninstall package.")
             return false
         }
@@ -1283,7 +1206,7 @@ private func addUninstallInfo(
             display.warning("Failed to download the uninstaller for \(name) because \(error.localizedDescription)")
             return false
         }
-        record["uninstaller_item"] = baseName(location)
+        record.uninstallerItem = baseName(location)
     default:
         // a locally-installed executable, which needs nothing else
         break
@@ -1292,7 +1215,7 @@ private func addUninstallInfo(
 }
 
 /// Downloads an item's uninstaller. Tests can supply their own.
-typealias RemovalDownload = (_ pkginfo: PlistDict, _ installInfo: PlistDict) throws -> Bool
+typealias RemovalDownload = (_ pkginfo: PkgInfo, _ installInfo: InstallInfo) throws -> Bool
 
 /// Processes a manifest item; attempts to determine if it
 /// needs to be removed, and if it can be removed.
@@ -1313,12 +1236,11 @@ typealias RemovalDownload = (_ pkginfo: PlistDict, _ installInfo: PlistDict) thr
 func processRemoval(
     _ manifestItem: String,
     catalogList: [String],
-    installInfo: inout PlistDict,
+    installInfo: inout InstallInfo,
     download: RemovalDownload = { try downloadInstallerItem($0, installInfo: $1, uninstalling: true) }
 ) async -> Bool {
-    func addToRemovals(_ record: PlistDict) {
-        let removals = installInfo["removals"] as? [PlistDict] ?? []
-        installInfo["removals"] = removals + [record]
+    func addToRemovals(_ record: InstallInfoItem) {
+        installInfo.append(record, to: "removals")
     }
 
     let manifestItemNameWithVersion = (manifestItem as NSString).lastPathComponent
@@ -1327,19 +1249,17 @@ func processRemoval(
     let (manifestItemName, manifestItemVersion) = nameAndVersion(manifestItemNameWithVersion, onlySplitOnHyphens: true)
 
     // have we processed this item already?
-    let processedInstalls = installInfo["processed_installs"] as? [String] ?? []
-    if processedInstalls.contains(where: { nameAndVersion($0, onlySplitOnHyphens: true).0 == manifestItemName }) {
+    if installInfo.processedInstalls.contains(where: { nameAndVersion($0, onlySplitOnHyphens: true).0 == manifestItemName }) {
         display.warning("Will not attempt to remove \(manifestItemName) because some version of it is in the list of managed installs, or it is required by another managed install.")
         return false
     }
-    let processedUninstalls = installInfo["processed_uninstalls"] as? [String] ?? []
-    if processedUninstalls.contains(manifestItemName) {
+    if installInfo.processedUninstalls.contains(manifestItemName) {
         display.debug1("\(manifestItemName) has already been processed for removal.")
         return true
     }
-    installInfo["processed_uninstalls"] = processedUninstalls + [manifestItemName]
+    installInfo.processedUninstalls.append(manifestItemName)
 
-    let pkginfos: [PlistDict] = if manifestItemVersion.isEmpty {
+    let pkginfos: [PkgInfo] = if manifestItemVersion.isEmpty {
         // get all items matching the name provided
         getAllItemsWithName(manifestItemName, catalogList: catalogList)
     } else {
@@ -1352,10 +1272,10 @@ func processRemoval(
     }
 
     // we use the item we find evidence of installation for to do the removal
-    var installedItem: PlistDict?
+    var installedItem: PkgInfo?
     for pkginfo in pkginfos {
-        let name = pkginfo["name"] as? String ?? "<unknown>"
-        let version = pkginfo["version"] as? String ?? "<unknown>"
+        let name = pkginfo.nameOrUnknown
+        let version = pkginfo.versionOrUnknown
         display.debug2("Considering item \(name)-\(version) for removal info")
         if await evidenceThisIsInstalled(pkginfo) {
             installedItem = pkginfo
@@ -1382,8 +1302,7 @@ func processRemoval(
         installInfo: &installInfo,
         download: download
     ) else {
-        let name = installedItem["name"] as? String ?? "<unknown>"
-        display.warning("Will not attempt to remove \(name) because could not remove all items dependent on it.")
+        display.warning("Will not attempt to remove \(installedItem.nameOrUnknown) because could not remove all items dependent on it.")
         return false
     }
 

@@ -24,52 +24,52 @@ struct itemsToPrecacheTests {
         return item
     }
 
-    private func names(_ items: [PlistDict]) -> [String] {
-        return items.compactMap { $0["name"] as? String }
+    private func names(_ items: [InstallInfoItem]) -> [String] {
+        return items.compactMap { $0.name }
     }
 
     @Test func anItemThatIsNotInstalledIsPrecached() {
-        let info: PlistDict = ["optional_installs": [item("A", installed: false, needsUpdate: false)]]
+        let info = InstallInfo(["optional_installs": [item("A", installed: false, needsUpdate: false)]])
         #expect(names(itemsToPrecache(info)) == ["A"])
     }
 
     @Test func anInstalledItemThatNeedsAnUpdateIsPrecached() {
-        let info: PlistDict = ["optional_installs": [item("A", installed: true, needsUpdate: true)]]
+        let info = InstallInfo(["optional_installs": [item("A", installed: true, needsUpdate: true)]])
         #expect(names(itemsToPrecache(info)) == ["A"])
     }
 
     @Test func anInstalledItemThatIsUpToDateIsNotPrecached() {
-        let info: PlistDict = ["optional_installs": [item("A", installed: true, needsUpdate: false)]]
+        let info = InstallInfo(["optional_installs": [item("A", installed: true, needsUpdate: false)]])
         #expect(itemsToPrecache(info).isEmpty)
     }
 
     @Test func missingInstalledAndNeedsUpdateKeysCountAsNotInstalled() {
-        let info: PlistDict = ["optional_installs": [item("A")]]
+        let info = InstallInfo(["optional_installs": [item("A")]])
         #expect(names(itemsToPrecache(info)) == ["A"])
     }
 
     @Test func itemsNotMarkedForPrecachingAreNotPrecached() {
-        let info: PlistDict = ["optional_installs": [
+        let info = InstallInfo(["optional_installs": [
             item("A", precache: nil, installed: false),
             item("B", precache: false, installed: false),
             item("C", installed: false),
-        ]]
+        ]])
         #expect(names(itemsToPrecache(info)) == ["C"])
     }
 
     @Test func theResultKeepsTheOrderOfTheOptionalInstalls() {
-        let info: PlistDict = ["optional_installs": [
+        let info = InstallInfo(["optional_installs": [
             item("Z", installed: false),
             item("Skip", installed: true, needsUpdate: false),
             item("M", installed: true, needsUpdate: true),
             item("A", installed: false),
-        ]]
+        ]])
         #expect(names(itemsToPrecache(info)) == ["Z", "M", "A"])
     }
 
     @Test func noOptionalInstallsMeansNothingToPrecache() {
-        #expect(itemsToPrecache([:]).isEmpty)
-        #expect(itemsToPrecache(["optional_installs": [PlistDict]()]).isEmpty)
+        #expect(itemsToPrecache(InstallInfo([:])).isEmpty)
+        #expect(itemsToPrecache(InstallInfo(["optional_installs": [PlistDict]()])).isEmpty)
     }
 }
 
@@ -96,7 +96,7 @@ struct discardPrecachedItemsTests {
 
     @Test func theSmallestItemsAreDiscardedFirst() throws {
         try withCache(["A.dmg": 100, "B.dmg": 50, "C.dmg": 30]) { dir in
-            let info: PlistDict = ["optional_installs": [precacheItem("A"), precacheItem("B"), precacheItem("C")]]
+            let info = InstallInfo(["optional_installs": [precacheItem("A"), precacheItem("B"), precacheItem("C")]])
             discardPrecachedItems(60, installInfo: info, cacheDir: dir)
             // C (30) is not enough, so B (50) goes too; A stays
             #expect(files(dir) == ["A.dmg"])
@@ -105,7 +105,7 @@ struct discardPrecachedItemsTests {
 
     @Test func anItemWeKeepIsNeverDiscarded() throws {
         try withCache(["A.dmg": 100, "B.dmg": 50]) { dir in
-            let info: PlistDict = ["optional_installs": [precacheItem("A"), precacheItem("B")]]
+            let info = InstallInfo(["optional_installs": [precacheItem("A"), precacheItem("B")]])
             // B is the smallest, so it would go first, but we are going to install it
             discardPrecachedItems(40, installInfo: info, cacheDir: dir, keeping: ["B.dmg"])
             #expect(files(dir) == ["B.dmg"])
@@ -114,7 +114,7 @@ struct discardPrecachedItemsTests {
 
     @Test func nothingIsDiscardedIfWhatCanBeFreedIsNotEnough() throws {
         try withCache(["A.dmg": 100, "B.dmg": 50]) { dir in
-            let info: PlistDict = ["optional_installs": [precacheItem("A"), precacheItem("B")]]
+            let info = InstallInfo(["optional_installs": [precacheItem("A"), precacheItem("B")]])
             // without A (which we keep), only 50KB could be freed
             discardPrecachedItems(120, installInfo: info, cacheDir: dir, keeping: ["A.dmg"])
             #expect(files(dir) == ["A.dmg", "B.dmg"])
@@ -123,7 +123,7 @@ struct discardPrecachedItemsTests {
 
     @Test func keepingEverythingDiscardsNothing() throws {
         try withCache(["A.dmg": 100, "B.dmg": 50]) { dir in
-            let info: PlistDict = ["optional_installs": [precacheItem("A"), precacheItem("B")]]
+            let info = InstallInfo(["optional_installs": [precacheItem("A"), precacheItem("B")]])
             discardPrecachedItems(10, installInfo: info, cacheDir: dir, keeping: ["A.dmg", "B.dmg"])
             #expect(files(dir) == ["A.dmg", "B.dmg"])
         }
@@ -131,7 +131,7 @@ struct discardPrecachedItemsTests {
 
     @Test func onlyPrecachedNotYetInstalledItemsAreDiscarded() throws {
         try withCache(["A.dmg": 100, "Installed.dmg": 10, "Other.dmg": 10]) { dir in
-            let info: PlistDict = ["optional_installs": [precacheItem("A"), precacheItem("Installed", installed: true)]]
+            let info = InstallInfo(["optional_installs": [precacheItem("A"), precacheItem("Installed", installed: true)]])
             discardPrecachedItems(50, installInfo: info, cacheDir: dir)
             // Installed is up to date, so it's not a precached item, and Other isn't listed at all
             #expect(files(dir) == ["Installed.dmg", "Other.dmg"])

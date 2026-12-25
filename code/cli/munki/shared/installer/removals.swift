@@ -22,7 +22,7 @@ private let display = DisplayAndLog.main
 /// These items were typically installed via copy_from_dmg
 /// This currently aborts and returns false on the first error;
 /// might it make sense to try to continue and remove as much as we can?
-func removeCopiedItems(_ itemList: [PlistDict]) -> Bool {
+func removeCopiedItems(_ itemList: [ItemToCopy]) -> Bool {
     if itemList.isEmpty {
         display.error("Nothing to remove!")
         return false
@@ -30,11 +30,11 @@ func removeCopiedItems(_ itemList: [PlistDict]) -> Bool {
     for item in itemList {
         var itemName = ""
         var destinationPath = ""
-        if let destinationItem = item["destination_item"] as? String {
+        if let destinationItem = item.destinationItem {
             itemName = (destinationItem as NSString).lastPathComponent
             destinationPath = (destinationItem as NSString).deletingLastPathComponent
         } else {
-            itemName = item["source_item"] as? String ?? ""
+            itemName = item.sourceItem ?? ""
             itemName = (itemName as NSString).lastPathComponent
         }
         if itemName.isEmpty {
@@ -42,7 +42,7 @@ func removeCopiedItems(_ itemList: [PlistDict]) -> Bool {
             return false
         }
         if destinationPath.isEmpty,
-           let providedDestinationPath = item["destination_path"] as? String
+           let providedDestinationPath = item.destinationPath
         {
             destinationPath = providedDestinationPath
         }
@@ -73,18 +73,17 @@ func removeCopiedItems(_ itemList: [PlistDict]) -> Bool {
 
 /// Looks for items in the skipped_items that require or are update_for
 /// the current item. Returns a list of matches.
-func skippedItemsThatRequire(_ thisItem: PlistDict, skippedItems: [PlistDict]) -> [String] {
+func skippedItemsThatRequire(_ thisItem: InstallInfoItem, skippedItems: [InstallInfoItem]) -> [String] {
     var matchedSkippedItems = [String]()
     if skippedItems.isEmpty {
         return matchedSkippedItems
     }
-    let thisItemName = thisItem["name"] as? String ?? "<unknown>"
+    let thisItemName = thisItem.nameOrUnknown
     display.debug1("Checking for skipped items that require \(thisItemName)")
     for skippedItem in skippedItems {
         // get list of prerequisites for this skipped_item
-        var prerequisites = skippedItem["requires"] as? [String] ?? [String]()
-        prerequisites += skippedItem["update_for"] as? [String] ?? [String]()
-        let skippedItemName = skippedItem["name"] as? String ?? "<unknown>"
+        let prerequisites = skippedItem.prerequisites
+        let skippedItemName = skippedItem.nameOrUnknown
         display.debug1("\(skippedItemName) has these prerequisites: \(prerequisites.joined(separator: ", "))")
         for prereq in prerequisites {
             let (prereqName, _) = nameAndVersion(prereq, onlySplitOnHyphens: true)
@@ -97,8 +96,8 @@ func skippedItemsThatRequire(_ thisItem: PlistDict, skippedItems: [PlistDict]) -
 }
 
 /// Removes the packages in the item's list of packages
-private func removePackages(for item: PlistDict, displayName: String) async -> Int {
-    guard let packages = item["packages"] as? [String], !packages.isEmpty else {
+private func removePackages(for item: InstallInfoItem, displayName: String) async -> Int {
+    guard let packages = item.packages, !packages.isEmpty else {
         // error! no packages defined
         display.error("Uninstall of \(displayName) failed: no packages to remove.")
         return -99
@@ -121,8 +120,8 @@ private func removePackages(for item: PlistDict, displayName: String) async -> I
 }
 
 /// Installs the item's uninstaller package, which removes the software
-private func installUninstallPackage(for item: PlistDict, itemName: String) async -> InstallOutcome {
-    guard let uninstallerItem = item["uninstaller_item"] as? String else {
+private func installUninstallPackage(for item: InstallInfoItem, itemName: String) async -> InstallOutcome {
+    guard let uninstallerItem = item.uninstallerItem else {
         display.error("No uninstall item specified for \(itemName)")
         return .failed
     }
@@ -132,29 +131,29 @@ private func installUninstallPackage(for item: PlistDict, itemName: String) asyn
         return .failed
     }
     return await handleApplePackageInstall(
-        pkginfo: item, itemPath: uninstallerItemPath, isUninstallPkg: true
+        item, itemPath: uninstallerItemPath, isUninstallPkg: true
     )
 }
 
 /// Removes the item itself, without running its preuninstall and postuninstall scripts
-private func removePayload(_ item: PlistDict, uninstallMethod: String) async -> InstallOutcome {
-    let itemName = item.getString(for: "name", fallback: "<unknown>")
+private func removePayload(_ item: InstallInfoItem, uninstallMethod: String) async -> InstallOutcome {
+    let itemName = item.visibleName
     let restartNeeded = requiresRestartForUninstall(item)
     switch uninstallMethod {
     case "removepackages":
-        let displayName = item.getString(for: "display_name", fallback: itemName)
+        let displayName = item.visibleDisplayName
         let retcode = await removePackages(for: item, displayName: displayName)
         return InstallOutcome(exitcode: retcode, restartNeeded: retcode == 0 && restartNeeded)
     case "uninstall_package":
         return await installUninstallPackage(for: item, itemName: itemName)
     case "remove_copied_items":
-        guard let itemsToRemove = item["items_to_remove"] as? [PlistDict] else {
+        guard let itemsToRemove = item.itemsToRemove else {
             display.error("No valid 'items_to_remove' in pkginfo for \(itemName)")
             return .failed
         }
         return removeCopiedItems(itemsToRemove) ? InstallOutcome(exitcode: 0, restartNeeded: restartNeeded) : .failed
     case "uninstall_script":
-        let retcode = await runEmbeddedScript(name: "uninstall_script", pkginfo: item)
+        let retcode = await runEmbeddedScript(name: "uninstall_script", pkginfo: item.plist)
         return InstallOutcome(exitcode: retcode, restartNeeded: restartNeeded)
     default:
         if pathExists(uninstallMethod) {
@@ -172,19 +171,19 @@ private func removePayload(_ item: PlistDict, uninstallMethod: String) async -> 
 }
 
 /// Attempts to uninstall a single item from the removalList
-func uninstallItem(_ item: PlistDict) async -> InstallOutcome {
-    let itemName = item.getString(for: "name", fallback: "<unknown>")
+func uninstallItem(_ item: InstallInfoItem) async -> InstallOutcome {
+    let itemName = item.visibleName
 
     // run preuninstall_script if it exists
     if item["preuninstall_script"] is String {
-        let retcode = await runEmbeddedScript(name: "preuninstall_script", pkginfo: item)
+        let retcode = await runEmbeddedScript(name: "preuninstall_script", pkginfo: item.plist)
         if retcode != 0 {
             // if preuninstall_script fails, do not proceed
             return InstallOutcome(exitcode: retcode)
         }
     }
 
-    guard let uninstallMethod = item["uninstall_method"] as? String else {
+    guard let uninstallMethod = item.uninstallMethod else {
         display.error("\(itemName) has no defined uninstall_method")
         return .failed
     }
@@ -192,7 +191,7 @@ func uninstallItem(_ item: PlistDict) async -> InstallOutcome {
 
     // run postuninstall_script if present and main uninstall_method was successful
     if outcome.exitcode == 0, item["postuninstall_script"] is String {
-        let result = await runEmbeddedScript(name: "postuninstall_script", pkginfo: item)
+        let result = await runEmbeddedScript(name: "postuninstall_script", pkginfo: item.plist)
         if result != 0 {
             // we won't consider postuninstall script failures as fatal
             // since the item has been uninstalled
@@ -206,21 +205,21 @@ func uninstallItem(_ item: PlistDict) async -> InstallOutcome {
 /// Returns the reason not to remove an item now, or nil if we should remove it
 /// - Parameter hasBlockingApps: tests can replace this
 func reasonToSkipRemoval(
-    of item: PlistDict,
+    of item: InstallInfoItem,
     mode: InstallMode,
-    skippedRemovals: [PlistDict],
-    hasBlockingApps: (PlistDict) -> Bool = blockingApplicationsRunning
+    skippedRemovals: [InstallInfoItem],
+    hasBlockingApps: (InstallInfoItem) -> Bool = { blockingApplicationsRunning($0.plist) }
 ) -> SkipReason? {
-    let skipping = "Skipping removal of \(item.getString(for: "name", fallback: "<unknown>")) because"
-    if mode == .unattended, !(item["unattended_uninstall"] as? Bool ?? false) {
+    let skipping = "Skipping removal of \(item.visibleName) because"
+    if mode == .unattended, !item.unattendedUninstall {
         return SkipReason(severity: .detail, message: "\(skipping) it's not unattended.")
     }
     if mode != .everything {
         if hasBlockingApps(item) {
             return SkipReason(severity: .info, message: "\(skipping) blocking applications are running.")
         }
-        let restartKey = item["RestartActionForUninstall"] is String ? "RestartActionForUninstall" : "RestartAction"
-        let restartAction = item[restartKey] as? String ?? "None"
+        let restartKey = item.restartActionForUninstall != nil ? "RestartActionForUninstall" : "RestartAction"
+        let restartAction = item.restartActionForUninstall ?? item.restartAction ?? "None"
         if restartAction != "None" {
             return SkipReason(severity: .warning, message: "\(skipping) \(restartKey) is \(restartAction).")
         }
@@ -240,13 +239,13 @@ func reasonToSkipRemoval(
 /// - Parameter uninstall: removes one item; tests can replace this
 /// - Parameter recordResult: records one item's result; tests can replace this
 func processRemovals(
-    _ removalList: [PlistDict],
+    _ removalList: [InstallInfoItem],
     mode: InstallMode,
-    uninstall: (PlistDict) async -> InstallOutcome = uninstallItem,
+    uninstall: (InstallInfoItem) async -> InstallOutcome = uninstallItem,
     recordResult: (PlistDict) -> Void = { Report.shared.add(dict: $0, to: "RemovalResults") }
-) async -> (restartNeeded: Bool, skipped: [PlistDict]) {
+) async -> (restartNeeded: Bool, skipped: [InstallInfoItem]) {
     var restartNeeded = false
-    var skippedRemovals = [PlistDict]()
+    var skippedRemovals = [InstallInfoItem]()
     for (index, item) in removalList.enumerated() {
         if let reason = reasonToSkipRemoval(of: item, mode: mode, skippedRemovals: skippedRemovals) {
             reason.report()
@@ -256,9 +255,9 @@ func processRemovals(
         if stopRequested() {
             break
         }
-        let itemName = item.getString(for: "name", fallback: "<unknown>")
-        let displayName = item.getString(for: "display_name", fallback: itemName)
-        if !(item["installed"] as? Bool ?? false) {
+        let itemName = item.visibleName
+        let displayName = item.visibleDisplayName
+        if !item.installed {
             // not installed, so skip it (this shouldn't happen...)
             display.detail("Skipping removal of \(itemName) because does not seem to be installed.")
             continue

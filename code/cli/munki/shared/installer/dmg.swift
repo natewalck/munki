@@ -23,7 +23,7 @@ private let display = DisplayAndLog.main
 
 /// Sets owner, group and mode for path from info in itemInfo.
 /// Returns 0 on success, non-zero otherwise.
-func setPermissions(_ itemInfo: PlistDict, path: String) -> Int {
+func setPermissions(_ itemInfo: ItemToCopy, path: String) -> Int {
     // Yes, we could call FileManager methods like setAttributes(_:ofItemAtPath:),
     // But the user and group might be names or numbers, and the mode is
     // supposed to be symbolic (but could also be in the format of "777",
@@ -32,19 +32,17 @@ func setPermissions(_ itemInfo: PlistDict, path: String) -> Int {
 
     let itemName = (path as NSString).lastPathComponent
     // set owner and group
-    let user = itemInfo["user"] as? String ?? "root"
-    let group = itemInfo["group"] as? String ?? "admin"
-    display.detail("Setting owner and group for '\(itemName)' to '\(user):\(group)'")
-    let chownResult = runCLI("/usr/sbin/chown", arguments: ["-R", user + ":" + group, path])
+    let owner = "\(itemInfo.user):\(itemInfo.group)"
+    display.detail("Setting owner and group for '\(itemName)' to '\(owner)'")
+    let chownResult = runCLI("/usr/sbin/chown", arguments: ["-R", owner, path])
     if chownResult.exitcode != 0 {
         display.error("Error setting owner and group for \(itemName): (\(chownResult.exitcode)) \(chownResult.error)")
         return chownResult.exitcode
     }
 
     // set mode
-    let mode = itemInfo["mode"] as? String ?? "o-w,go+rX"
-    display.detail("Setting mode for '\(itemName)' to '\(mode)'")
-    let chmodResult = runCLI("/bin/chmod", arguments: ["-R", mode, path])
+    display.detail("Setting mode for '\(itemName)' to '\(itemInfo.mode)'")
+    let chmodResult = runCLI("/bin/chmod", arguments: ["-R", itemInfo.mode, path])
     if chmodResult.exitcode != 0 {
         display.error("Error setting mode for \(itemName): \(chmodResult.error)")
         return chownResult.exitcode
@@ -56,9 +54,9 @@ func setPermissions(_ itemInfo: PlistDict, path: String) -> Int {
 
 /// Validates source and destination for item to be copied from a mounted disk image.
 /// Returns the paths to copy from and to, or nil if there's a problem.
-func validateSourceAndDestination(mountpoint: String, item: PlistDict) -> (source: String, destination: String)? {
+func validateSourceAndDestination(mountpoint: String, item: ItemToCopy) -> (source: String, destination: String)? {
     // Ensure source item is defined
-    guard let sourceItemName = item["source_item"] as? String else {
+    guard let sourceItemName = item.sourceItem else {
         display.error("Missing name of item to copy!")
         return nil
     }
@@ -69,10 +67,10 @@ func validateSourceAndDestination(mountpoint: String, item: PlistDict) -> (sourc
         return nil
     }
     // get destination path and name
-    var destinationPath = item["destination_path"] as? String ?? ""
-    var destinationItemName = item["destination_item"] as? String ?? ""
+    var destinationPath = item.destinationPath ?? ""
+    var destinationItemName = item.destinationItem ?? ""
     if destinationPath.isEmpty {
-        destinationPath = item["destination_item"] as? String ?? ""
+        destinationPath = destinationItemName
         if !destinationPath.isEmpty {
             destinationItemName = (destinationPath as NSString).lastPathComponent
             destinationPath = (destinationPath as NSString).deletingLastPathComponent
@@ -152,7 +150,7 @@ private func moveIntoPlace(from tempPath: String, to destinationPath: String) ->
 
 /// Copies one item from the mountpoint to the startup disk, by way of a temporary directory
 /// Returns 0 if no issues; some error code otherwise.
-private func copyItem(_ item: PlistDict, fromMountpoint mountpoint: String, tempDir: String) async -> Int {
+private func copyItem(_ item: ItemToCopy, fromMountpoint mountpoint: String, tempDir: String) async -> Int {
     guard let paths = validateSourceAndDestination(mountpoint: mountpoint, item: item) else {
         return -1
     }
@@ -180,7 +178,7 @@ private func copyItem(_ item: PlistDict, fromMountpoint mountpoint: String, temp
 
 /// Copies items from the mountpoint to the startup disk
 /// Returns 0 if no issues; some error code otherwise.
-func copyItemsFromMountpoint(_ mountpoint: String, itemList: [PlistDict]) async -> Int {
+func copyItemsFromMountpoint(_ mountpoint: String, itemList: [ItemToCopy]) async -> Int {
     guard let tempDir = TempDir.shared.makeTempDir() else {
         display.error("Could not create a temporary directory!")
         return -1
@@ -197,7 +195,7 @@ func copyItemsFromMountpoint(_ mountpoint: String, itemList: [PlistDict]) async 
 }
 
 /// Copies items from disk image to local disk
-func copyFromDmg(dmgPath: String, itemList: [PlistDict]) async -> Int {
+func copyFromDmg(dmgPath: String, itemList: [ItemToCopy]) async -> Int {
     if itemList.isEmpty {
         display.error("No items to copy!")
         return -1
