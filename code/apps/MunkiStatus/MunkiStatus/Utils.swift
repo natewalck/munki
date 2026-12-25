@@ -136,4 +136,5 @@ func checkForElCapPolicyBanner() -> Bool {
 
 let haveElCapPolicyBanner = checkForElCapPolicyBanner()
 let backdropWindowLevel = haveElCapPolicyBanner ? NSWindow.Level.screenSaver : NSWindow.Level(998)
-let statusWindowLevel = haveElCapPolicyBanner ? NSWindow.Level.screenSaver : NSWindow.Level(999)
+// one above the backdrop, or the backdrop can cover the status window
+let statusWindowLevel = NSWindow.Level(backdropWindowLevel.rawValue + 1)
