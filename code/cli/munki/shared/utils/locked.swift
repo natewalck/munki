@@ -21,8 +21,9 @@ import Foundation
 /// A value that several threads can use, one at a time.
 /// (The standard library's Mutex needs macOS 15.)
 ///
-/// `@unchecked Sendable` because the lock guards every use of the value.
-final class Locked<Value>: @unchecked Sendable {
+/// `@unchecked Sendable` because the lock guards every use of the value. `nonisolated`
+/// is for the apps, where code belongs to the main actor unless it says otherwise.
+nonisolated final class Locked<Value>: @unchecked Sendable {
     private let lock = NSLock()
     private var storage: Value
 

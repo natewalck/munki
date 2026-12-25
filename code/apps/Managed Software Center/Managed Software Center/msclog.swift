@@ -9,10 +9,8 @@
 import Foundation
 
 let MSULOGDIR = "/Users/Shared/.com.googlecode.munki.ManagedSoftwareUpdate.logs"
-// TO-DO: eliminate these global vars
-var MSULOGFILE = ""
-var MSULOGENABLED = false
-var MSUDEBUGLOGENABLED = false
+/// The user's log, or an empty string if we don't keep one. We also log from other threads.
+private nonisolated let logPath = Locked("")
 
 func is_safe_to_use(_ pathname: String) -> Bool {
     // Returns true if we can open this file and it is a regular file owned by us
@@ -42,13 +40,7 @@ func is_safe_to_use(_ pathname: String) -> Bool {
 }
 
 func setup_logging() {
-    if pythonishBool(munkiPref("MSUDebugLogEnabled")) {
-        MSUDEBUGLOGENABLED = true
-    }
-    if pythonishBool(munkiPref("MSULogEnabled")) {
-        MSULOGENABLED = true
-    }
-    if !(MSULOGENABLED) {
+    if !pythonishBool(munkiPref("MSULogEnabled")) {
         return
     }
 
@@ -81,7 +73,7 @@ func setup_logging() {
     //make sure we can write to this; that it's owned by us, and not writable by group or other
     for _ in 0..<10 {
         if is_safe_to_use(filename) {
-            MSULOGFILE = filename
+            logPath.value = filename
             NSLog("Using file %@ for user-level logging", filename)
             return
         }
@@ -91,13 +83,14 @@ func setup_logging() {
     NSLog("Could not set up user-level logging for %@", username)
 }
 
-func msc_log(_ source: String, _ event: String, msg: String = "") {
+nonisolated func msc_log(_ source: String, _ event: String, msg: String = "") {
     // Log an event from a source.
-    if MSULOGFILE != "" {
+    let logPath = logPath.value
+    if !logPath.isEmpty {
         let datestamp = NSDate().timeIntervalSince1970
         let logString = "\(datestamp) \(source): \(event)  \(msg)\n"
         if let logData = logString.data(using: String.Encoding.utf8) {
-            if let fh = FileHandle(forUpdatingAtPath: MSULOGFILE) {
+            if let fh = FileHandle(forUpdatingAtPath: logPath) {
                 let _ = fh.seekToEndOfFile()
                 fh.write(logData)
             }
@@ -105,7 +98,7 @@ func msc_log(_ source: String, _ event: String, msg: String = "") {
     }
 }
 
-func msc_debug_log(_ logMessage: String) {
+nonisolated func msc_debug_log(_ logMessage: String) {
     // Log to Apple System Log facility and also to MSU log if configured
     NSLog("%@", logMessage)
     msc_log("MSC", "debug", msg: logMessage)

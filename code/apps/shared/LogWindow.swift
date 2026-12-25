@@ -69,7 +69,8 @@ final class LogViewModel: ObservableObject {
         guard timer == nil else { return }
         refresh()
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
-            self?.refresh()
+            // timers fire on the thread of their run loop, here the main one
+            MainActor.assumeIsolated { self?.refresh() }
         }
         timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .default)

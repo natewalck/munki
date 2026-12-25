@@ -44,7 +44,13 @@ class MainWindowController: NSWindowController {
     var webView: WKWebView?
     var nativePages = NativePageState()
     
-    var blurredBackground: BackgroundBlurrer?
+    var blurredBackground: BackgroundBlurrer? {
+        didSet {
+            if oldValue !== blurredBackground {
+                oldValue?.close()
+            }
+        }
+    }
     
     var pageLoadProgress: NSProgressIndicator?
     var navigateBackButton: NSToolbarItem?
@@ -989,7 +995,7 @@ class MainWindowController: NSWindowController {
                 // we'll do this in a background queue so as not to delay
                 // the loading of the Updates view
                 DispatchQueue.global(qos: .background).async {
-                    self.removeAllDeliveredNotifications()
+                    removeAllDeliveredNotifications()
                 }
             }
             // record that the user has been presented pending updates
@@ -1018,29 +1024,6 @@ class MainWindowController: NSWindowController {
         )
         willRequestWebPage()
         (webView ?? insertWebView()).load(request)
-    }
-    
-    func removeAllDeliveredNotifications() {
-        // calls munki-notifier to remove all delivered notifications
-        // we can't remove them directly since we didn't actually post them
-        // so we can't use
-        // NSUserNotificationCenter.default.removeAllDeliveredNotifications()
-        let munkiNotifierPath = Bundle.main.bundlePath + "/Contents/Helpers/munki-notifier.app"
-        if FileManager.default.fileExists(atPath: munkiNotifierPath) {
-            NSLog("munki-notifier path: %@", munkiNotifierPath as String)
-            // now make sure it's not already running
-            let executablePath = munkiNotifierPath + "/Contents/MacOS/munki-notifier"
-            let procs = getRunningProcessesWithUsers()
-            for proc in procs {
-                if proc["pathname"] == executablePath && proc["user"] == NSUserName() {
-                    // munki-notifier is already running as this user
-                    return
-                }
-            }
-            let command = "/usr/bin/open"
-            let args = ["-a", munkiNotifierPath, "--args", "-clear"]
-            _ = exec(command, args: args)
-        }
     }
     
     func handleMunkiURL(_ url: URL) {
@@ -1283,4 +1266,27 @@ class MainWindowController: NSWindowController {
         }
     }
     
+}
+
+nonisolated func removeAllDeliveredNotifications() {
+    // calls munki-notifier to remove all delivered notifications
+    // we can't remove them directly since we didn't actually post them
+    // so we can't use
+    // NSUserNotificationCenter.default.removeAllDeliveredNotifications()
+    let munkiNotifierPath = Bundle.main.bundlePath + "/Contents/Helpers/munki-notifier.app"
+    if FileManager.default.fileExists(atPath: munkiNotifierPath) {
+        NSLog("munki-notifier path: %@", munkiNotifierPath as String)
+        // now make sure it's not already running
+        let executablePath = munkiNotifierPath + "/Contents/MacOS/munki-notifier"
+        let procs = getRunningProcessesWithUsers()
+        for proc in procs {
+            if proc["pathname"] == executablePath && proc["user"] == NSUserName() {
+                // munki-notifier is already running as this user
+                return
+            }
+        }
+        let command = "/usr/bin/open"
+        let args = ["-a", munkiNotifierPath, "--args", "-clear"]
+        _ = exec(command, args: args)
+    }
 }

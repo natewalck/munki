@@ -15,13 +15,10 @@ import Foundation
 // `-s MSCLocalizedString` so these calls are picked up.
 
 private var _string_overrides: [String: String]?
-private let _string_overrides_lock = NSLock()
 
 func clearLocalizedStringOverrides() {
     // called when custom resources are (re-)extracted
-    _string_overrides_lock.lock()
     _string_overrides = nil
-    _string_overrides_lock.unlock()
 }
 
 private func loadLocalizedStringOverrides() -> [String: String]? {
@@ -59,18 +56,12 @@ private func loadLocalizedStringOverrides() -> [String: String]? {
 }
 
 private func localizedStringOverride(_ key: String) -> String? {
-    _string_overrides_lock.lock()
-    var overrides = _string_overrides
-    _string_overrides_lock.unlock()
-    if overrides == nil {
-        // load outside the lock: the first call to html_dir() extracts
-        // custom.zip, which calls clearLocalizedStringOverrides()
-        overrides = loadLocalizedStringOverrides()
-        _string_overrides_lock.lock()
-        _string_overrides = overrides
-        _string_overrides_lock.unlock()
+    if _string_overrides == nil {
+        // the first call to html_dir() extracts custom.zip, which calls
+        // clearLocalizedStringOverrides()
+        _string_overrides = loadLocalizedStringOverrides()
     }
-    return overrides?[key]
+    return _string_overrides?[key]
 }
 
 func MSCLocalizedString(_ key: String, comment: String) -> String {

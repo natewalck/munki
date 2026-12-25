@@ -56,7 +56,7 @@ func getInstallAllButtonTextForCount(_ count: Int) -> String {
     }
 }
 
-func runProcess(_ command: String, args: [String] = []) -> (exitcode: Int, stdout: String, stderr: String) {
+nonisolated func runProcess(_ command: String, args: [String] = []) -> (exitcode: Int, stdout: String, stderr: String) {
     // Run an external process. Return a tuple of (exitcode, stdout, stderr)
     // Probably won't deal well with commands that produce a large amount of
     // output or error output.
@@ -82,7 +82,7 @@ func runProcess(_ command: String, args: [String] = []) -> (exitcode: Int, stdou
             String(data: stderr, encoding: String.Encoding.utf8)!)
 }
 
-func runEmbeddedScript(_ scriptText: String, scriptName: String = "script") -> (exitcode: Int, stdout: String, stderr: String) {
+nonisolated func runEmbeddedScript(_ scriptText: String, scriptName: String = "script") -> (exitcode: Int, stdout: String, stderr: String) {
     // Run an embedded script by writing it to a temp file and executing it.
     // Returns a tuple of (exitcode, stdout, stderr)
     let tempDir = NSTemporaryDirectory()

@@ -7,7 +7,7 @@
 import Foundation
 
 /// Runs a UNIX command and returns stdout as a string
-func exec(_ command: String, args: [String] = []) -> String {
+nonisolated func exec(_ command: String, args: [String] = []) -> String {
     let proc = Process()
     proc.launchPath = command
     proc.arguments = args
@@ -19,7 +19,7 @@ func exec(_ command: String, args: [String] = []) -> String {
 }
 
 /// Returns true if one of these Python scripts is a process in the output of `ps -o command=`
-func pythonScriptRunning(_ scriptNames: Set<String>, inProcessList processList: String) -> Bool {
+nonisolated func pythonScriptRunning(_ scriptNames: Set<String>, inProcessList processList: String) -> Bool {
     return processList.split(separator: "\n").contains { line in
         let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
         guard parts.count > 1,
@@ -32,7 +32,7 @@ func pythonScriptRunning(_ scriptNames: Set<String>, inProcessList processList: 
 }
 
 /// Returns true if there is a running executable exactly matching the name
-func executableRunning(_ name: String) -> Bool {
+nonisolated func executableRunning(_ name: String) -> Bool {
     return !exec("/usr/bin/pgrep", args: ["-x", name]).isEmpty
 }
 
@@ -40,7 +40,7 @@ func executableRunning(_ name: String) -> Bool {
 ///
 /// This runs commands instead of using sysctl like the tools do, since only root can read the
 /// arguments of the processes of other users.
-func managedsoftwareupdateInstanceRunning() -> Bool {
+nonisolated func managedsoftwareupdateInstanceRunning() -> Bool {
     if executableRunning("managedsoftwareupdate") {
         return true
     }

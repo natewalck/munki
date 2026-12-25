@@ -39,7 +39,8 @@ final class StatusSession: NSObject, ObservableObject {
             suspensionBehavior: .deliverImmediately
         )
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            self?.checkProcess()
+            // timers fire on the thread that made them, here the main one
+            MainActor.assumeIsolated { self?.checkProcess() }
         }
     }
 

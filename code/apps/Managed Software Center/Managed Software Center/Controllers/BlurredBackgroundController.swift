@@ -81,7 +81,7 @@ class BackgroundBlurrer {
         }
     }
 
-    deinit {
+    func close() {
         for controller in blurredScreen {
             controller.close()
         }

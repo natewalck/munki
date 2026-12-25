@@ -515,7 +515,7 @@ func justUpdate() throws {
     }
 }
 
-func getRunningProcessesWithUsers() -> [[String: String]] {
+nonisolated func getRunningProcessesWithUsers() -> [[String: String]] {
     // Returns a list of usernames and paths of running processes
     var proc_list = [[String: String]]()
     let LaunchCFMApp = "/System/Library/Frameworks/Carbon.framework/Versions/A/Support/LaunchCFMApp"
