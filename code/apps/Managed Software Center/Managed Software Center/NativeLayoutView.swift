@@ -325,7 +325,11 @@ private struct LayoutBlockView: View {
     private var button: some View {
         Button(block.text.resolved(with: item.values)) {
             if let action = block.action {
-                model.performAction(action, item)
+                // Not inside the button's own action: SwiftUI holds back other buttons until that
+                // returns, and the action may run a modal session with buttons of its own.
+                RunLoop.main.perform {
+                    MainActor.assumeIsolated { model.performAction(action, item) }
+                }
             }
         }
         .buttonStyle(PillButtonStyle(style: style))
