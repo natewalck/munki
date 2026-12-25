@@ -101,7 +101,7 @@ struct HoursSelector: View {
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel(Text(verbatim: hours.label(for: hour)))
+            .accessibilityLabel(Text(verbatim: hours.spokenLabel(for: hour)))
             .accessibilityIdentifier("settings.hour.\(hour)")
             .accessibilityHint(Text(verbatim: MSCLocalizedString(
                 "Press to toggle hour selection", comment: "Accessibility help for hour cell"

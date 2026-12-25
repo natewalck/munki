@@ -61,4 +61,13 @@ struct NotificationHours: Equatable {
         guard is12Hour, hour % 12 == 0 || hour == hours.first else { return label }
         return label + (hour < 12 ? "a" : "p")
     }
+
+    /// Labels that make sense on their own, such as "1 PM" or "13"
+    func spokenLabel(for hour: Int, locale: Locale = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.setLocalizedDateFormatFromTemplate("j")
+        guard let date = Calendar.current.date(from: DateComponents(hour: hour)) else { return "\(hour)" }
+        return formatter.string(from: date)
+    }
 }

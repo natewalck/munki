@@ -109,17 +109,13 @@ struct LayoutSlideshow: View {
                             .resizable()
                             .scaledToFill()
                             .opacity(slide.id == current ? 1 : 0)
-                            .accessibilityHidden(true)
                     }
                 }
             }
             .clipped()
             .contentShape(Rectangle())
             .onTapGesture { openCurrentSlide() }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(currentSlide?.label ?? "")
-            .accessibilityAddTraits(currentSlide?.url.isEmpty == false ? [.isImage, .isLink] : .isImage)
-            .accessibilityAction { openCurrentSlide() }
+            .accessibilityRepresentation { accessibleSlide }
             .task(id: context.revision) { await loadImages() }
             // stops while another page is in front, and starts again when we're back
             .task(id: "\(model.isVisible)|\(images.count)") { await showSlides() }
@@ -127,6 +123,19 @@ struct LayoutSlideshow: View {
 
     private var currentSlide: Slide? {
         return images.first { $0.id == current }
+    }
+
+    /// Slides with no link and no label are only decoration
+    @ViewBuilder
+    private var accessibleSlide: some View {
+        if let slide = currentSlide, !slide.url.isEmpty {
+            Button(slide.label.isEmpty ? slide.url : slide.label) { openCurrentSlide() }
+                .accessibilityAddTraits(.isLink)
+                .accessibilityRemoveTraits(.isButton)
+        } else if let slide = currentSlide, !slide.label.isEmpty {
+            Image(nsImage: slide.image)
+                .accessibilityLabel(slide.label)
+        }
     }
 
     private func openCurrentSlide() {

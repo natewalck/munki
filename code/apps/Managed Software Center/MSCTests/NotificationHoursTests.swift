@@ -44,4 +44,12 @@ struct NotificationHoursTests {
         #expect(night.hours.map { night.label(for: $0, locale: american) } == ["10p", "11", "12a", "1"])
         #expect(night.hours.map { night.label(for: $0, locale: Locale(identifier: "de_DE")) } == ["22", "23", "00", "01"])
     }
+
+    @Test func spokenLabelsTellMorningFromAfternoon() {
+        let hours = NotificationHours(start: 0, end: 24)
+        let american = Set(hours.hours.map { hours.spokenLabel(for: $0, locale: Locale(identifier: "en_US")) })
+        #expect(american.count == 24)
+        #expect(hours.spokenLabel(for: 13, locale: Locale(identifier: "en_US")).hasSuffix("PM"))
+        #expect(hours.spokenLabel(for: 13, locale: Locale(identifier: "de_DE")).hasPrefix("13"))
+    }
 }

@@ -349,6 +349,12 @@ struct LayoutBlock: Identifiable, Equatable {
             && !item.hasValue(hideIf)
     }
 
+    /// True for text that looks like a heading, so that assistive technologies treat it as one
+    var isHeading: Bool {
+        return kind == .text && (style.fontSize ?? 0) >= 16
+            && [.semibold, .bold].contains(style.fontWeight)
+    }
+
     /// Statuses for which the item action button only shows information
     private static let inactiveStatuses: Set<String> = [
         "installed-not-removable", "unavailable", "installing",
@@ -400,6 +406,12 @@ struct LayoutItem: Identifiable, Equatable {
     let name: String
     let status: String
     let values: [String: String]
+
+    /// Empty for a page that isn't about one item
+    var displayName: String {
+        guard !id.isEmpty else { return "" }
+        return hasValue("display_name") ? values["display_name"] ?? name : name
+    }
 
     func hasValue(_ name: String) -> Bool {
         return !(values[name] ?? "").isEmpty
