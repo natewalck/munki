@@ -289,6 +289,11 @@ extension MainWindowController {
     /// True if keyboard focus is in a page, or nowhere. False if it's in the search field or
     /// the sidebar, where it has to stay.
     private var pageHasFocus: Bool {
+        if window?.initialFirstResponder == nil, sidebarViewController.searchField.stringValue.isEmpty {
+            // This is the first page. If the window was visible before it, macOS has put
+            // focus in the search field.
+            return true
+        }
         guard let focusedView = window?.firstResponder as? NSView else { return true }
         return focusedView.isDescendant(of: mainContentViewController.view)
     }
