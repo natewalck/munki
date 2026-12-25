@@ -259,7 +259,7 @@ class GenericItem: BaseItem {
             let icon_path = NSString.path(withComponents: [html_dir(), appleUpdateIconName])
             // did we already convert it?
             if (FileManager.default.fileExists(atPath: icon_path)) {
-                return icon_path
+                return appleUpdateIconName
             }
             // find the System Settings or System Preferences app and convert its icon
             if let su_icon_path = findSoftwareUpdateIconPath(),
