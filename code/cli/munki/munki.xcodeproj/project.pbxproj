@@ -490,6 +490,7 @@
 		C0AD96322F3E58D80029A293 /* compareTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD961B2F3E58D80029A293 /* compareTests.swift */; };
 		C0AD96332F3E58D80029A293 /* downloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD961C2F3E58D80029A293 /* downloadTests.swift */; };
 		C0AD96342F3E58D80029A293 /* factsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD961D2F3E58D80029A293 /* factsTests.swift */; };
+		A7E0C51E3F0100D80029A293 /* osutilsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E0C51F3F0100D80029A293 /* osutilsTests.swift */; };
 		C0AD96352F3E58D80029A293 /* fetchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD961E2F3E58D80029A293 /* fetchTests.swift */; };
 		C0D0A0042FE1000000000001 /* gurlTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0042FE1000000000002 /* gurlTests.swift */; };
 		C0D0A0032FE1000000000001 /* downloadthrottleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D0A0032FE1000000000002 /* downloadthrottleTests.swift */; };
@@ -1042,6 +1043,7 @@
 		C0AD961B2F3E58D80029A293 /* compareTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = compareTests.swift; sourceTree = "<group>"; };
 		C0AD961C2F3E58D80029A293 /* downloadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = downloadTests.swift; sourceTree = "<group>"; };
 		C0AD961D2F3E58D80029A293 /* factsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = factsTests.swift; sourceTree = "<group>"; };
+		A7E0C51F3F0100D80029A293 /* osutilsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = osutilsTests.swift; sourceTree = "<group>"; };
 		C0AD961E2F3E58D80029A293 /* fetchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fetchTests.swift; sourceTree = "<group>"; };
 		C0D0A0042FE1000000000002 /* gurlTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = gurlTests.swift; sourceTree = "<group>"; };
 		C0D0A0032FE1000000000002 /* downloadthrottleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = downloadthrottleTests.swift; sourceTree = "<group>"; };
@@ -1668,6 +1670,7 @@
 				C0AD961B2F3E58D80029A293 /* compareTests.swift */,
 				C0AD961C2F3E58D80029A293 /* downloadTests.swift */,
 				C0AD961D2F3E58D80029A293 /* factsTests.swift */,
+				A7E0C51F3F0100D80029A293 /* osutilsTests.swift */,
 				C0AD961E2F3E58D80029A293 /* fetchTests.swift */,
 				C0D0A0042FE1000000000002 /* gurlTests.swift */,
 				C06E5A00000000000000000E /* installerTests.swift */,
@@ -2591,6 +2594,7 @@
 				C0AD96322F3E58D80029A293 /* compareTests.swift in Sources */,
 				C0AD96332F3E58D80029A293 /* downloadTests.swift in Sources */,
 				C0AD96342F3E58D80029A293 /* factsTests.swift in Sources */,
+				A7E0C51E3F0100D80029A293 /* osutilsTests.swift in Sources */,
 				C0AD96352F3E58D80029A293 /* fetchTests.swift in Sources */,
 				C0D0A0042FE1000000000001 /* gurlTests.swift in Sources */,
 				C0D0A0032FE1000000000001 /* downloadthrottleTests.swift in Sources */,
