@@ -46,11 +46,11 @@ func maxConcurrentDownloads() -> Int {
 /// actual results. Anything we did not download is then downloaded as usual, one
 /// at a time. The outcome is the same as without parallel downloads.
 func processWithParallelDownloads(
-    installInfo: inout PlistDict,
+    installInfo: inout InstallInfo,
     limit: Int = maxConcurrentDownloads(),
     downloads: InstallDownloads = InstallDownloads(),
     hasSpace: @escaping ParallelDownloader.SpaceCheck = hasSpaceForParallelDownload,
-    process: (_ installInfo: inout PlistDict, _ downloads: InstallDownloads) async throws -> Void
+    process: (_ installInfo: inout InstallInfo, _ downloads: InstallDownloads) async throws -> Void
 ) async throws {
     guard limit > 1 else {
         try await process(&installInfo, downloads)
@@ -81,18 +81,18 @@ func processWithParallelDownloads(
 /// Returns true if there is room for an item, while reservedKBytes are still to
 /// be written by downloads in progress.
 func hasSpaceForParallelDownload(
-    _ pkginfo: PlistDict,
-    installInfo: PlistDict,
+    _ pkginfo: PkgInfo,
+    installInfo: InstallInfo,
     reservedKBytes: Int
 ) -> Bool {
-    if let location = pkginfo["installer_item_location"] as? String,
+    if let location = pkginfo.installerItemLocation,
        pathExists(getDownloadCachePath(location))
     {
         return true
     }
     return enoughDiskSpaceFor(
         pkginfo,
-        installList: installInfo["managed_installs"] as? [PlistDict] ?? [],
+        installList: installInfo.managedInstalls ?? [],
         warn: false,
         // this estimate is on the high side, so don't remove precached items for it
         precaching: true,
@@ -102,19 +102,19 @@ func hasSpaceForParallelDownload(
 
 /// What processInstall() changes, as it was before the first run
 private struct CheckState {
-    let installInfo: PlistDict
+    let installInfo: InstallInfo
     let messages = reportedMessages()
     private let deployments = DeploymentRecords.shared.reportEntries
     private let hasStagedOSInstaller = pathExists(stagedOSInstallerInfoPath())
 
-    init(_ installInfo: PlistDict) {
+    init(_ installInfo: InstallInfo) {
         self.installInfo = installInfo
         // forget what was noted before the first run
         messages.keys.forEach { _ = Report.shared.takeMessagesWhileCaching(for: $0) }
     }
 
     /// Puts everything but the messages back, and returns installInfo
-    func restore() -> PlistDict {
+    func restore() -> InstallInfo {
         DeploymentRecords.shared.reportEntries = deployments
         if !hasStagedOSInstaller {
             removeStagedOSInstallerInfo()
@@ -192,7 +192,7 @@ private final class PendingLowDataOverrides {
 
 /// Collects the downloads that processInstall() asks for, and does several at a time
 final class ParallelDownloader {
-    typealias SpaceCheck = (_ pkginfo: PlistDict, _ installInfo: PlistDict, _ reservedKBytes: Int) -> Bool
+    typealias SpaceCheck = (_ pkginfo: PkgInfo, _ installInfo: InstallInfo, _ reservedKBytes: Int) -> Bool
 
     /// What makes two downloads the same
     private struct Key: Hashable {
@@ -201,11 +201,11 @@ final class ParallelDownloader {
         let completeURL: String?
         let baseURL: String?
 
-        init(_ pkginfo: PlistDict) {
-            location = pkginfo["installer_item_location"] as? String
-            hash = pkginfo["installer_item_hash"] as? String
-            completeURL = pkginfo["PackageCompleteURL"] as? String
-            baseURL = pkginfo["PackageURL"] as? String
+        init(_ pkginfo: PkgInfo) {
+            location = pkginfo.installerItemLocation
+            hash = pkginfo.installerItemHash
+            completeURL = pkginfo.packageCompleteURL
+            baseURL = pkginfo.packageURL
         }
 
         /// the file in our cache; different downloads can have the same one
@@ -216,12 +216,12 @@ final class ParallelDownloader {
 
     private struct Item {
         let key: Key
-        let pkginfo: PlistDict
+        let pkginfo: PkgInfo
         /// as it was when processInstall() asked for the download
-        let installInfo: PlistDict
+        let installInfo: InstallInfo
 
         var kBytes: Int {
-            return pkginfo["installer_item_size"] as? Int ?? 0
+            return pkginfo.installerItemSize ?? 0
         }
     }
 
@@ -280,7 +280,7 @@ final class ParallelDownloader {
 
     private func with(
         _ overrides: PendingLowDataOverrides,
-        download: @escaping (PlistDict, PlistDict) throws -> Bool
+        download: @escaping (PkgInfo, InstallInfo) throws -> Bool
     ) -> InstallDownloads {
         var result = downloads
         result.download = download
@@ -379,23 +379,23 @@ final class ParallelDownloader {
     }
 
     /// Records the speed of each download, for the InstallResults output
-    fileprivate func recordSpeeds(in installInfo: inout PlistDict) {
-        guard var managedInstalls = installInfo["managed_installs"] as? [PlistDict] else { return }
+    fileprivate func recordSpeeds(in installInfo: inout InstallInfo) {
+        guard var managedInstalls = installInfo.managedInstalls else { return }
         for item in items {
             guard case let .success(download) = results[item.key],
                   download.isNew, download.seconds > 0, item.kBytes >= 1024,
                   let index = managedInstalls.firstIndex(where: {
                       $0["installer_item"] != nil
-                          && $0["name"] as? String == item.pkginfo["name"] as? String
-                          && $0["version_to_install"] as? String == item.pkginfo["version"] as? String
+                          && $0.name == item.pkginfo.name
+                          && $0.versionToInstall == item.pkginfo.version
                   })
             else {
                 continue
             }
             let kbytesPerSec = Int(Double(item.kBytes) / download.seconds)
-            managedInstalls[index]["download_kbytes_per_sec"] = kbytesPerSec
+            managedInstalls[index].downloadKbytesPerSec = kbytesPerSec
             display.detail("\(item.key.cacheName ?? "") downloaded at \(kbytesPerSec) KB/sec")
         }
-        installInfo["managed_installs"] = managedInstalls
+        installInfo.managedInstalls = managedInstalls
     }
 }

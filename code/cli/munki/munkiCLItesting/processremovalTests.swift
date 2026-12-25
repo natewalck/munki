@@ -84,11 +84,11 @@ extension manifestsTests {
             installInfo: PlistDict = [:],
             download: RemovalDownload = { _, _ in throw FetchError.download(errorCode: -1, description: "unexpected") }
         ) async -> (Bool, PlistDict) {
-            var installInfo = installInfo
+            var installInfo = InstallInfo(installInfo)
             let result = await processRemoval(
                 name, catalogList: catalogs, installInfo: &installInfo, download: download
             )
-            return (result, installInfo)
+            return (result, installInfo.plist)
         }
 
         private func withReceipts<T>(_ pkgids: [String], _ body: () async throws -> T) async rethrows -> T {
@@ -262,7 +262,7 @@ extension manifestsTests {
             seedCatalogs([item("Firefox", "1.0", uninstaller), item("Fonts", "1.0", uninstaller.merging(["requires": ["Firefox"]]) { _, new in new })])
             var downloaded = [String]()
             let (result, installInfo) = await remove("Firefox") { pkginfo, _ in
-                downloaded.append(pkginfo["name"] as? String ?? "")
+                downloaded.append(pkginfo.name ?? "")
                 return true
             }
             #expect(result)

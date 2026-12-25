@@ -20,34 +20,31 @@ private let display = DisplayAndLog.main
 
 /// Looks for item prerequisites (requires and update_for) in the list of skipped items.
 /// Returns a list of matches.
-func itemPrereqsInSkippedItems(currentItem: PlistDict, skippedItems: [PlistDict]) -> [String] {
+func itemPrereqsInSkippedItems(currentItem: InstallInfoItem, skippedItems: [InstallInfoItem]) -> [String] {
     var matchedPrereqs = [String]()
     if skippedItems.isEmpty {
         return matchedPrereqs
     }
-    let name = currentItem["name"] as? String ?? ""
+    let name = currentItem.name ?? ""
     let version = currentItem["version"] as? String ?? ""
     display.debug1("Checking for skipped prerequisites for \(name)-\(version)")
 
     // get list of prerequisites for this item
-    var prerequisites = currentItem["requires"] as? [String] ?? [String]()
-    prerequisites += currentItem["update_for"] as? [String] ?? [String]()
+    let prerequisites = currentItem.prerequisites
     if prerequisites.isEmpty {
         display.debug1("\(name)-\(version) has no prerequisites.")
         return matchedPrereqs
     }
     display.debug1("Prerequisites: \(prerequisites.joined(separator: ", "))")
 
-    // build a dictionary of names and versions of skipped items
-    var skippedItemDict = PlistDict()
+    // the versions of the skipped items, by name
+    var skippedVersions = [String: [String]]()
     for item in skippedItems {
-        if let name = item["name"] as? String {
-            let version = item["version_to_install"] as? String ?? "0.0"
+        if let name = item.name {
+            let version = item.versionToInstall ?? "0.0"
             let normalizedVersion = trimVersionString(version)
             display.debug1("Adding skipped item: \(name)-\(normalizedVersion)")
-            var versions = skippedItemDict[name] as? [String] ?? [String]()
-            versions.append(normalizedVersion)
-            skippedItemDict[name] = versions
+            skippedVersions[name, default: []].append(normalizedVersion)
         }
     }
 
@@ -55,7 +52,7 @@ func itemPrereqsInSkippedItems(currentItem: PlistDict, skippedItems: [PlistDict]
     for prereq in prerequisites {
         let (pName, pVersion) = nameAndVersion(prereq, onlySplitOnHyphens: true)
         display.debug1("Comparing \(pName)-\(pVersion) against skipped items")
-        if let versionsForMatchedName = skippedItemDict[pName] as? [String] {
+        if let versionsForMatchedName = skippedVersions[pName] {
             if !pVersion.isEmpty {
                 let trimmedVersion = trimVersionString(pVersion)
                 if versionsForMatchedName.contains(trimmedVersion) {
@@ -75,33 +72,33 @@ private func cachedItemPath(_ installerItem: String) -> String {
 }
 
 /// Copies the item's items_to_copy from its disk image. If it has none, there's nothing to do.
-private func copyItems(_ item: PlistDict, fromDmg dmgPath: String) async -> Int {
-    guard let itemList = item["items_to_copy"] as? [PlistDict] else { return 0 }
+private func copyItems(_ item: InstallInfoItem, fromDmg dmgPath: String) async -> Int {
+    guard let itemList = item.itemsToCopy else { return 0 }
     return await copyFromDmg(dmgPath: dmgPath, itemList: itemList)
 }
 
 /// Installs the item itself, without running its preinstall and postinstall scripts
-private func installPayload(_ item: PlistDict, installerType: String, installerItemPath: String) async -> InstallOutcome {
+private func installPayload(_ item: InstallInfoItem, installerType: String, installerItemPath: String) async -> InstallOutcome {
     switch installerType {
     case "pkg_install":
-        return await handleApplePackageInstall(pkginfo: item, itemPath: installerItemPath)
+        return await handleApplePackageInstall(item, itemPath: installerItemPath)
     case "copy_from_dmg":
         let exitcode = await copyItems(item, fromDmg: installerItemPath)
         return InstallOutcome(
             exitcode: exitcode,
-            restartNeeded: exitcode == 0 && item["items_to_copy"] is [PlistDict] && requiresRestartForInstall(item)
+            restartNeeded: exitcode == 0 && item.itemsToCopy != nil && requiresRestartForInstall(item)
         )
     case "stage_os_installer":
         let exitcode = await copyItems(item, fromDmg: installerItemPath)
-        if exitcode == 0, item["items_to_copy"] is [PlistDict] {
-            recordStagedOSInstaller(item)
+        if exitcode == 0, item.itemsToCopy != nil {
+            recordStagedOSInstaller(item.plist)
         }
         return InstallOutcome(exitcode: exitcode)
     case "nopkg":
         return InstallOutcome(exitcode: 0, restartNeeded: requiresRestartForInstall(item))
     default:
         // unknown or no longer supported installer type
-        let installerItem = item["installer_item"] as? String ?? ""
+        let installerItem = item.installerItem ?? ""
         if ["appdmg", "apple_update_metadata", "startosinstall", "profile"].contains(installerType) ||
             installerType.hasPrefix("Adobe")
         {
@@ -114,10 +111,10 @@ private func installPayload(_ item: PlistDict, installerType: String, installerI
 }
 
 /// Attempt to install a single item from the installList
-func installItem(_ item: PlistDict) async -> InstallOutcome {
-    let itemName = item["name"] as? String ?? "<unknown>"
-    let installerType = item["installer_type"] as? String ?? "pkg_install"
-    let installerItem = item["installer_item"] as? String ?? ""
+func installItem(_ item: InstallInfoItem) async -> InstallOutcome {
+    let itemName = item.nameOrUnknown
+    let installerType = item.installerType ?? "pkg_install"
+    let installerItem = item.installerItem ?? ""
     let installerItemPath = cachedItemPath(installerItem)
 
     // if installer_type is not nopkg, ensure the payload exists
@@ -135,7 +132,7 @@ func installItem(_ item: PlistDict) async -> InstallOutcome {
     }
 
     if item["preinstall_script"] is String {
-        let retcode = await runEmbeddedScript(name: "preinstall_script", pkginfo: item)
+        let retcode = await runEmbeddedScript(name: "preinstall_script", pkginfo: item.plist)
         if retcode != 0 {
             // if preinstall_script fails, do not proceed
             return InstallOutcome(exitcode: retcode)
@@ -146,7 +143,7 @@ func installItem(_ item: PlistDict) async -> InstallOutcome {
 
     // if install succeeded, look for a postinstall_script to run
     if outcome.exitcode == 0, item["postinstall_script"] is String {
-        let scriptexit = await runEmbeddedScript(name: "postinstall_script", pkginfo: item)
+        let scriptexit = await runEmbeddedScript(name: "postinstall_script", pkginfo: item.plist)
         if scriptexit != 0 {
             // we won't consider postinstall script failures as fatal
             // since the item has been installed via package/disk image
@@ -160,23 +157,23 @@ func installItem(_ item: PlistDict) async -> InstallOutcome {
 /// Returns the reason not to install an item now, or nil if we should install it
 /// - Parameter hasBlockingApps: tests can replace this
 func reasonToSkipInstall(
-    of item: PlistDict,
+    of item: InstallInfoItem,
     mode: InstallMode,
-    skippedInstalls: [PlistDict],
-    hasBlockingApps: (PlistDict) -> Bool = blockingApplicationsRunning
+    skippedInstalls: [InstallInfoItem],
+    hasBlockingApps: (InstallInfoItem) -> Bool = { blockingApplicationsRunning($0.plist) }
 ) -> SkipReason? {
-    let skipping = "Skipping install of \(item.getString(for: "name", fallback: "<unknown>")) because"
-    if item["installer_type"] as? String == "startosinstall" {
+    let skipping = "Skipping install of \(item.visibleName) because"
+    if item.installerType == "startosinstall" {
         return SkipReason(severity: .debug, message: "\(skipping) it's a startosinstall item, which is no longer supported.")
     }
-    if mode == .unattended, !(item["unattended_install"] as? Bool ?? false) {
+    if mode == .unattended, !item.unattendedInstall {
         return SkipReason(severity: .detail, message: "\(skipping) it's not unattended, and we can only do unattended installs at this time.")
     }
     if mode != .everything {
         if hasBlockingApps(item) {
             return SkipReason(severity: .info, message: "\(skipping) blocking applications are running.")
         }
-        let restartAction = item["RestartAction"] as? String ?? "None"
+        let restartAction = item.restartAction ?? "None"
         if restartAction != "None" {
             return SkipReason(severity: .warning, message: "\(skipping) RestartAction is \(restartAction).")
         }
@@ -192,24 +189,24 @@ func reasonToSkipInstall(
 }
 
 /// Should we keep an item's installer in the cache after installing the item?
-func shouldKeepInstaller(for item: PlistDict, laterItems: some Sequence<PlistDict>, skippedInstalls: [PlistDict]) -> Bool {
+func shouldKeepInstaller(for item: InstallInfoItem, laterItems: some Sequence<InstallInfoItem>, skippedInstalls: [InstallInfoItem]) -> Bool {
     // The same installer might be used by more than one item, if there are multiple things
     // being installed with choicesXML files applied to a distribution package or
     // multiple packages being installed from a single DMG
-    let installerItem = item["installer_item"] as? String ?? ""
-    func usesSameInstaller(_ otherItem: PlistDict) -> Bool {
-        return (otherItem["installer_item"] as? String ?? "") == installerItem
+    let installerItem = item.installerItem ?? ""
+    func usesSameInstaller(_ otherItem: InstallInfoItem) -> Bool {
+        return (otherItem.installerItem ?? "") == installerItem
     }
     if laterItems.contains(where: usesSameInstaller) || skippedInstalls.contains(where: usesSameInstaller) {
         return true
     }
     // keep precached OnDemand items in the cache indefinitely
-    return item["precache"] as? Bool ?? false && item["OnDemand"] as? Bool ?? false
+    return item.precache && item.onDemand
 }
 
 /// Removes an item's installer from the cache, if it's still there
-private func removeInstallerFromCache(for item: PlistDict) {
-    let installerItem = item["installer_item"] as? String ?? ""
+private func removeInstallerFromCache(for item: InstallInfoItem) {
+    let installerItem = item.installerItem ?? ""
     if installerItem.isEmpty {
         // its path would be the cache itself
         return
@@ -231,13 +228,13 @@ private func removeInstallerFromCache(for item: PlistDict) {
 /// - Parameter install: installs one item; tests can replace this
 /// - Parameter recordResult: records one item's result; tests can replace this
 func processInstalls(
-    _ installList: [PlistDict],
+    _ installList: [InstallInfoItem],
     mode: InstallMode,
-    install: (PlistDict) async -> InstallOutcome = installItem,
+    install: (InstallInfoItem) async -> InstallOutcome = installItem,
     recordResult: (PlistDict) -> Void = { Report.shared.add(dict: $0, to: "InstallResults") }
-) async -> (restartNeeded: Bool, skipped: [PlistDict]) {
+) async -> (restartNeeded: Bool, skipped: [InstallInfoItem]) {
     var restartNeeded = false
-    var skippedInstalls = [PlistDict]()
+    var skippedInstalls = [InstallInfoItem]()
     for (index, item) in installList.enumerated() {
         if stopRequested() {
             break
@@ -249,9 +246,9 @@ func processInstalls(
             skippedInstalls.append(item)
             continue
         }
-        let itemName = item.getString(for: "name", fallback: "<unknown>")
-        let displayName = item.getString(for: "display_name", fallback: itemName)
-        let versionToInstall = item.getString(for: "version_to_install")
+        let itemName = item.visibleName
+        let displayName = item.visibleDisplayName
+        let versionToInstall = item.versionToInstall ?? ""
 
         // Attempt actual install
         display.majorStatus("Installing \(displayName) (\(index + 1) of \(installList.count))")
@@ -260,7 +257,7 @@ func processInstalls(
 
         // if install was successful and this is a SelfService OnDemand install
         // remove the item from the SelfServeManifest's managed_installs
-        if outcome.exitcode == 0, item["OnDemand"] as? Bool ?? false {
+        if outcome.exitcode == 0, item.onDemand {
             removeFromSelfServeInstalls(itemName)
         }
 
@@ -276,14 +273,14 @@ func processInstalls(
 
         recordResult([
             "display_name": displayName,
-            "name": item["name"] as? String ?? "<unknown>",
+            "name": item.nameOrUnknown,
             "version": versionToInstall,
             "applesus": false,
             "status": outcome.exitcode,
             "time": Date(),
             // note, if a machine is put to sleep during the install this time may be inaccurate.
             "duration_seconds": Int(Date().timeIntervalSince(startTime)),
-            "download_kbytes_per_sec": item["download_kbytes_per_sec"] as? Int ?? 0,
+            "download_kbytes_per_sec": item.downloadKbytesPerSec ?? 0,
             "unattended": mode == .unattended,
         ])
 

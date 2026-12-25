@@ -44,6 +44,37 @@ extension ManifestError: LocalizedError {
     }
 }
 
+/// A manifest, or an item in a manifest's `conditional_items`, which has the same keys and a
+/// condition
+struct Manifest: PlistRecord {
+    var plist: PlistDict
+
+    init(_ plist: PlistDict) {
+        self.plist = plist
+    }
+
+    var catalogs: [String]? { strings("catalogs") }
+    var includedManifests: [String]? { strings("included_manifests") }
+    var conditionalItems: [Manifest]? { records("conditional_items") }
+    /// only in conditional items
+    var condition: String? { string("condition") }
+
+    var managedInstalls: [String]? {
+        get { strings("managed_installs") }
+        set { plist["managed_installs"] = newValue }
+    }
+
+    var managedUninstalls: [String]? {
+        get { strings("managed_uninstalls") }
+        set { plist["managed_uninstalls"] = newValue }
+    }
+
+    var defaultInstalls: [String]? {
+        get { strings("default_installs") }
+        set { plist["default_installs"] = newValue }
+    }
+}
+
 /// a Singleton class to track manifest name -> local path
 class Manifests {
     static let shared = Manifests()
@@ -282,12 +313,12 @@ func cleanUpManifests() {
     cleanUpDir(manifestDir, keeping: keepList)
 }
 
-/// Reads a manifest file, returns a dictionary.
-func manifestData(_ path: String) -> PlistDict? {
+/// Reads a manifest file
+func manifestData(_ path: String) -> Manifest? {
     if pathExists(path) {
         do {
             if let plist = try readPlist(fromFile: path) as? PlistDict {
-                return plist
+                return Manifest(plist)
             } else {
                 // could not coerce to correct format
                 display.error("\(path) is the wrong format")
@@ -330,7 +361,7 @@ func removeItemFromSelfServeSection(itemname: String, section: String) {
         return
     }
     // section should be a list of strings
-    guard var sectionContents = manifest[section] as? [String] else {
+    guard var sectionContents = manifest.strings(section) else {
         display.debug1("\(manifestPath): missing or invalid \(section)")
         return
     }
@@ -339,7 +370,7 @@ func removeItemFromSelfServeSection(itemname: String, section: String) {
     }
     manifest[section] = sectionContents
     do {
-        try writePlist(manifest, toFile: manifestPath)
+        try writePlist(manifest.plist, toFile: manifestPath)
     } catch {
         display.debug1("Error writing \(manifestPath): \(error.localizedDescription)")
     }
@@ -367,18 +398,18 @@ func removeFromSelfServeUninstalls(_ itemName: String) {
 /// chain, or is this manifest's own name, is a circular reference, so it is
 /// skipped with a warning.
 ///
-/// manifest can be a path to a manifest file or a dictionary object.
+/// There is another version of this function that takes the path of a manifest file.
 func processManifest(
-    _ manifestdata: PlistDict,
+    _ manifest: Manifest,
     forKey key: String,
-    installInfo: inout PlistDict,
+    installInfo: inout InstallInfo,
     parentCatalogs: [String] = [],
     manifestName: String? = nil,
     includeChain: [String] = [],
     downloads: InstallDownloads = InstallDownloads()
 ) async throws {
     let displayName = manifestName ?? "embedded manifest"
-    let manifestCatalogs = manifestdata["catalogs"] as? [String] ?? []
+    let manifestCatalogs = manifest.catalogs ?? []
     var catalogList = [String]()
     if !manifestCatalogs.isEmpty {
         catalogList = manifestCatalogs
@@ -400,7 +431,7 @@ func processManifest(
     }
 
     // process all included manifests first
-    for includedManifestName in manifestdata["included_manifests"] as? [String] ?? [] {
+    for includedManifestName in manifest.includedManifests ?? [] {
         if includedManifestName.isEmpty {
             continue
         }
@@ -424,14 +455,14 @@ func processManifest(
     }
 
     // process conditional items
-    if let conditionalItems = manifestdata["conditional_items"] as? [PlistDict] {
+    if let conditionalItems = manifest.conditionalItems {
         display.debug1("** Processing conditional_items in \(displayName)")
         // conditionalitems should be an array of dicts
         // each dict has a predicate; the rest consists of the
         // same keys as a manifest
         for item in conditionalItems {
-            guard let predicate = item["condition"] as? String else {
-                display.warning("Missing predicate for conditional_item \(item)")
+            guard let predicate = item.condition else {
+                display.warning("Missing predicate for conditional_item \(item.plist)")
                 continue
             }
             if await predicateEvaluatesAsTrue(
@@ -453,17 +484,14 @@ func processManifest(
     }
 
     if key == "default_installs",
-       let itemList = manifestdata[key] as? [String]
+       let itemList = manifest.strings(key)
     {
         processDefaultInstalls(itemList)
     } else if key == "featured_items",
-              let itemList = manifestdata[key] as? [String]
+              let itemList = manifest.strings(key)
     {
-        var featuredItems = installInfo["featured_items"] as? [String] ?? []
-        featuredItems += itemList
-        featuredItems = Array(Set(featuredItems))
-        installInfo["featured_items"] = featuredItems
-    } else if let itemList = manifestdata[key] as? [String] {
+        installInfo.featuredItems = Array(Set(installInfo.featuredItems + itemList))
+    } else if let itemList = manifest.strings(key) {
         for item in itemList {
             if stopRequested() {
                 return // or throw?
@@ -515,7 +543,7 @@ func processManifest(
 func processManifest(
     atPath manifestPath: String,
     forKey key: String,
-    installInfo: inout PlistDict,
+    installInfo: inout InstallInfo,
     parentCatalogs: [String] = [],
     manifestName: String? = nil,
     includeChain: [String] = [],
@@ -523,9 +551,9 @@ func processManifest(
 ) async throws {
     let name = manifestName ?? pathBaseName(manifestPath)
     display.debug1("** Processing manifest \(name) for \(key)")
-    if let manifestdata = manifestData(manifestPath) {
+    if let manifest = manifestData(manifestPath) {
         try await processManifest(
-            manifestdata,
+            manifest,
             forKey: key,
             installInfo: &installInfo,
             parentCatalogs: parentCatalogs,

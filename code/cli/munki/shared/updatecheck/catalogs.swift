@@ -128,14 +128,14 @@ func deploymentReportEntries() -> [PlistDict] {
 /// it includes this machine. The report entry is nil if there's no deployment or it's invalid,
 /// since an invalid one has no percents to report.
 func evaluateDeployment(
-    _ item: PlistDict,
+    _ item: PkgInfo,
     machine: PlistDict
 ) -> (rejection: String?, reportEntry: PlistDict?) {
     guard item["deployment"] != nil else {
         return (nil, nil)
     }
-    let name = item["name"] as? String ?? "<unknown>"
-    let version = item["version"] as? String ?? "<unknown>"
+    let name = item.nameOrUnknown
+    let version = item.versionOrUnknown
     let deployment: Deployment
     do {
         deployment = try Deployment(item["deployment"])
@@ -169,7 +169,7 @@ func evaluateDeployment(
 
 /// The items in a catalog, with indexes to look them up quickly
 struct CatalogDB {
-    let items: [PlistDict]
+    let items: [PkgInfo]
     /// positions in items, by name and then by version
     fileprivate(set) var named = [String: [String: [Int]]]()
     /// names of the items that are updates, by what they are an update_for
@@ -180,22 +180,17 @@ struct CatalogDB {
 
 /// Indexes the items in a catalog
 func makeCatalogDB(_ catalogItems: [PlistDict]) -> CatalogDB {
-    var catalogDB = CatalogDB(items: catalogItems)
-    for (index, item) in catalogItems.enumerated() {
-        let itemName = item["name"] as? String
-        if let updateFor = item["update_for"] {
-            // fix possible admin errors where 'update_for' is a string instead of a list of strings
-            let targets = (updateFor as? String).map { [$0] } ?? updateFor as? [String] ?? []
-            for target in targets {
-                catalogDB.updaterNames[target, default: []].append(itemName ?? "")
-            }
+    var catalogDB = CatalogDB(items: catalogItems.map { PkgInfo($0) })
+    for (index, item) in catalogDB.items.enumerated() {
+        for target in item.updateFor {
+            catalogDB.updaterNames[target, default: []].append(item.name ?? "")
         }
-        if let itemName, !itemName.isEmpty, item["autoremove"] as? Bool ?? false {
+        if let itemName = item.name, !itemName.isEmpty, item.autoremove {
             catalogDB.autoremoveNames.append(itemName)
         }
 
-        guard let itemName, let itemVersion = item["version"] as? String else {
-            display.warning("Bad pkginfo: \(item)")
+        guard let itemName = item.name, let itemVersion = item.version else {
+            display.warning("Bad pkginfo: \(item.plist)")
             continue
         }
         // normalize the version, and unicode normalize the name
@@ -219,12 +214,12 @@ private func unique(_ names: [String]) -> [String] {
 /// Returns:
 ///    list of pkginfo items; sorted with newest version first. No precedence
 ///    is given to catalog order.
-func getAllItemsWithName(_ name: String, catalogList: [String]) -> [PlistDict] {
-    var itemList = [PlistDict]()
+func getAllItemsWithName(_ name: String, catalogList: [String]) -> [PkgInfo] {
+    var itemList = [PkgInfo]()
     let itemName = nameAndVersion(name, onlySplitOnHyphens: true).0
 
     display.debug1("Looking for all items matching: \(name)")
-    // PlistDict (aka [String: Any]) is not hashable, so we compare encoded representations
+    // PkgInfo is not hashable, so we compare encoded representations
     var addedItems = Set<Data>()
     for catalogName in catalogList {
         guard let catalogDB = Catalogs.shared.get(catalogName),
@@ -236,20 +231,19 @@ func getAllItemsWithName(_ name: String, catalogList: [String]) -> [PlistDict] {
             let item = catalogDB.items[index]
             // an item that can't be encoded is really unlikely, but if it happens
             // we just don't add it
-            guard let itemEncoded = try? plistToData(item),
+            guard let itemEncoded = try? plistToData(item.plist),
                   addedItems.insert(itemEncoded).inserted
             else {
                 continue
             }
-            let version = item["version"] as? String ?? "<unknown>"
-            display.debug1("Adding item \(itemName), version \(version) from catalog \(catalogName)...")
+            display.debug1("Adding item \(itemName), version \(item.versionOrUnknown) from catalog \(catalogName)...")
             itemList.append(item)
         }
     }
 
     // sort itemList so latest is first
     itemList.sort {
-        MunkiVersion($0["version"] as? String ?? "") > MunkiVersion($1["version"] as? String ?? "")
+        MunkiVersion($0.version ?? "") > MunkiVersion($1.version ?? "")
     }
 
     return itemList
@@ -261,12 +255,11 @@ func getAllItemsWithName(_ name: String, catalogList: [String]) -> [PlistDict] {
 /// that is supposed to be installed.
 /// Then filters against the removals list, which contains all the removals
 /// that have already been processed.
-func getAutoRemovalItems(installInfo: PlistDict, catalogList: [String]) -> [String] {
-    let processedInstalls = installInfo["processed_installs"] as? [String] ?? []
-    let managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
-    let processedNames = Set(processedInstalls.map { nameAndVersion($0, onlySplitOnHyphens: true).0 })
-        .union(managedInstalls.map { $0["name"] as? String ?? "" })
-        .union(installInfo["processed_uninstalls"] as? [String] ?? [])
+func getAutoRemovalItems(installInfo: InstallInfo, catalogList: [String]) -> [String] {
+    let managedInstalls = installInfo.managedInstalls ?? []
+    let processedNames = Set(installInfo.processedInstalls.map { nameAndVersion($0, onlySplitOnHyphens: true).0 })
+        .union(managedInstalls.map { $0.name ?? "" })
+        .union(installInfo.processedUninstalls)
     return catalogList
         .flatMap { Catalogs.shared.get($0)?.autoremoveNames ?? [] }
         .filter { !processedNames.contains($0) }
@@ -367,23 +360,19 @@ func analyzeInstalledPkgs() async -> InstalledPkgsAnalysis {
 
 private func analyzeInstalledPkgs(
     _ installedPkgs: [String: String],
-    catalogItems: [PlistDict]
+    catalogItems: [PkgInfo]
 ) -> InstalledPkgsAnalysis {
     // all receipts (pkgids) we know about, for each item name
     var pkgidsForName = [String: [String]]()
     // the versions of each receipt, by the names of the items that have it
     var namesForPkgid = [String: [String: [String]]]()
     for item in catalogItems {
-        guard let name = item["name"] as? String,
-              let receipts = item["receipts"] as? [PlistDict]
-        else {
+        guard let name = item.name, let receipts = item.receipts else {
             continue
         }
         var pkgids = pkgidsForName[name] ?? []
         for receipt in receipts {
-            guard let pkgid = receipt["packageid"] as? String,
-                  let version = receipt["version"] as? String
-            else {
+            guard let pkgid = receipt.packageid, let version = receipt.version else {
                 continue
             }
             if namesForPkgid[pkgid]?[name] == nil {
@@ -448,22 +437,22 @@ func getItemDetail(
     version itemVersion: String = "",
     skipMinimumOSCheck: Bool = false,
     suppressWarnings: Bool = false
-) async -> PlistDict? {
+) async -> PkgInfo? {
     var rejectedItems = [String]()
     let machine = await getMachineFacts()
 
     // Returns a boolean to indicate if the current Munki version is high
     // enough to install this item. If not, also adds the failure reason to
     // the rejected_items list.
-    func munkiVersionOK(_ item: PlistDict) -> Bool {
-        guard let name = item["name"] as? String,
-              let version = item["version"] as? String,
+    func munkiVersionOK(_ item: PkgInfo) -> Bool {
+        guard let name = item.name,
+              let version = item.version,
               let munkiVersion = machine["munki_version"] as? String
         else {
             display.error("Unexpected error getting item name or version or getting Munki version")
             return false
         }
-        if let minimumMunkiVersion = item["minimum_munki_version"] as? String {
+        if let minimumMunkiVersion = item.minimumMunkiVersion {
             display.debug1("Considering item \(name), version \(version) with minimum Munki version required: \(minimumMunkiVersion)")
             display.debug1("Our Munki version is \(munkiVersion)")
             if MunkiVersion(munkiVersion) < MunkiVersion(minimumMunkiVersion) {
@@ -480,9 +469,9 @@ func getItemDetail(
     // the current OS. If not, also adds the failure reason to the
     // rejected_items list. If skipMinimumOSCheck is true, skips the minimum os
     // version check.
-    func osVersionOK(_ item: PlistDict) -> Bool {
-        guard let name = item["name"] as? String,
-              let version = item["version"] as? String,
+    func osVersionOK(_ item: PkgInfo) -> Bool {
+        guard let name = item.name,
+              let version = item.version,
               let osVersion = machine["os_vers"] as? String
         else {
             display.error("Unexpected error getting item name or version or getting OS version")
@@ -490,7 +479,7 @@ func getItemDetail(
         }
         // Is the current OS version >= minimum_os_version for the item?
         if !skipMinimumOSCheck,
-           let minimumOSVersion = item["minimum_os_version"] as? String,
+           let minimumOSVersion = item.minimumOSVersion,
            !minimumOSVersion.isEmpty
         {
             display.debug1("Considering item \(name), version \(version) with minimum os version required \(minimumOSVersion)")
@@ -503,7 +492,7 @@ func getItemDetail(
             }
         }
         // current OS version <= maximum_os_version?
-        if let maximumOSVersion = item["maximum_os_version"] as? String,
+        if let maximumOSVersion = item.maximumOSVersion,
            !maximumOSVersion.isEmpty
         {
             display.debug1("Considering item \(name), version \(version) with maximum os version required \(maximumOSVersion)")
@@ -521,15 +510,15 @@ func getItemDetail(
     // Returns a boolean to indicate if the item is ok to install under
     // the current CPU architecture. If not, also adds the failure reason to
     // the rejected_items list.
-    func cpuArchOK(_ item: PlistDict) -> Bool {
-        guard let name = item["name"] as? String,
-              let version = item["version"] as? String,
+    func cpuArchOK(_ item: PkgInfo) -> Bool {
+        guard let name = item.name,
+              let version = item.version,
               let currentArch = machine["arch"] as? String
         else {
             display.error("Unexpected error getting item name or version or getting machine architecture")
             return false
         }
-        if let supportedArchitectures = item["supported_architectures"] as? [String],
+        if let supportedArchitectures = item.supportedArchitectures,
            !supportedArchitectures.isEmpty
         {
             display.debug1("Considering item \(name), version \(version) with supported architectures: \(supportedArchitectures)")
@@ -556,14 +545,14 @@ func getItemDetail(
     // Returns a boolean to indicate if an installable_condition predicate
     // in the current item passes. If not, also adds the failure reason to
     // the rejected_items list.
-    func installableConditionOK(_ item: PlistDict) async -> Bool {
-        guard let name = item["name"] as? String,
-              let version = item["version"] as? String
+    func installableConditionOK(_ item: PkgInfo) async -> Bool {
+        guard let name = item.name,
+              let version = item.version
         else {
             display.error("Unexpected error getting item name or version")
             return false
         }
-        if let installableCondition = item["installable_condition"] as? String {
+        if let installableCondition = item.installableCondition {
             let infoObject = await predicateInfoObject()
             if !predicateEvaluatesAsTrue(installableCondition, infoObject: infoObject) {
                 rejectedItems.append(
@@ -578,10 +567,10 @@ func getItemDetail(
     /// Returns a boolean to indicate if this machine can use the item under
     /// its deployment, if any. If not, also adds the failure reason to the
     /// rejected_items list.
-    func deploymentOK(_ item: PlistDict) -> Bool {
+    func deploymentOK(_ item: PkgInfo) -> Bool {
         let (rejection, reportEntry) = evaluateDeployment(item, machine: machine)
         if let reportEntry {
-            let entryKey = "\(item["name"] as? String ?? "") \(item["version"] as? String ?? "")"
+            let entryKey = "\(item.name ?? "") \(item.version ?? "")"
             DeploymentRecords.shared.reportEntries[entryKey] = reportEntry
         }
         if let rejection {
@@ -640,7 +629,7 @@ func getItemDetail(
                    await installableConditionOK(item),
                    deploymentOK(item)
                 {
-                    display.debug1("Found \(item["name"] as? String ?? "<unknown>"), version \(item["version"] as? String ?? "<unknown>") in catalog \(catalogName)")
+                    display.debug1("Found \(item.nameOrUnknown), version \(item.versionOrUnknown) in catalog \(catalogName)")
                     return item
                 }
             }

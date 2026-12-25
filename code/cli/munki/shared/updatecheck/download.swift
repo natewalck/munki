@@ -28,8 +28,8 @@ func getDownloadCachePath(_ urlString: String) -> String {
 
 /// Determine if there is enough disk space to download and install the installer item.
 func enoughDiskSpaceFor(
-    _ item: PlistDict,
-    installList: [PlistDict] = [],
+    _ item: PkgInfo,
+    installList: [InstallInfoItem] = [],
     uninstalling: Bool = false,
     warn: Bool = true,
     precaching: Bool = false,
@@ -38,19 +38,19 @@ func enoughDiskSpaceFor(
     // fudgefactor is 100MB
     let fudgefactor = 102_400 // KBytes
     var alreadyDownloadedSize = 0
-    if let installerItemLocation = item["installer_item_location"] as? String {
+    if let installerItemLocation = item.installerItemLocation {
         let downloadedPath = getDownloadCachePath(installerItemLocation)
         if pathExists(downloadedPath) {
             alreadyDownloadedSize = getSize(downloadedPath) / 1024 // KBytes
         }
     }
     display.debug2("\tAlready downloaded size: \(alreadyDownloadedSize)KB")
-    var installerItemSize = item["installer_item_size"] as? Int ?? 0 // KBytes
-    var installedSize = item["installed_size"] as? Int ?? installerItemSize // KBytes
+    var installerItemSize = item.installerItemSize ?? 0 // KBytes
+    var installedSize = item.installedSize ?? installerItemSize // KBytes
     if uninstalling {
         installedSize = 0
         installerItemSize = 0
-        if let uninstallerItemSize = item["uninstaller_item_size"] as? Int {
+        if let uninstallerItemSize = item.uninstallerItemSize {
             installerItemSize = uninstallerItemSize // KBytes
         }
     }
@@ -66,10 +66,10 @@ func enoughDiskSpaceFor(
     for additionalItem in installList {
         // subtract space needed for other items that are to be installed
         if additionalItem["installer_item"] != nil,
-           let installedSize = additionalItem["installed_size"] as? Int
+           let installedSize = additionalItem.installedSize
         {
             additionalItemSpace += installedSize
-            if let name = additionalItem["name"] as? String {
+            if let name = additionalItem.name {
                 display.debug2("\tSubtracting \(installedSize)KB needed for \(name)...")
             }
         }
@@ -80,7 +80,12 @@ func enoughDiskSpaceFor(
     if diskSpaceNeeded > diskSpace, !precaching {
         // try to clear space by deleting some precached items
         display.debug2("\tAttempting to free up space by clearing precached items...")
-        uncache(diskSpaceNeeded - diskSpace)
+        var keepNames = installList.compactMap { $0.installerItem }
+        if let installerItemLocation = item.installerItemLocation {
+            // (the item we're checking space for; when it's precached we want what we have)
+            keepNames.append(baseName(installerItemLocation))
+        }
+        uncache(diskSpaceNeeded - diskSpace, keeping: keepNames)
         // now re-calc
         diskSpace = availableDiskSpace() - additionalItemSpace
         display.debug2("\tAvailable disk space after clearing precached items: \(diskSpace)KB")
@@ -92,7 +97,7 @@ func enoughDiskSpaceFor(
 
     // we don't have enough space
     if warn {
-        let itemName = item["name"] as? String ?? "<unknown>"
+        let itemName = item.nameOrUnknown
         if uninstalling {
             display.warning("There is insufficient disk space to download the uninstaller for \(itemName)")
         } else {
@@ -107,17 +112,17 @@ func enoughDiskSpaceFor(
 /// Returns true if the item was downloaded, false if it was already cached.
 /// Throws an error if there are issues
 func downloadInstallerItem(
-    _ item: PlistDict,
-    installInfo: PlistDict,
+    _ item: PkgInfo,
+    installInfo: InstallInfo,
     uninstalling: Bool = false,
     precaching: Bool = false
 ) throws -> Bool {
-    let downloadItemKey = if uninstalling, item.keys.contains("uninstaller_item_location") {
+    let downloadItemKey = if uninstalling, item["uninstaller_item_location"] != nil {
         "uninstaller_item_location"
     } else {
         "installer_item_location"
     }
-    let itemHashKey = if uninstalling, item.keys.contains("uninstaller_item_location") {
+    let itemHashKey = if uninstalling, item["uninstaller_item_location"] != nil {
         "uninstaller_item_hash"
     } else {
         "installer_item_hash"
@@ -132,9 +137,9 @@ func downloadInstallerItem(
     // pkginfos support two keys that can essentially override the
     // normal URL generation for Munki repo items. But they are not
     // commonly used.
-    let alternatePkgURL: String = if let packageCompleteURL = item["PackageCompleteURL"] as? String {
+    let alternatePkgURL: String = if let packageCompleteURL = item.packageCompleteURL {
         packageCompleteURL
-    } else if let packageURL = item["PackageURL"] as? String {
+    } else if let packageURL = item.packageURL {
         composedURLWithBase(packageURL, adding: location)
     } else {
         ""
@@ -151,10 +156,9 @@ func downloadInstallerItem(
 
     if !pathExists(destinationPath) {
         // check to see if there is enough free space to download and install
-        let installList = installInfo["managed_installs"] as? [PlistDict] ?? []
         if !enoughDiskSpaceFor(
             item,
-            installList: installList,
+            installList: installInfo.managedInstalls ?? [],
             uninstalling: uninstalling,
             precaching: precaching
         ) {
@@ -217,17 +221,14 @@ func getIconHashes() -> [String: String] {
 }
 
 /// Attempts to download icons (actually image files) for items in itemList
-func downloadIcons(_ itemList: [PlistDict]) {
+func downloadIcons(_ itemList: [InstallInfoItem]) {
     var iconsToKeep = [String]()
     let iconsDir = managedInstallsDir(subpath: "icons")
     let iconHashes = getIconHashes()
     let supportedIconExtensions = ["bmp", "gif", "icns", "jpg", "jpeg", "png", "psd", "tga", "tif", "tiff", "yuv"]
 
     for item in itemList {
-        var iconName = item.getString(
-            for: "icon_name",
-            fallback: item.getString(for: "name", fallback: "<unknown>")
-        )
+        var iconName = item.plist.getString(for: "icon_name", fallback: item.visibleName)
         if !supportedIconExtensions.contains((iconName as NSString).pathExtension) {
             iconName += ".png"
         }
@@ -264,10 +265,7 @@ func downloadIcons(_ itemList: [PlistDict]) {
                 // download this icon
                 continue
             }
-            let itemName = item.getString(
-                for: "display_name",
-                fallback: item.getString(for: "name", fallback: "<unknown>")
-            )
+            let itemName = item.visibleDisplayName
             do {
                 _ = try fetchMunkiResource(
                     kind: .icon,
@@ -365,15 +363,10 @@ func downloadCatalog(_ catalogName: String) -> String? {
 
 /// Returns a list of items from InstallInfo.plist's optional_installs
 /// that have precache=true and (installed=false or needs_update=true)
-private func itemsToPrecache(_ installInfo: PlistDict) -> [PlistDict] {
-    if let optionalInstalls = installInfo["optional_installs"] as? [PlistDict] {
-        return optionalInstalls.filter {
-            ($0["precache"] as? Bool ?? false) &&
-                (($0["installed"] as? Bool ?? false) ||
-                    ($0["needs_update"] as? Bool ?? false))
-        }
+func itemsToPrecache(_ installInfo: InstallInfo) -> [InstallInfoItem] {
+    return (installInfo.optionalInstalls ?? []).filter {
+        $0.precache && (!$0.installed || $0.needsUpdate)
     }
-    return [PlistDict]()
 }
 
 /// Download any applicable precache items into our Cache folder
@@ -392,34 +385,55 @@ func precache() {
     for item in itemsToPrecache(installInfo) {
         do {
             _ = try downloadInstallerItem(
-                item, installInfo: installInfo, precaching: true
+                PkgInfo(item.plist), installInfo: installInfo, precaching: true
             )
         } catch {
-            let itemName = item["name"] as? String ?? "<unknown>"
-            display.warning("Failed to precache the installer for \(itemName) because \(error.localizedDescription)")
+            display.warning("Failed to precache the installer for \(item.nameOrUnknown) because \(error.localizedDescription)")
         }
     }
     display.info("###   Ending precaching session   ###")
 }
 
-/// Discard precached items to free up space for managed installs
-func uncache(_ spaceNeededInKB: Int) {
+/// Discard precached items to free up space for managed installs.
+/// `keeping` is the names of installer items that must not be discarded, such as those in the
+/// list of items we are about to install, which are needed even if they were precached.
+/// (Anything in the managed_installs of the InstallInfo.plist on disk is kept as well.)
+func uncache(_ spaceNeededInKB: Int, keeping keepNames: [String] = []) {
     guard let installInfo = getInstallInfo() else {
         return
     }
+    let plannedInstalls = (installInfo.managedInstalls ?? []).compactMap { $0.installerItem }
+    discardPrecachedItems(
+        spaceNeededInKB,
+        installInfo: installInfo,
+        cacheDir: managedInstallsDir(subpath: "Cache"),
+        keeping: keepNames + plannedInstalls
+    )
+}
+
+/// Deletes precached installers from `cacheDir`, smallest first, until `spaceNeededInKB` is freed.
+/// Nothing is deleted if that much can't be freed, or if the item is in `keepNames`.
+func discardPrecachedItems(
+    _ spaceNeededInKB: Int,
+    installInfo: InstallInfo,
+    cacheDir: String,
+    keeping keepNames: [String] = []
+) {
     // make a list of names of precachable items
     let precachableItems = itemsToPrecache(installInfo).filter {
         $0["installer_item_location"] != nil
     }.map {
-        $0["installer_item_location"] as? String ?? ""
+        $0.installerItemLocation ?? ""
     }.map {
         ($0 as NSString).lastPathComponent
+    }.filter {
+        // not the ones we plan to install
+        !keepNames.contains($0)
     }
     if precachableItems.isEmpty {
         return
     }
 
-    let cacheDir = managedInstallsDir(subpath: "Cache")
     let itemsInCache = (try? FileManager.default.contentsOfDirectory(atPath: cacheDir)) ?? [String]()
     // now filter our list to items actually downloaded
     let precachedItems = precachableItems.filter {
@@ -473,7 +487,7 @@ let PRECACHING_AGENT_LABEL = "com.googlecode.munki.precache_agent"
 /// Kick off a run of our precaching agent, which allows the precaching to
 /// run in the background after a normal Munki run
 func startPrecachingAgent() {
-    if itemsToPrecache(getInstallInfo() ?? PlistDict()).isEmpty {
+    if itemsToPrecache(getInstallInfo() ?? [:]).isEmpty {
         // nothing to precache
         display.debug1("Nothing found to precache.")
         return

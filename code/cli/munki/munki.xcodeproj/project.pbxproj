@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C5CA7C022F3E58D80029A293 /* pkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7C002F3E58D80029A293 /* pkginfo.swift */; };
+		C5CA7C032F3E58D80029A293 /* pkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7C002F3E58D80029A293 /* pkginfo.swift */; };
+		C5CA7C042F3E58D80029A293 /* pkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7C002F3E58D80029A293 /* pkginfo.swift */; };
+		C5CA7C052F3E58D80029A293 /* pkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7C002F3E58D80029A293 /* pkginfo.swift */; };
+		C5CA7C062F3E58D80029A293 /* pkginfoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7C012F3E58D80029A293 /* pkginfoTests.swift */; };
 		09F71AB7CE8B63172BD55302 /* networkconditions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 033045629272F3646E39608C /* networkconditions.swift */; };
 		8972AAAED592738E565ED67B /* networkconditions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 033045629272F3646E39608C /* networkconditions.swift */; };
 		C0011CAC2C7A64F30004ED70 /* Predicates.m in Sources */ = {isa = PBXBuildFile; fileRef = C0011CAB2C7A64F30004ED70 /* Predicates.m */; };
@@ -976,6 +981,8 @@
 		C07A6FA52C2A82B400090743 /* managedsoftwareupdate */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = managedsoftwareupdate; sourceTree = BUILT_PRODUCTS_DIR; };
 		C07A6FA82C2A82B400090743 /* managedsoftwareupdate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = managedsoftwareupdate.swift; sourceTree = "<group>"; };
 		C07A6FAF2C2B22A400090743 /* prefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = prefs.swift; sourceTree = "<group>"; };
+		C5CA7C002F3E58D80029A293 /* pkginfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = pkginfo.swift; sourceTree = "<group>"; };
+		C5CA7C012F3E58D80029A293 /* pkginfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = pkginfoTests.swift; sourceTree = "<group>"; };
 		C07A6FB12C2B22D300090743 /* constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = constants.swift; sourceTree = "<group>"; };
 		C07A6FB72C2B5ADE00090743 /* munkitester */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = munkitester; sourceTree = BUILT_PRODUCTS_DIR; };
 		C07A6FB92C2B5ADE00090743 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
@@ -1477,6 +1484,7 @@
 				C0209B882C63DDF1007664A0 /* info.swift */,
 				C043ED212C483ED40047C025 /* installer */,
 				C07A9D992C83DDD000D5D4B2 /* installinfo.swift */,
+				C5CA7C002F3E58D80029A293 /* pkginfo.swift */,
 				C0C4091C2D86548800704005 /* keychain.swift */,
 				C008A0502D18BB780073ADBA /* launchd.swift */,
 				C0D9C2562C5D391C0019A067 /* LaunchdJob.swift */,
@@ -1640,6 +1648,7 @@
 				C5CA7A012F3E58D80029A293 /* catalogsTests.swift */,
 				C5CA7A032F3E58D80029A293 /* processremovalTests.swift */,
 				C5CA7B012F3E58D80029A293 /* updatecheckTests.swift */,
+				C5CA7C012F3E58D80029A293 /* pkginfoTests.swift */,
 				C0AD96FD2F3E58D80029A293 /* clientcertsTests.swift */,
 				C0AD961B2F3E58D80029A293 /* compareTests.swift */,
 				C0AD961C2F3E58D80029A293 /* downloadTests.swift */,
@@ -2428,6 +2437,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C5CA7C022F3E58D80029A293 /* pkginfo.swift in Sources */,
 				C0684E4F2DC5903E0091E774 /* osinstaller.swift in Sources */,
 				C0684DF92DBFE3D70091E774 /* scriptutils.swift in Sources */,
 				C0684DE72DBFDE0C0091E774 /* version.swift in Sources */,
@@ -2497,6 +2507,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C5CA7C062F3E58D80029A293 /* pkginfoTests.swift in Sources */,
+				C5CA7C032F3E58D80029A293 /* pkginfo.swift in Sources */,
 				C06E5A000000000000000014 /* UNIXProcessInfo.swift in Sources */,
 				C06E5A000000000000000013 /* processes.swift in Sources */,
 				C06E5A000000000000000012 /* BlockingApplications.swift in Sources */,
@@ -2636,6 +2648,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C5CA7C042F3E58D80029A293 /* pkginfo.swift in Sources */,
 				C06E5A00000000000000000A /* receiptdb.swift in Sources */,
 				C06E5A000000000000000006 /* removals.swift in Sources */,
 				C06E5A000000000000000002 /* installs.swift in Sources */,
@@ -2726,6 +2739,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C5CA7C052F3E58D80029A293 /* pkginfo.swift in Sources */,
 				C06E5A00000000000000000B /* receiptdb.swift in Sources */,
 				C06E5A000000000000000007 /* removals.swift in Sources */,
 				C06E5A000000000000000003 /* installs.swift in Sources */,

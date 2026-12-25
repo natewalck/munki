@@ -49,7 +49,7 @@ private final class FakeServer {
     }
 }
 
-private func pkg(_ name: String, location: String? = nil, size: Int = 2048) -> PlistDict {
+private func pkg(_ name: String, location: String? = nil, size: Int = 2048) -> PkgInfo {
     return [
         "name": name,
         "version": "1.0",
@@ -65,12 +65,12 @@ extension manifestsTests {
         /// the resulting installInfo and the number of runs. An item is left out if
         /// its download fails.
         private func process(
-            _ items: [PlistDict],
+            _ items: [PkgInfo],
             server: FakeServer,
             limit: Int,
             hasSpace: @escaping ParallelDownloader.SpaceCheck = { _, _, _ in true }
         ) async throws -> (installInfo: PlistDict, runs: Int) {
-            var installInfo: PlistDict = ["managed_installs": [["name": "Earlier"]]]
+            var installInfo: InstallInfo = ["managed_installs": [["name": "Earlier"]]]
             var runs = 0
             try await processWithParallelDownloads(
                 installInfo: &installInfo,
@@ -80,18 +80,18 @@ extension manifestsTests {
             ) { installInfo, downloads in
                 runs += 1
                 for item in items {
-                    downloads.removeLowDataOverride(item["name"] as? String ?? "")
+                    downloads.removeLowDataOverride(item.name ?? "")
                     guard (try? downloads.download(item, installInfo)) != nil else { continue }
                     var managedInstalls = installInfo["managed_installs"] as? [PlistDict] ?? []
                     managedInstalls.append([
-                        "name": item["name"] ?? "",
+                        "name": item.name ?? "",
                         "version_to_install": "1.0",
-                        "installer_item": baseName(item["installer_item_location"] as? String ?? ""),
+                        "installer_item": baseName(item.installerItemLocation ?? ""),
                     ])
                     installInfo["managed_installs"] = managedInstalls
                 }
             }
-            return (installInfo, runs)
+            return (installInfo.plist, runs)
         }
 
         private func names(_ installInfo: PlistDict) -> [String] {
