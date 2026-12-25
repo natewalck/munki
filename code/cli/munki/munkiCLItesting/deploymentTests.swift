@@ -653,13 +653,15 @@ struct DeployPercentHashTests {
 /// C02ABC123DEF's package_deploy_percent is 36 for Firefox and 73 for Zoom.
 private let testSerial = "C02ABC123DEF"
 private let testCatalogs = ["deployment_tests"]
-private let notStarted: [String: Any] = ["start": date("2099-01-05 00:00"), "percent": 100]
+private var notStarted: [String: Any] { ["start": date("2099-01-05 00:00"), "percent": 100] }
 private let installedPath = "/bin/ls"
 private let missingPath = "/private/tmp/munki-deployment-tests-does-not-exist"
 /// Some version is on disk, but not this one: the file exists with a different checksum.
-private let otherVersionInstalled: PlistDict = [
-    "installs": [["type": "file", "path": installedPath, "md5checksum": "00000000000000000000000000000000"]],
-]
+private var otherVersionInstalled: PlistDict {
+    [
+        "installs": [["type": "file", "path": installedPath, "md5checksum": "00000000000000000000000000000000"]],
+    ]
+}
 
 private func seedCatalog(_ items: [PlistDict], serial: String? = testSerial, uuid: String? = nil) {
     var facts: PlistDict = ["os_vers": "15.0", "arch": "arm64", "munki_version": "7.5.0"]

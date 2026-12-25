@@ -8,7 +8,8 @@ import Testing
 
 /// A minimal HTTP server that serves the same content for every path.
 /// Supports open-ended Range requests and persistent connections.
-private final class TestHTTPServer {
+/// `@unchecked Sendable` because its lock guards everything that changes
+private final class TestHTTPServer: @unchecked Sendable {
     private let content: Data
     private let etag: String
     private let listener: Int32

@@ -693,9 +693,14 @@ class MainWindowController: NSWindowController {
         return webView
     }
     
-    override func awakeFromNib() {
-        // Stuff we need to initialize when we start
+    nonisolated override func awakeFromNib() {
         super.awakeFromNib()
+        // our nib is loaded on the main thread
+        MainActor.assumeIsolated { configureMainWindow() }
+    }
+    
+    /// Stuff we need to initialize when we start
+    private func configureMainWindow() {
         if !mainWindowConfigurationComplete {
             // this is a bit of a hack since awakeFromNib gets called several times
             // but we only want this part of the config to run once

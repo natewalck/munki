@@ -193,7 +193,8 @@ func get_rl_line_buffer() -> String {
     if bufferLength > 0 {
         strncpy(&buffer, munki_rl_line_buffer()!, bufferLength)
     }
-    return String(cString: buffer)
+    let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+    return String(decoding: bytes, as: UTF8.self)
 }
 
 /// Function with C calling convention that we can pass to readline

@@ -23,7 +23,7 @@ private let AUTHRESTARTD_SOCKET = "/var/run/authrestartd"
 private let DEBUG = false
 
 /// Error to throw for errors in AuthRestartClient
-final class AuthRestartClientError: MunkiError, @unchecked Sendable {}
+nonisolated final class AuthRestartClientError: MunkiError, @unchecked Sendable {}
 
 /// Handles communication with authrestartd daemon
 class AuthRestartClient {

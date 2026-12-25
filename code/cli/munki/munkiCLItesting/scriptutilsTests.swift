@@ -33,16 +33,18 @@ private let SLEEP_SCRIPT_TEXT = """
 sleep 5
 """
 
-private let PKGINFO: PlistDict = [
-    "postinstall_script": """
-    #!/bin/sh
-    /bin/echo "Hello, world!"
-    """,
-    "version_script": """
-    #!/bin/sh
-    /bin/echo "1.0"
-    """,
-]
+private var PKGINFO: PlistDict {
+    [
+        "postinstall_script": """
+        #!/bin/sh
+        /bin/echo "Hello, world!"
+        """,
+        "version_script": """
+        #!/bin/sh
+        /bin/echo "1.0"
+        """,
+    ]
+}
 
 struct createExecutableFileTests {
     @Test func returnsTrue() throws {

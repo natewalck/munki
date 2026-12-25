@@ -11,7 +11,7 @@ import WebKit
 
 extension MainWindowController: WKNavigationDelegate {
     
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         if let url = navigationAction.request.url {
             msc_debug_log("Got load request for \(url)")
             if navigationAction.targetFrame == nil {
@@ -42,7 +42,7 @@ extension MainWindowController: WKNavigationDelegate {
     
     func webView(_ webView: WKWebView,
                  decidePolicyFor navigationResponse: WKNavigationResponse,
-                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
         if !(navigationResponse.canShowMIMEType) {
             if let url = navigationResponse.response.url {
                 // open link in default browser instead of in our app's WebView

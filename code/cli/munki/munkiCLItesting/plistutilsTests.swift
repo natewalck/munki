@@ -42,12 +42,14 @@ private let PLIST_STRING_WITH_TABS = """
 </plist>
 """
 
-private let PLIST_DICT: PlistDict = [
-    "catalogs": ["production"],
-    "included_manifests": [],
-    "managed_installs": ["Firefox"],
-    "managed_uninstalls": ["GoogleChrome"],
-]
+private var PLIST_DICT: PlistDict {
+    [
+        "catalogs": ["production"],
+        "included_manifests": [],
+        "managed_installs": ["Firefox"],
+        "managed_uninstalls": ["GoogleChrome"],
+    ]
+}
 
 struct readPlistTests {
     /// Test that we can read a known plist from a file

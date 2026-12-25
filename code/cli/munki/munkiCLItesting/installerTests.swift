@@ -305,10 +305,10 @@ struct uninstallItemTests {
         ["uninstall_method": "removepackages", "packages": [String]()],
         ["uninstall_method": "uninstall_package"],
         ["uninstall_method": "remove_copied_items"],
-    ] as [PlistDict])
-    func unusablePkginfoFails(pkginfo: PlistDict) async {
+    ] as [[String: any Sendable]])
+    func unusablePkginfoFails(pkginfo: [String: any Sendable]) async {
         // even if a restart was asked for, nothing was removed
-        let outcome = await uninstallItem(item("A", pkginfo.merging(["RestartAction": "RequireRestart"]) { $1 }))
+        let outcome = await uninstallItem(item("A", (pkginfo as PlistDict).merging(["RestartAction": "RequireRestart"]) { $1 }))
         #expect(outcome == .failed)
     }
 

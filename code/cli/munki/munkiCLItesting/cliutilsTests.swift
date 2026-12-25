@@ -232,7 +232,8 @@ struct ProcessRunnerTests {
     }
 
     @Test func cancelStopsTheProcess() async throws {
-        let proc = ProcessRunner("/bin/sh", arguments: ["-c", "echo ready; exec sleep 30"])
+        // (unsafe) because results has a lock, and cancel() is meant for use while the process runs
+        nonisolated(unsafe) let proc = ProcessRunner("/bin/sh", arguments: ["-c", "echo ready; exec sleep 30"])
         async let finished: Void = proc.run()
         // cancelling does nothing until the process is running
         while proc.results.output.isEmpty {
