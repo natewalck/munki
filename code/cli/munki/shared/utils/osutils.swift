@@ -42,15 +42,57 @@ func getConsoleUser() -> String {
     return SCDynamicStoreCopyConsoleUser(nil, nil, nil) as? String ?? ""
 }
 
-/// Gets a list of GUI users by parsing the output of /usr/bin/who
+/// The account that runs Setup Assistant on a new Mac. No one is logged in yet.
+private let setupAssistantUser = "_mbsetupuser"
+
+/// Gets a list of GUI users, including any switched away via fast user switching
 func currentGUIUsers() -> [String] {
+    // `who` still lists the old user after a forced logout, so it is only
+    // the fallback
+    if let sessions = consoleSessions() {
+        return guiUsers(inConsoleSessions: sessions)
+    }
+    return guiUsersFromWho()
+}
+
+/// Returns macOS's own list of GUI sessions, or nil if it can't be read
+private func consoleSessions() -> [PlistDict]? {
+    // 0 is the default main port. Its constant's name depends on the macOS version.
+    let root = IORegistryGetRootEntry(0)
+    defer { IOObjectRelease(root) }
+    let property = IORegistryEntryCreateCFProperty(
+        root, "IOConsoleUsers" as CFString, kCFAllocatorDefault, 0
+    )
+    return property?.takeRetainedValue() as? [PlistDict]
+}
+
+/// Returns the users of the given GUI sessions, leaving out Setup Assistant and
+/// the login window, which has a session of its own that belongs to a system
+/// account.
+/// When in doubt, a session counts as a user, so that nothing is installed
+/// as if no one were logged in.
+func guiUsers(inConsoleSessions sessions: [PlistDict]) -> [String] {
+    let loginWindowUIDs = [0, 88] // root, _windowserver
+    return sessions.compactMap { session in
+        let loginDone = session["kCGSessionLoginDoneKey"] as? Bool ?? true
+        let uid = session["kCGSSessionUserIDKey"] as? Int ?? -1
+        if !loginDone, loginWindowUIDs.contains(uid) {
+            return nil
+        }
+        let user = session["kCGSSessionUserNameKey"] as? String ?? "unknown"
+        return user == setupAssistantUser ? nil : user
+    }
+}
+
+/// Gets a list of GUI users by parsing the output of /usr/bin/who
+private func guiUsersFromWho() -> [String] {
     var guiUsers = [String]()
     let result = runCLI("/usr/bin/who")
     for line in result.output.components(separatedBy: .newlines) {
         let parts = line.components(separatedBy: .whitespaces).filter {
             !$0.isEmpty
         }
-        if parts.count > 1, parts[1] == "console" {
+        if parts.count > 1, parts[1] == "console", parts[0] != setupAssistantUser {
             guiUsers.append(parts[0])
         }
     }
