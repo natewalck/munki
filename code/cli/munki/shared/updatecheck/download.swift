@@ -265,10 +265,7 @@ func downloadIcons(_ itemList: [InstallInfoItem]) {
                 // download this icon
                 continue
             }
-            let itemName = item.getString(
-                for: "display_name",
-                fallback: item.getString(for: "name", fallback: "<unknown>")
-            )
+            let itemName = item.visibleDisplayName
             do {
                 _ = try fetchMunkiResource(
                     kind: .icon,

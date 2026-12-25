@@ -532,7 +532,7 @@ struct installInfoTests {
         var a = item("A", ["note": "B"])
         a.note = nil
         a.downloadKbytesPerSec = nil
-        #expect(a.plist.keys.sorted() == ["name"])
+        #expect(a.plist.keys.sorted() == item("A").plist.keys.sorted())
     }
 
     @Test func unknownInstalledStateIsNotRecordedAsNotInstalled() {
