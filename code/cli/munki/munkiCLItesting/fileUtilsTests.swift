@@ -192,6 +192,23 @@ struct createMissingDirsTests {
 
         #expect(!createMissingDirs(filePath))
     }
+
+    @Test func missingDirectoriesAreCreated() throws {
+        let testDirectoryPath = try #require(
+            TempDir.shared.path, "Can't get temp directory path"
+        )
+        let path = testDirectoryPath + "/missing-\(UUID().uuidString)/a/b"
+        #expect(createMissingDirs(path))
+        #expect(pathIsDirectory(path))
+    }
+
+    @Test func relativePathWithoutAnExistingParentReturnsFalse() {
+        let directory = "missing-\(UUID().uuidString)"
+        #expect(!createMissingDirs(directory + "/Tools"))
+        #expect(!createMissingDirs(directory))
+        #expect(!createMissingDirs(""))
+        #expect(!pathExists(directory))
+    }
 }
 
 struct pathIsRegularFileTests {

@@ -229,6 +229,11 @@ func createMissingDirs(_ path: String) -> Bool {
     var parentPath = path
     // find a parent path that actually exists
     while !filemanager.fileExists(atPath: parentPath) {
+        if parentPath.isEmpty {
+            // a relative path, such as "Applications/Tools", and its first directory doesn't exist
+            display.error("Error creating path \(path): it is not a full path, and no parent directory exists")
+            return false
+        }
         parentPath = (parentPath as NSString).deletingLastPathComponent
     }
     // get the owner, group and mode of this directory
