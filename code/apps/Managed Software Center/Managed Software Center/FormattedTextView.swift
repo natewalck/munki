@@ -127,6 +127,8 @@ private struct FormattedBlocks: View {
                 case let .text(runs):
                     Text(attributedString(for: runs))
                         .foregroundColor(style.color?.color ?? .primary)
+                        // for links on macOS 12
+                        .tint(FormattedBlocks.linkColor)
                         .multilineTextAlignment(style.alignment.text)
                         .lineLimit(lineLimit)
                         .selectable(style.selectable)
@@ -190,6 +192,8 @@ struct LayoutLinkList: View {
             .font(.system(size: block.style.fontSize ?? 13,
                           weight: block.style.fontWeight?.font ?? .regular))
             .foregroundColor(block.style.color?.color ?? .primary)
+            // macOS 12 draws links in this color and ignores the color of the text
+            .tint(block.style.color?.color ?? .primary)
             .multilineTextAlignment(block.style.alignment.text)
             .lineSpacing(CGFloat(block.style.spacing))
             .frame(maxWidth: .infinity, alignment: block.style.alignment.frame)
