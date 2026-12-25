@@ -63,6 +63,16 @@ struct guiUsersTests {
         #expect(guiUsers(inConsoleSessions: [root]) == ["root"])
     }
 
+    @Test func setupAssistantIsNotAUser() {
+        let setupAssistant: PlistDict = [
+            "kCGSSessionUserNameKey": "_mbsetupuser",
+            "kCGSSessionUserIDKey": 248,
+            "kCGSessionLoginDoneKey": true,
+        ]
+        #expect(guiUsers(inConsoleSessions: [setupAssistant]).isEmpty)
+        #expect(guiUsers(inConsoleSessions: [setupAssistant, signedIn]) == ["vmuser"])
+    }
+
     @Test func sessionThatMacOSDoesNotDescribeCounts() {
         #expect(guiUsers(inConsoleSessions: [[:]]) == ["unknown"])
     }

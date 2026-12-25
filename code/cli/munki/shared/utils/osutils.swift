@@ -42,6 +42,9 @@ func getConsoleUser() -> String {
     return SCDynamicStoreCopyConsoleUser(nil, nil, nil) as? String ?? ""
 }
 
+/// The account that runs Setup Assistant on a new Mac. No one is logged in yet.
+private let setupAssistantUser = "_mbsetupuser"
+
 /// Gets a list of GUI users, including any switched away via fast user switching
 func currentGUIUsers() -> [String] {
     // `who` still lists the old user after a forced logout, so it is only
@@ -63,8 +66,9 @@ private func consoleSessions() -> [PlistDict]? {
     return property?.takeRetainedValue() as? [PlistDict]
 }
 
-/// Returns the users of the given GUI sessions, leaving out the login window,
-/// which has a session of its own that belongs to a system account.
+/// Returns the users of the given GUI sessions, leaving out Setup Assistant and
+/// the login window, which has a session of its own that belongs to a system
+/// account.
 /// When in doubt, a session counts as a user, so that nothing is installed
 /// as if no one were logged in.
 func guiUsers(inConsoleSessions sessions: [PlistDict]) -> [String] {
@@ -75,7 +79,8 @@ func guiUsers(inConsoleSessions sessions: [PlistDict]) -> [String] {
         if !loginDone, loginWindowUIDs.contains(uid) {
             return nil
         }
-        return session["kCGSSessionUserNameKey"] as? String ?? "unknown"
+        let user = session["kCGSSessionUserNameKey"] as? String ?? "unknown"
+        return user == setupAssistantUser ? nil : user
     }
 }
 
@@ -87,7 +92,7 @@ private func guiUsersFromWho() -> [String] {
         let parts = line.components(separatedBy: .whitespaces).filter {
             !$0.isEmpty
         }
-        if parts.count > 1, parts[1] == "console" {
+        if parts.count > 1, parts[1] == "console", parts[0] != setupAssistantUser {
             guiUsers.append(parts[0])
         }
     }
