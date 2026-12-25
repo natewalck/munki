@@ -1751,8 +1751,8 @@ struct DeploymentUtilTests {
     private let now = date("2026-10-14 09:30")
     private let twoWeeks: [String: Any] = ["start": date("2026-10-12 00:00"), "end": date("2026-10-24 00:00")]
 
-    private func pkginfo(_ name: String, _ version: String, _ deployment: Any?, catalogs: [String] = ["production"]) -> PlistDict {
-        var pkginfo: PlistDict = ["name": name, "version": version, "catalogs": catalogs]
+    private func pkginfo(_ name: String, _ version: String, _ deployment: Any?, catalogs: [String] = ["production"]) -> PkgInfo {
+        var pkginfo: PkgInfo = ["name": name, "version": version, "catalogs": catalogs]
         pkginfo["deployment"] = deployment
         return pkginfo
     }
@@ -1949,12 +1949,12 @@ struct DeploymentUtilTests {
 
     @Test func readsPkginfosAndReportsOnesItCant() async throws {
         let repo = try MemoryRepo("")
-        repo.files["pkgsinfo/good"] = try PropertyListSerialization.data(fromPropertyList: pkginfo("A", "1.0", ["percent": 5]), format: .xml, options: 0)
-        repo.files["pkgsinfo/sub/plain"] = try PropertyListSerialization.data(fromPropertyList: pkginfo("B", "1.0", nil), format: .xml, options: 0)
+        repo.files["pkgsinfo/good"] = try PropertyListSerialization.data(fromPropertyList: pkginfo("A", "1.0", ["percent": 5]).plist, format: .xml, options: 0)
+        repo.files["pkgsinfo/sub/plain"] = try PropertyListSerialization.data(fromPropertyList: pkginfo("B", "1.0", nil).plist, format: .xml, options: 0)
         repo.files["pkgsinfo/bad"] = Data("not a plist".utf8)
         repo.files["catalogs/all"] = Data()
         let (pkginfos, errors) = try await pkginfosFromRepo(repo)
-        #expect(Set(pkginfos.compactMap { $0["name"] as? String }) == ["A", "B"])
+        #expect(Set(pkginfos.compactMap(\.name)) == ["A", "B"])
         #expect(errors.count == 1)
         #expect(errors.first?.contains("pkgsinfo/bad") == true)
     }

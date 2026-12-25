@@ -22,7 +22,7 @@ import Foundation
 
 /// Saves a manifest
 func saveManifest(repo: Repo,
-                  manifest: PlistDict,
+                  manifest: Manifest,
                   name: String,
                   overwrite: Bool = false) async -> Bool
 {
@@ -34,7 +34,7 @@ func saveManifest(repo: Repo,
         }
     }
     do {
-        let data = try plistToData(manifest)
+        let data = try plistToData(manifest.plist)
         try await repo.put("manifests/\(name)", content: data)
         return true
     } catch {
@@ -70,7 +70,7 @@ func copyOrRenameManifest(repo: Repo, sourceName: String, destinationName: Strin
 
 /// Creates a new, empty manifest
 func newManifest(repo: Repo, name: String) async -> Bool {
-    let manifest = [
+    let manifest: Manifest = [
         "catalogs": [String](),
         "included_manifests": [String](),
         "managed_installs": [String](),

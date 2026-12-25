@@ -31,43 +31,43 @@ typealias IndexDict = [String: [Int]]
 /// The items in the "all" catalog, with tables for looking them up by the things that
 /// identify an installer item
 struct CatalogDatabase {
-    let items: [PlistDict]
+    let items: [PkgInfo]
     private var hashes = [String: [Int]]()
     private var receipts = [String: IndexDict]()
     private var applications = [String: IndexDict]()
     private var installerItems = [String: IndexDict]()
 
-    init(items: [PlistDict]) {
+    init(items: [PkgInfo]) {
         self.items = items
     }
 
-    fileprivate mutating func addToTables(_ item: PlistDict, index: Int) {
-        guard item["name"] is String else {
-            printStderr("WARNING: pkginfo item missing 'name': \(item)")
+    fileprivate mutating func addToTables(_ item: PkgInfo, index: Int) {
+        guard item.name != nil else {
+            printStderr("WARNING: pkginfo item missing 'name': \(item.plist)")
             return
         }
-        guard let version = item["version"] as? String else {
-            printStderr("WARNING: pkginfo item missing 'version': \(item)")
+        guard let version = item.version else {
+            printStderr("WARNING: pkginfo item missing 'version': \(item.plist)")
             return
         }
-        if let hash = item["installer_item_hash"] as? String {
+        if let hash = item.installerItemHash {
             hashes[hash, default: []].append(index)
         }
-        if let location = item["installer_item_location"] as? String {
+        if let location = item.installerItemLocation {
             let (name, version) = Self.splitInstallerItem(location)
             installerItems[name, default: [:]][version, default: []].append(index)
         }
-        for receipt in item["receipts"] as? [PlistDict] ?? [] {
-            if let pkgid = receipt["packageid"] as? String,
-               let version = receipt["version"] as? String
+        for receipt in item.receipts ?? [] {
+            if let pkgid = receipt.packageid,
+               let version = receipt.version
             {
                 receipts[pkgid, default: [:]][version, default: []].append(index)
             }
         }
-        for install in item["installs"] as? [PlistDict] ?? [] {
+        for install in item.installs ?? [] {
             // should we also be pulling version from the installs item?
-            if install["type"] as? String == "application",
-               let path = install["path"] as? String
+            if install.type == "application",
+               let path = install.path
             {
                 applications[path, default: [:]][version, default: []].append(index)
             }
@@ -87,15 +87,15 @@ struct CatalogDatabase {
     }
 
     /// Returns the item that best matches a new pkginfo, if there is one
-    func item(matching pkginfo: PlistDict) -> PlistDict? {
+    func item(matching pkginfo: PkgInfo) -> PkgInfo? {
         return itemWithSameHash(as: pkginfo)
             ?? itemWithSameReceipts(as: pkginfo)
             ?? itemWithSameApplication(as: pkginfo)
             ?? itemWithSameInstallerItemName(as: pkginfo)
     }
 
-    private func itemWithSameHash(as pkginfo: PlistDict) -> PlistDict? {
-        guard let hash = pkginfo["installer_item_hash"] as? String,
+    private func itemWithSameHash(as pkginfo: PkgInfo) -> PkgInfo? {
+        guard let hash = pkginfo.installerItemHash,
               let index = hashes[hash]?.first
         else {
             return nil
@@ -104,7 +104,7 @@ struct CatalogDatabase {
     }
 
     /// Returns the latest item with the same set of package ids
-    private func itemWithSameReceipts(as pkginfo: PlistDict) -> PlistDict? {
+    private func itemWithSameReceipts(as pkginfo: PkgInfo) -> PkgInfo? {
         let pkgids = Self.packageIDs(pkginfo)
         guard let firstID = pkgids.first,
               let possibleMatches = receipts[firstID]
@@ -118,26 +118,24 @@ struct CatalogDatabase {
         return match.map { items[$0] }
     }
 
-    private static func packageIDs(_ pkginfo: PlistDict) -> [String] {
-        let receipts = pkginfo["receipts"] as? [PlistDict] ?? []
+    private static func packageIDs(_ pkginfo: PkgInfo) -> [String] {
+        let receipts = pkginfo.receipts ?? []
         return receipts.compactMap { $0["packageid"] }.map { $0 as? String ?? "" }
     }
 
-    private func itemWithSameApplication(as pkginfo: PlistDict) -> PlistDict? {
-        let installs = pkginfo["installs"] as? [PlistDict] ?? []
-        let appPaths = installs.filter {
-            $0["type"] as? String == "application"
-        }.compactMap { $0["path"] as? String }
+    private func itemWithSameApplication(as pkginfo: PkgInfo) -> PkgInfo? {
+        let installs = pkginfo.installs ?? []
+        let appPaths = installs.filter { $0.type == "application" }.compactMap(\.path)
         guard let path = appPaths.first(where: { !$0.isEmpty }) else { return nil }
         return latestItem(in: applications[path])
     }
 
-    private func itemWithSameInstallerItemName(as pkginfo: PlistDict) -> PlistDict? {
-        guard let location = pkginfo["installer_item_location"] as? String else { return nil }
+    private func itemWithSameInstallerItemName(as pkginfo: PkgInfo) -> PkgInfo? {
+        guard let location = pkginfo.installerItemLocation else { return nil }
         return latestItem(in: installerItems[(location as NSString).lastPathComponent])
     }
 
-    private func latestItem(in indexesByVersion: IndexDict?) -> PlistDict? {
+    private func latestItem(in indexesByVersion: IndexDict?) -> PkgInfo? {
         let latest = indexesByVersion?.max { MunkiVersion($0.key) < MunkiVersion($1.key) }
         return latest?.value.first.map { items[$0] }
     }
@@ -146,7 +144,7 @@ struct CatalogDatabase {
 /// Builds a dictionary we use like a database to look up info
 func makeCatalogDB(_ repo: Repo) async throws -> CatalogDatabase {
     let allCatalog: Data
-    let catalogItems: [PlistDict]
+    let catalogItems: [PkgInfo]
     do {
         allCatalog = try await repo.get("catalogs/all")
     } catch let error as MunkiError {
@@ -160,7 +158,8 @@ func makeCatalogDB(_ repo: Repo) async throws -> CatalogDatabase {
     }
 
     do {
-        catalogItems = try readPlist(fromData: allCatalog) as? [PlistDict] ?? [PlistDict]()
+        let catalog = try readPlist(fromData: allCatalog) as? [PlistDict] ?? []
+        catalogItems = catalog.map { PkgInfo($0) }
     } catch let PlistError.readError(description) {
         throw CatalogError.decodeError(
             description: "Could not decode data from catalogs/all: \(description)"
@@ -179,8 +178,8 @@ func makeCatalogDB(_ repo: Repo) async throws -> CatalogDatabase {
 }
 
 /// Looks through repo catalogs looking for matching pkginfo
-/// Returns a pkginfo dictionary, or nil
-func findMatchingPkginfo(_ repo: Repo, _ pkginfo: PlistDict) async -> PlistDict? {
+/// Returns the best match, or nil
+func findMatchingPkginfo(_ repo: Repo, _ pkginfo: PkgInfo) async -> PkgInfo? {
     do {
         return try await makeCatalogDB(repo).item(matching: pkginfo)
     } catch let CatalogError.readError(description) {

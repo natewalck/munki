@@ -77,10 +77,10 @@ struct CatalogEntryBuilder: @unchecked Sendable {
     /// Reads and checks a pkginfo file
     func entry(forPkginfoNamed pkginfoName: String) async -> CatalogEntry {
         var entry = CatalogEntry(identifier: "pkgsinfo/" + pkginfoName)
-        var pkginfo: PlistDict
+        var pkginfo: PkgInfo
         do {
             let data = try await repo.get(entry.identifier)
-            pkginfo = try readPlist(fromData: data) as? PlistDict ?? PlistDict()
+            pkginfo = try PkgInfo(readPlist(fromData: data) as? PlistDict ?? [:])
         } catch {
             entry.errors.append("Unexpected error reading \(entry.identifier): \(error)")
             return entry
@@ -92,7 +92,7 @@ struct CatalogEntryBuilder: @unchecked Sendable {
 
         // don't copy admin notes to catalogs, or any keys that start with "_".
         // Every other key is copied, including ones we don't recognize.
-        pkginfo = pkginfo.filter { $0.key != "notes" && !$0.key.hasPrefix("_") }
+        pkginfo.plist = pkginfo.plist.filter { $0.key != "notes" && !$0.key.hasPrefix("_") }
 
         // checked even with --skip-pkg-check, which is about installer items
         for warning in deploymentWarnings(pkginfo["deployment"]) {
@@ -108,7 +108,7 @@ struct CatalogEntryBuilder: @unchecked Sendable {
 
         addCatalogs(from: pkginfo, to: &entry)
         do {
-            entry.encodedItem = try .success(encoder.encodeItem(pkginfo))
+            entry.encodedItem = try .success(encoder.encodeItem(pkginfo.plist))
         } catch let error as PlistError {
             entry.encodedItem = .failure(error)
         } catch {
@@ -117,8 +117,8 @@ struct CatalogEntryBuilder: @unchecked Sendable {
         return entry
     }
 
-    private func addCatalogs(from pkginfo: PlistDict, to entry: inout CatalogEntry) {
-        guard let catalogs = pkginfo["catalogs"] as? [String] else {
+    private func addCatalogs(from pkginfo: PkgInfo, to entry: inout CatalogEntry) {
+        guard let catalogs = pkginfo.catalogs else {
             entry.warnings.append("WARNING: \(entry.identifier) has no catalogs array!")
             return
         }
@@ -133,8 +133,8 @@ struct CatalogEntryBuilder: @unchecked Sendable {
 
     /// Returns true if referenced installer items are present, false otherwise.
     /// Adds any warnings to the entry.
-    private func verify(_ pkginfo: PlistDict, entry: inout CatalogEntry) async -> Bool {
-        if let downloadOnLowData = pkginfo["download_on_low_data"] as? String,
+    private func verify(_ pkginfo: PkgInfo, entry: inout CatalogEntry) async -> Bool {
+        if let downloadOnLowData = pkginfo.downloadOnLowData,
            !["auto", "always", "never"].contains(downloadOnLowData)
         {
             entry.warnings.append(
@@ -145,7 +145,7 @@ struct CatalogEntryBuilder: @unchecked Sendable {
             return true
         }
 
-        let installerItem = pkginfo["installer_item_location"] as? String ?? ""
+        let installerItem = pkginfo.installerItemLocation ?? ""
         switch verifyItemExists(installerItem, kind: "installer", entry: &entry) {
         case .missing:
             return false
@@ -153,14 +153,14 @@ struct CatalogEntryBuilder: @unchecked Sendable {
             break
         case .exact:
             if options.checkHashes,
-               let expectedHash = pkginfo["installer_item_hash"] as? String,
+               let expectedHash = pkginfo.installerItemHash,
                await !verifyHash(of: installerItem, expectedHash: expectedHash, entry: &entry)
             {
                 return false
             }
         }
 
-        if let uninstallerItem = pkginfo["uninstaller_item_location"] as? String,
+        if let uninstallerItem = pkginfo.uninstallerItemLocation,
            verifyItemExists(uninstallerItem, kind: "uninstaller", entry: &entry) == .missing
         {
             return false
@@ -170,15 +170,13 @@ struct CatalogEntryBuilder: @unchecked Sendable {
 
     /// Returns true if this type of item has no installer item, or if the installer item
     /// may be on a different server
-    private func hasNoInstallerItemInRepo(_ pkginfo: PlistDict) -> Bool {
-        if let installerType = pkginfo["installer_type"] as? String,
+    private func hasNoInstallerItemInRepo(_ pkginfo: PkgInfo) -> Bool {
+        if let installerType = pkginfo.installerType,
            ["nopkg", "apple_update_metadata"].contains(installerType)
         {
             return true
         }
-        return ["PackageCompleteURL", "PackageURL"].contains {
-            !(pkginfo[$0] as? String ?? "").isEmpty
-        }
+        return ["PackageCompleteURL", "PackageURL"].contains { pkginfo.nonEmptyString($0) != nil }
     }
 
     /// Looks for an installer or uninstaller item in the repo's pkgs.

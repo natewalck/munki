@@ -59,12 +59,9 @@ func getInstallerItemNames(repo: Repo, catalogs: [String]) async -> [String] {
             do {
                 let data = try await repo.get("catalogs/\(catalogName)")
                 if let catalog = (try? readPlist(fromData: data)) as? [PlistDict] {
-                    let itemNames = catalog.filter {
-                        ($0["update_for"] as? String ?? "").isEmpty &&
-                            !(($0["name"] as? String ?? "").isEmpty)
-                    }.map {
-                        $0["name"] as? String ?? ""
-                    }
+                    let itemNames = catalog.map { PkgInfo($0) }.filter {
+                        $0.nonEmptyString("update_for") == nil
+                    }.compactMap { $0.nonEmptyString("name") }
                     itemList.append(contentsOf: itemNames)
                 } else {
                     printStderr("Catalog \(catalogName) is malformed")

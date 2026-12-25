@@ -22,8 +22,8 @@ import Foundation
 
 /// If there is exactly one supported architecture, return a string with it
 /// Otherwise return empty string
-func getSingleArch(_ pkginfo: PlistDict) -> String {
-    if let archList = pkginfo["supported_architectures"] as? [String],
+func getSingleArch(_ pkginfo: PkgInfo) -> String {
+    if let archList = pkginfo.supportedArchitectures,
        archList.count == 1
     {
         return archList[0]
@@ -86,8 +86,8 @@ func copyInstallerItemToRepo(_ repo: Repo, itempath: String, version: String, su
 
 /// Saves pkginfo to <munki_repo>/pkgsinfo/subdirectory
 /// Can throw PlistError.writeError, RepoError, or RepoCopyError
-func copyPkgInfoToRepo(_ repo: Repo, pkginfo: PlistDict, subdirectory: String = "") async throws -> String {
-    let pkginfoData = try plistToData(pkginfo)
+func copyPkgInfoToRepo(_ repo: Repo, pkginfo: PkgInfo, subdirectory: String = "") async throws -> String {
+    let pkginfoData = try plistToData(pkginfo.plist)
     let destinationPath = ("pkgsinfo" as NSString).appendingPathComponent(subdirectory)
     var pkginfoExt = adminPref("pkginfo_extension") as? String ?? ""
     if !pkginfoExt.isEmpty, !pkginfoExt.hasPrefix(".") {
@@ -97,10 +97,10 @@ func copyPkgInfoToRepo(_ repo: Repo, pkginfo: PlistDict, subdirectory: String = 
     if !arch.isEmpty {
         arch = "-" + arch
     }
-    guard let name = pkginfo["name"] as? String else {
+    guard let name = pkginfo.name else {
         throw MunkiError("pkginfo is missing value for 'name'")
     }
-    guard let version = pkginfo["version"] as? String else {
+    guard let version = pkginfo.version else {
         throw MunkiError("pkginfo is missing value for 'version'")
     }
     var pkginfoName = "\(name)-\(version)\(arch)\(pkginfoExt)"
@@ -150,7 +150,7 @@ func promptForSubdirectory(_ repo: Repo, _ subdirectory: String?) async -> Strin
 }
 
 /// Opens pkginfo list in the user's chosen editor.
-func editPkgInfoInExternalEditor(_ pkginfo: PlistDict) -> PlistDict {
+func editPkgInfoInExternalEditor(_ pkginfo: PkgInfo) -> PkgInfo {
     guard let editor = adminPref("editor") as? String, !editor.isEmpty else {
         return pkginfo
     }
@@ -165,13 +165,13 @@ func editPkgInfoInExternalEditor(_ pkginfo: PlistDict) -> PlistDict {
         defer {
             try? FileManager.default.removeItem(atPath: tempDir)
         }
-        let name = pkginfo["name"] as? String ?? "pkginfo"
-        let version = pkginfo["version"] as? String ?? ""
+        let name = pkginfo.name ?? "pkginfo"
+        let version = pkginfo.version ?? ""
         let ext = adminPref("pkginfo_extension") as? String ?? ""
         let filename = "\(name)-\(version)\(ext)"
         let filePath = (tempDir as NSString).appendingPathComponent(filename)
         do {
-            try writePlist(pkginfo, toFile: filePath)
+            try writePlist(pkginfo.plist, toFile: filePath)
         } catch let PlistError.writeError(description) {
             printStderr("Could not write pkginfo to temp file: \(filePath): \(description)")
             return pkginfo
@@ -208,7 +208,7 @@ func editPkgInfoInExternalEditor(_ pkginfo: PlistDict) -> PlistDict {
         // read edited pkginfo
         do {
             if let editedPkginfo = try readPlist(fromFile: filePath) as? PlistDict {
-                return editedPkginfo
+                return PkgInfo(editedPkginfo)
             } else {
                 throw PlistError.readError(description: "Plist has bad format")
             }

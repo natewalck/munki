@@ -39,12 +39,12 @@ func pkginfoMetadata() -> PlistDict {
 /// Gets package metadata for the package at pkgpath.
 /// Returns pkginfo
 func createPkgInfoFromPkg(_ pkgpath: String,
-                          options: PkginfoOptions) throws -> PlistDict
+                          options: PkginfoOptions) throws -> PkgInfo
 {
-    var info = PlistDict()
+    var info = PkgInfo()
 
     if hasValidPackageExt(pkgpath) {
-        info = try getPackageMetaData(pkgpath)
+        info = try PkgInfo(getPackageMetaData(pkgpath))
         if options.pkg.installerChoices {
             if let installerChoices = getChoiceChangesXML(pkgpath) {
                 info["installer_choices_xml"] = installerChoices
@@ -100,11 +100,11 @@ func fileContents(_ path: String) throws -> String {
     }
 }
 
-/// Return a pkginfo dictionary for installeritem
+/// Returns pkginfo for installeritem
 func makepkginfo(_ filepath: String?,
-                 options: PkginfoOptions) throws -> PlistDict
+                 options: PkginfoOptions) throws -> PkgInfo
 {
-    var pkginfo = PlistDict()
+    var pkginfo = PkgInfo()
     let hasInstallerItem = !(filepath ?? "").isEmpty
     if let filepath, hasInstallerItem {
         pkginfo = try createPkgInfoFromInstallerItem(filepath, options: options)
@@ -138,7 +138,7 @@ func makepkginfo(_ filepath: String?,
 
 /// Creates pkginfo for a disk image or package
 private func createPkgInfoFromInstallerItem(_ filepath: String,
-                                            options: PkginfoOptions) throws -> PlistDict
+                                            options: PkginfoOptions) throws -> PkgInfo
 {
     var installeritem = filepath
     if !FileManager.default.fileExists(atPath: installeritem) {
@@ -153,10 +153,10 @@ private func createPkgInfoFromInstallerItem(_ filepath: String,
         installeritem = dmgPath
     }
 
-    var pkginfo: PlistDict
+    var pkginfo: PkgInfo
     if hasValidDiskImageExt(installeritem) {
         pkginfo = try createPkgInfoFromDmg(installeritem, options: options)
-        if pkginfo.isEmpty {
+        if pkginfo.plist.isEmpty {
             throw MunkiError("Could not find a supported installer item in \(installeritem)")
         }
         if dmgIsWritable(installeritem), options.hidden.printWarnings {
@@ -168,7 +168,7 @@ private func createPkgInfoFromInstallerItem(_ filepath: String,
             printStderr("WARNING: installer_type requested is \(installerTypeRequested.rawValue). Provided installer item appears to be an Apple pkg.")
         }
         pkginfo = try createPkgInfoFromPkg(installeritem, options: options)
-        if pkginfo.isEmpty {
+        if pkginfo.plist.isEmpty {
             throw MunkiError("\(installeritem) doesn't appear to be a valid installer item.")
         }
         if pathIsDirectory(installeritem), options.hidden.printWarnings {
@@ -181,10 +181,10 @@ private func createPkgInfoFromInstallerItem(_ filepath: String,
     return pkginfo
 }
 
-private func addUninstallerItem(_ uninstalleritem: String, to pkginfo: inout PlistDict) throws {
+private func addUninstallerItem(_ uninstalleritem: String, to pkginfo: inout PkgInfo) throws {
     pkginfo["uninstallable"] = true
     pkginfo["uninstall_method"] = "uninstall_package"
-    let minMunkiVers = pkginfo["minimum_munki_version"] as? String ?? "0"
+    let minMunkiVers = pkginfo.minimumMunkiVersion ?? "0"
     if MunkiVersion(minMunkiVers) > MunkiVersion("6.2") {
         pkginfo["minimum_munki_version"] = "6.2"
     }
@@ -201,9 +201,9 @@ private func addUninstallerItem(_ uninstalleritem: String, to pkginfo: inout Pli
 
 /// If there's no uninstall method yet, and we have receipts,
 /// assume we can uninstall using them
-private func addDefaultUninstallMethod(to pkginfo: inout PlistDict) {
+private func addDefaultUninstallMethod(to pkginfo: inout PkgInfo) {
     if pkginfo["uninstall_method"] == nil,
-       let receipts = pkginfo["receipts"] as? [PlistDict],
+       let receipts = pkginfo.receipts,
        !receipts.isEmpty
     {
         pkginfo["uninstallable"] = true
@@ -211,7 +211,7 @@ private func addDefaultUninstallMethod(to pkginfo: inout PlistDict) {
     }
 }
 
-extension PlistDict {
+extension PkgInfo {
     /// Sets the value for a key, unless the new value is nil
     fileprivate mutating func set(_ key: String, _ value: Any?) {
         if let value {
@@ -221,7 +221,7 @@ extension PlistDict {
 }
 
 /// Adds the keys that say what the item is and which catalogs it's in
-private func addDescriptiveKeys(to pkginfo: inout PlistDict, options: PkginfoOptions) throws {
+private func addDescriptiveKeys(to pkginfo: inout PkgInfo, options: PkginfoOptions) throws {
     if !options.other.catalog.isEmpty {
         pkginfo["catalogs"] = options.other.catalog
     }
@@ -238,8 +238,8 @@ private func addDescriptiveKeys(to pkginfo: inout PlistDict, options: PkginfoOpt
 
 /// Adds an installs array for the files the admin specified, and works out a minimum OS
 /// version from any applications in the installs array
-private func addInstalls(to pkginfo: inout PlistDict, options: GeneratingInstallsOptions) {
-    var installs = [PlistDict]()
+private func addInstalls(to pkginfo: inout PkgInfo, options: GeneratingInstallsOptions) {
+    var installs = [InstallsItem]()
     for var file in options.file {
         if file != "/", file.hasSuffix("/") {
             file.removeLast()
@@ -251,12 +251,12 @@ private func addInstalls(to pkginfo: inout PlistDict, options: GeneratingInstall
         }
     }
     if !installs.isEmpty {
-        pkginfo["installs"] = installs
+        pkginfo.setRecords(installs, for: "installs")
     }
     pkginfo.set("minimum_os_version", getMinimumOSVersionFromInstallsApps(pkginfo))
 }
 
-private func addScripts(to pkginfo: inout PlistDict, options: ScriptOptions) throws {
+private func addScripts(to pkginfo: inout PkgInfo, options: ScriptOptions) throws {
     // TODO: verify scripts start with a shebang line?
     for (key, path) in [
         ("installcheck_script", options.installcheckScript),
@@ -279,7 +279,7 @@ private func addScripts(to pkginfo: inout PlistDict, options: ScriptOptions) thr
 }
 
 /// Adds the keys that say which machines can install the item, and when and how
-private func addInstallConditions(to pkginfo: inout PlistDict, options: PkginfoOptions) throws {
+private func addInstallConditions(to pkginfo: inout PkgInfo, options: PkginfoOptions) throws {
     pkginfo.set("minimum_munki_version", options.other.minimumMunkiVersion)
     if options.other.onDemand {
         pkginfo["OnDemand"] = true
@@ -305,7 +305,7 @@ private func addInstallConditions(to pkginfo: inout PlistDict, options: PkginfoO
 }
 
 /// Adds the keys about other items and applications, and how to install and uninstall
-private func addRelationships(to pkginfo: inout PlistDict, options: PkginfoOptions) {
+private func addRelationships(to pkginfo: inout PkgInfo, options: PkginfoOptions) {
     if !options.other.updateFor.isEmpty {
         pkginfo["update_for"] = options.other.updateFor
     }
@@ -325,16 +325,16 @@ private func addRelationships(to pkginfo: inout PlistDict, options: PkginfoOptio
 }
 
 /// prints a warning to stdout if the pkginfo lack info needed to determine if an item is installed
-func warnIfNoValidInstallsCriteria(_ pkginfo: PlistDict) {
-    if pkginfo["OnDemand"] as? Bool == true ||
-        !(pkginfo["installcheck_script"] as? String ?? "").isEmpty ||
-        !(pkginfo["version_script"] as? String ?? "").isEmpty ||
-        !(pkginfo["installs"] as? [PlistDict] ?? []).isEmpty ||
-        !(pkginfo["receipts"] as? [PlistDict] ?? []).isEmpty
+func warnIfNoValidInstallsCriteria(_ pkginfo: PkgInfo) {
+    if pkginfo.onDemand ||
+        pkginfo.nonEmptyString("installcheck_script") != nil ||
+        pkginfo.nonEmptyString("version_script") != nil ||
+        !(pkginfo.installs ?? []).isEmpty ||
+        !(pkginfo.receipts ?? []).isEmpty
     {
         return
     }
-    let name = pkginfo["name"] as? String ?? "UNKNOWN"
+    let name = pkginfo.name ?? "UNKNOWN"
     printStderr(
         """
 
