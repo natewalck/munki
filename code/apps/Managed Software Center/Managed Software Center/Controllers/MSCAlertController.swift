@@ -157,7 +157,9 @@ class MSCAlertController: NSObject {
             alert.addButton(withTitle: MSCLocalizedString(
                 "Skip Apple updates", comment: "Skip Apple updates button title"))
         }
-        if let icon_path = findSoftwareUpdateIconPath(),
+        // macOS 15 has no icon file to find
+        if let icon_path = findSoftwareUpdateIconPath() ??
+            Bundle.main.path(forResource: "SoftwareUpdate", ofType: "png", inDirectory: "WebResources"),
            let suIcon = NSImage.init(contentsOfFile: icon_path)
         {
             alert.icon = suIcon
