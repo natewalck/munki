@@ -9,15 +9,11 @@ import Cocoa
 import SwiftUI
 import WebKit
 
-// Native pages are views that sit on top of the web view, which shows the Updates page and
-// web sites that were added to the sidebar.
+// Native pages are views that sit on top of the web view, which shows web sites that were
+// added to the sidebar.
 // The web view's history knows nothing about native pages, so the Back button uses ours.
 
-/// Returns the page with this name, or nil if it's a web page
-func nativePage(named name: String) -> NativePage? {
-    if name == "updates" {
-        return nil
-    }
+func nativePage(named name: String) -> NativePage {
     let parts = name.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
     let kind = parts.first ?? ""
     let value = parts.count > 1 ? String(parts[1]) : ""
@@ -32,6 +28,8 @@ func nativePage(named name: String) -> NativePage? {
         return SoftwarePage(name: name, selection: value.isEmpty ? .standard : .developer(value))
     case "filter":
         return SoftwarePage(name: name, selection: value.isEmpty ? .standard : .search(value))
+    case "updates":
+        return UpdatesPage()
     case "detail":
         return DetailPage(optionalItemNamed: value, pageName: name)
     case "updatedetail":
@@ -163,13 +161,12 @@ extension MainWindowController {
 
     // MARK: Showing and updating
 
-    /// Shows the native page with this name, if there is one
-    func showNativePage(named name: String) -> Bool {
+    func showNativePage(named name: String) {
         if let page = currentNativePage, page.name == name {
             page.refresh(in: self)
-            return true
+            return
         }
-        guard let page = nativePage(named: name) else { return false }
+        let page = nativePage(named: name)
         if page.isSearch, let currentPage = currentNativePage, currentPage.isSearch {
             nativePages.history.replaceCurrent(with: page)
             showCurrentNativePage()
@@ -178,7 +175,6 @@ extension MainWindowController {
             nativePages.history.open(page)
             showCurrentNativePage()
         }
-        return true
     }
 
     private func showCurrentNativePage() {
@@ -245,7 +241,7 @@ extension MainWindowController {
             if URL(string: link)?.host.map({ unquote($0) }) != unquote(quotedName) {
                 // names of categories and developers can have characters that aren't
                 // allowed in the host part of a URL, such as slashes
-                _ = showNativePage(named: pageName(fromFilename: unquote(quotedName)))
+                showNativePage(named: pageName(fromFilename: unquote(quotedName)))
                 return
             }
         }
