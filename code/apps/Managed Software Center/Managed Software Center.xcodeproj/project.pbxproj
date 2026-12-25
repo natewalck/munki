@@ -309,6 +309,7 @@
 				B8E1A0012F1C000100000300 /* NotificationHours.swift */,
 				B8E1A0012F1C000100000400 /* SettingsWindow.swift */,
 				B8E1A0012F1C000100000800 /* BlockingAppsSheet.swift */,
+				8428C7E32E0CB41F00D83D41 /* Sidebar.swift */,
 				B8E1A0012F1C000100000500 /* HoursSelector.swift */,
 				8428C7F12E0DB23200D83D41 /* XIBs */,
 				C0E2599D210AD8CD00C3A3D9 /* Socket.swift */,
@@ -381,7 +382,6 @@
 				C0546BDB20FE961E003FE5A6 /* MSCPasswordAlertController.swift */,
 				AABB00002E2412600012345A /* MSCBlockingAppsController.swift */,
 				C012D5332C25121F004FDB5A /* BlurredBackgroundController.swift */,
-				8428C7E32E0CB41F00D83D41 /* Sidebar.swift */,
 				8428C7E52E0CB44200D83D41 /* MainContentViewController.swift */,
 				8428C7E72E0CB55000D83D41 /* MainSplitViewController.swift */,
 			);

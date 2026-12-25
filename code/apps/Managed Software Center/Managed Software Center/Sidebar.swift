@@ -56,7 +56,7 @@ final class SidebarModel: ObservableObject {
 /// The search field with the list of pages below it
 final class SidebarViewController: NSViewController {
     let model: SidebarModel
-    let searchField = NSSearchField()
+    let searchField: NSSearchField = SidebarSearchField()
     let list: NSView
 
     init(model: SidebarModel) {
@@ -95,6 +95,15 @@ final class SidebarViewController: NSViewController {
             list.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         searchField.nextKeyView = list
+    }
+}
+
+private final class SidebarSearchField: NSSearchField {
+    /// Shift-Tab goes to the page, or to its last button. SwiftUI doesn't link the views it
+    /// adds for buttons back to the page, so without buttons that can have focus there would
+    /// be no previous view.
+    override var previousValidKeyView: NSView? {
+        return super.previousValidKeyView ?? window?.initialFirstResponder
     }
 }
 
@@ -139,7 +148,7 @@ private struct SidebarList: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 ForEach(model.items.indices, id: \.self) { index in
                     row(index)
                 }
@@ -174,15 +183,11 @@ private struct SidebarRow: View {
     let updateCount: Int
     let isUpdating: Bool
 
-    private var cornerRadius: CGFloat {
-        if #available(macOS 26, *) { return 10 }
-        return 5
-    }
-
     var body: some View {
         HStack(spacing: 3) {
             icon
                 .frame(width: 30, height: 19)
+                .offset(y: -1)
                 .foregroundColor(Color(isSelected ? NSColor.controlAccentColor : .secondaryLabelColor))
             Text(verbatim: item.localizedTitle)
                 .font(.system(size: 14))
@@ -190,21 +195,25 @@ private struct SidebarRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .offset(y: -1)
             if isUpdating {
                 ProgressView()
                     .controlSize(.small)
                     .frame(width: 28)
+                    .padding(.trailing, 2)
             } else if updateCount > 0 {
-                badge
+                UpdateBadge(count: updateCount)
+                    .frame(width: 28, height: 18)
+                    .offset(y: 1)
+                    .padding(.trailing, 2)
             }
         }
-        .padding(.leading, 6)
-        .padding(.trailing, 10)
-        .frame(height: 34)
+        .padding(.leading, 12)
+        .padding(.trailing, 14)
+        .frame(height: 36)
         .background {
             if isSelected {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Color(NSColor.unemphasizedSelectedContentBackgroundColor))
+                SelectionBackground()
             }
         }
     }
@@ -222,13 +231,46 @@ private struct SidebarRow: View {
             Color.clear
         }
     }
+}
 
-    private var badge: some View {
-        Text(verbatim: String(updateCount))
-            .font(.system(size: 12, weight: .bold))
-            .foregroundColor(Color(NSColor.windowBackgroundColor))
-            .padding(.horizontal, 6)
-            .frame(minWidth: 28, minHeight: 18)
-            .background(Capsule().fill(Color(NSColor.secondaryLabelColor)))
+// These look like the parts of a sidebar in AppKit, on every version of macOS.
+
+private struct SelectionBackground: NSViewRepresentable {
+    func makeNSView(context _: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .selection
+        view.wantsLayer = true
+        view.layer?.cornerCurve = .continuous
+        if #available(macOS 26, *) {
+            view.layer?.cornerRadius = 8
+        } else {
+            view.layer?.cornerRadius = 5
+        }
+        return view
+    }
+
+    func updateNSView(_: NSVisualEffectView, context _: Context) {}
+}
+
+private struct UpdateBadge: NSViewRepresentable {
+    let count: Int
+
+    func makeNSView(context _: Context) -> NSButton {
+        let button = BadgeButton(title: "", target: nil, action: nil)
+        button.bezelStyle = .inline
+        button.font = .boldSystemFont(ofSize: 12)
+        button.refusesFirstResponder = true
+        return button
+    }
+
+    func updateNSView(_ button: NSButton, context _: Context) {
+        button.title = String(count)
+    }
+
+    /// Clicks go to the row
+    private final class BadgeButton: NSButton {
+        override func hitTest(_: NSPoint) -> NSView? {
+            return nil
+        }
     }
 }

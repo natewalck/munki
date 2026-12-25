@@ -38,7 +38,8 @@ final class MSCPasswordAlertController: NSObject {
         alert.accessoryView = passwordView
         alert.window.initialFirstResponder = passwordView
 
-        let result = alert.runModal()
+        // the button doesn't retain its target
+        let result = withExtendedLifetime(self) { alert.runModal() }
         alert.window.orderOut(nil)
         entry.password = ""
         if result == .alertFirstButtonReturn {
@@ -109,6 +110,8 @@ private struct PasswordView: View {
                 .accessibilityLabel(label)
                 .accessibilityIdentifier("password.field")
         }
+        // in line with the text above
+        .padding(.leading, 3)
         .onAppear { isFocused = true }
     }
 }

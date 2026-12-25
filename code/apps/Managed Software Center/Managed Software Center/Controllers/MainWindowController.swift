@@ -80,6 +80,7 @@ class MainWindowController: NSWindowController {
         #endif
         splitViewController.addSplitViewItem(mainContentItem)
         self.splitViewController = splitViewController
+        window?.initialFirstResponder = mainContentViewController.view
         // TODO: remove this hack. (Adding sidebar causes the window to expand, this resets it)
         if let window, originalFrame != .zero {
             window.setFrame(originalFrame, display: true)

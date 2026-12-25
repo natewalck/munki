@@ -21,7 +21,7 @@ final class LogWindowController: NSWindowController, NSWindowDelegate {
         )
         window.title = url.lastPathComponent
         window.contentView = NSHostingView(rootView: LogView(log: log))
-        window.minSize = NSSize(width: 512, height: 360)
+        window.contentMinSize = LogView.minSize
         window.collectionBehavior = .fullScreenNone
         window.tabbingMode = .disallowed
         window.isReleasedWhenClosed = false
@@ -88,13 +88,16 @@ final class LogViewModel: ObservableObject {
     }
 
     private func applyFilter() {
+        // NSString searches a long log many times faster than String
         visibleLines = filter.isEmpty ? file.lines : file.lines.filter {
-            $0.range(of: filter, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            ($0 as NSString).range(of: filter, options: [.caseInsensitive, .diacriticInsensitive]).location != NSNotFound
         }
     }
 }
 
 private struct LogView: View {
+    static let minSize = NSSize(width: 512, height: 360)
+
     @ObservedObject var log: LogViewModel
 
     var body: some View {
@@ -108,9 +111,11 @@ private struct LogView: View {
             .frame(height: 22)
             .padding(.leading, 4)
             .padding(.trailing, 11)
-            LogTable(lines: log.visibleLines)
+            LogTable(lines: log.visibleLines, filter: log.filter)
         }
         .padding(.top, 6)
+        // the hosting view sets the minimum size of the window from this
+        .frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
     }
 }
 
@@ -169,6 +174,7 @@ private struct SearchField: NSViewRepresentable {
 /// A log can have very many lines, so this only makes views for the lines that are in view.
 private struct LogTable: NSViewRepresentable {
     let lines: [String]
+    let filter: String
 
     func makeCoordinator() -> LogTableDataSource {
         return LogTableDataSource()
@@ -179,7 +185,7 @@ private struct LogTable: NSViewRepresentable {
         table.addTableColumn(NSTableColumn(identifier: LogTableDataSource.cellIdentifier))
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.headerView = nil
-        table.style = .fullWidth
+        table.intercellSpacing = .zero
         table.rowHeight = 18
         table.usesAlternatingRowBackgroundColors = true
         table.allowsMultipleSelection = true
@@ -200,8 +206,14 @@ private struct LogTable: NSViewRepresentable {
         guard let table = scrollView.documentView as? NSTableView,
               context.coordinator.lines != lines
         else { return }
+        // new lines are added at the end, so the selected rows stay the same
+        let selection = context.coordinator.filter == filter
+            ? table.selectedRowIndexes.filteredIndexSet { $0 < lines.count }
+            : []
         context.coordinator.lines = lines
+        context.coordinator.filter = filter
         table.reloadData()
+        table.selectRowIndexes(selection, byExtendingSelection: false)
         if !lines.isEmpty {
             table.scrollRowToVisible(lines.count - 1)
         }
@@ -220,6 +232,7 @@ private final class LogTableDataSource: NSObject, NSTableViewDataSource, NSTable
     static let cellIdentifier = NSUserInterfaceItemIdentifier("line")
 
     var lines: [String] = []
+    var filter = ""
 
     func write(_ rows: IndexSet, to pasteboard: NSPasteboard) {
         let text = rows.map { lines[$0] + "\n" }.joined()

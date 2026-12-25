@@ -16,6 +16,7 @@ struct StatusView: View {
                 .resizable()
                 .frame(width: 64, height: 64)
                 .accessibilityHidden(true)
+                .offset(x: -1)
                 .padding(.top, 20)
             Text(verbatim: session.message)
                 .font(.system(size: 13, weight: .bold))
@@ -24,6 +25,7 @@ struct StatusView: View {
                 .padding(.top, 35)
             progressBar
                 .frame(width: 255, height: 20)
+                .offset(x: -0.5)
                 .accessibilityIdentifier("status.progress")
                 .padding(.top, 4)
             Text(verbatim: session.detail)
@@ -34,7 +36,7 @@ struct StatusView: View {
             Spacer(minLength: 0)
             if session.isStopButtonVisible {
                 stopButton
-                    .padding(.bottom, 27)
+                    .padding(.bottom, 24)
             }
         }
         .multilineTextAlignment(.center)
@@ -65,7 +67,7 @@ struct StatusView: View {
     private var stopButton: some View {
         Button(action: session.requestStop) {
             Text(verbatim: NSLocalizedString("Stop", comment: "Stop button title"))
-                .frame(width: 104)
+                .frame(width: 108)
         }
         .disabled(!session.isStopButtonEnabled)
         .accessibilityIdentifier("status.stop")

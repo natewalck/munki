@@ -48,7 +48,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showStatusWindow() {
         let window = NSWindow(
-            contentRect: NSRect(x: 335, y: 290, width: 320, height: 338),
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 338),
             styleMask: .titled,
             backing: .buffered,
             defer: true
@@ -58,6 +58,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: StatusView(session: statusSession))
+        if let screen = NSScreen.main {
+            // in the middle of the screen, which is lower than center() puts it
+            window.setFrameOrigin(NSPoint(
+                x: (screen.frame.midX - window.frame.width / 2).rounded(),
+                y: (screen.frame.midY - window.frame.height / 2).rounded()
+            ))
+        }
         showAboveLoginWindow(window)
         statusWindow = window
         statusSession.activate = { [weak window] in window?.orderFrontRegardless() }
