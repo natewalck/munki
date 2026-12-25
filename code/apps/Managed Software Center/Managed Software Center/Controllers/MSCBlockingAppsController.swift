@@ -291,7 +291,6 @@ class MSCBlockingAppsController: NSObject {
                 canContinue = true
             }
             NSApp.stopModal()
-            self?.wakeModalLoop()
         }
 
         // Run modal to block until sheet is dismissed
@@ -389,23 +388,6 @@ class MSCBlockingAppsController: NSObject {
     private func endSheet(returnCode: NSApplication.ModalResponse) {
         guard let sheet, let parentWindow else { return }
         parentWindow.endSheet(sheet, returnCode: returnCode)
-    }
-
-    /// `stopModal` only takes effect once the modal loop has handled an event. Accessibility presses
-    /// and our timer aren't events, so without this the sheet can stay open until the mouse moves.
-    private func wakeModalLoop() {
-        guard let event = NSEvent.otherEvent(
-            with: .applicationDefined,
-            location: .zero,
-            modifierFlags: [],
-            timestamp: 0,
-            windowNumber: 0,
-            context: nil,
-            subtype: 0,
-            data1: 0,
-            data2: 0
-        ) else { return }
-        NSApp.postEvent(event, atStart: false)
     }
 
     /// Removes a closed app from the list of blocking apps and adds it to a list of closed apps
