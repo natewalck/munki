@@ -206,14 +206,22 @@ private struct LogTable: NSViewRepresentable {
         guard let table = scrollView.documentView as? NSTableView,
               context.coordinator.lines != lines
         else { return }
-        // new lines are added at the end, so the selected rows stay the same
-        let selection = context.coordinator.filter == filter
-            ? table.selectedRowIndexes.filteredIndexSet { $0 < lines.count }
-            : []
+        let oldLines = context.coordinator.lines
+        let hasSameFilter = context.coordinator.filter == filter
         context.coordinator.lines = lines
         context.coordinator.filter = filter
-        table.reloadData()
-        table.selectRowIndexes(selection, byExtendingSelection: false)
+        if hasSameFilter {
+            // New lines are always added at the end, also when the log is replaced. So the other
+            // rows and the selection can stay, but the last line may have become longer.
+            table.noteNumberOfRowsChanged()
+            let lastRow = oldLines.count - 1
+            if lines.indices.contains(lastRow), lines[lastRow] != oldLines[lastRow] {
+                table.reloadData(forRowIndexes: [lastRow], columnIndexes: [0])
+            }
+        } else {
+            table.deselectAll(nil)
+            table.reloadData()
+        }
         if !lines.isEmpty {
             table.scrollRowToVisible(lines.count - 1)
         }

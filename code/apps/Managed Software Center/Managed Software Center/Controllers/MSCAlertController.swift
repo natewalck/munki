@@ -17,6 +17,8 @@ class MSCAlertController: NSObject {
     var quitButton: NSButton?
     var haveOpenedSysPrefsSUPane = false
     var blockingAppsController: MSCBlockingAppsController? // controller for blocking apps sheet
+    // kept here because its Allow button doesn't retain it
+    private let passwordAlertController = MSCPasswordAlertController()
     
     func handlePossibleAuthRestart() {
         // Ask for and store a password for auth restart if needed/possible
@@ -25,7 +27,7 @@ class MSCAlertController: NSObject {
             // authrestart, and we do not have a stored FV recovery
             // key/password. So we should prompt the user for a password
             // we can use for fdesetup authrestart
-            MSCPasswordAlertController().promptForPasswordForAuthRestart()
+            passwordAlertController.promptForPasswordForAuthRestart()
         }
     }
     

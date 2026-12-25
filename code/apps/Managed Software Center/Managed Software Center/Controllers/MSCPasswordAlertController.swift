@@ -38,8 +38,7 @@ final class MSCPasswordAlertController: NSObject {
         alert.accessoryView = passwordView
         alert.window.initialFirstResponder = passwordView
 
-        // the button doesn't retain its target
-        let result = withExtendedLifetime(self) { alert.runModal() }
+        let result = alert.runModal()
         alert.window.orderOut(nil)
         entry.password = ""
         if result == .alertFirstButtonReturn {

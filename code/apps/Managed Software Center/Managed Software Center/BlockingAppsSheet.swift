@@ -91,6 +91,7 @@ struct BlockingAppsSheet: View {
                     .fixedSize()
                 }
                 .toggleStyle(.checkbox)
+                .frame(height: 16)
                 .accessibilityIdentifier("blockingapps.reopen")
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 8)
@@ -112,9 +113,10 @@ struct BlockingAppsSheet: View {
 
     private var appList: some View {
         let visibleRows = min(model.initialAppCount, Self.maxVisibleRows)
+        let scrolls = model.initialAppCount > Self.maxVisibleRows
         return Group {
-            if model.initialAppCount > Self.maxVisibleRows {
-                ScrollView { rows }
+            if scrolls {
+                ScrollView { rows.padding(.leading, 1) }
             } else {
                 rows
             }
@@ -123,8 +125,10 @@ struct BlockingAppsSheet: View {
         .frame(height: CGFloat(visibleRows) * (Self.rowHeight + Self.rowSpacing) + 8, alignment: .top)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay {
-            RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(Color(NSColor.separatorColor))
+            if scrolls {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color(NSColor.separatorColor))
+            }
         }
     }
 
@@ -134,7 +138,7 @@ struct BlockingAppsSheet: View {
                 row(app)
             }
         }
-        .padding(4)
+        .padding(.vertical, 4)
     }
 
     private func row(_ app: BlockingAppsModel.App) -> some View {
@@ -163,7 +167,8 @@ struct BlockingAppsSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             status(of: app)
         }
-        .padding(.horizontal, 4)
+        .padding(.leading, 4)
+        .padding(.trailing, 12)
         .frame(height: Self.rowHeight)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("blockingapps.app.\(app.displayName)")
