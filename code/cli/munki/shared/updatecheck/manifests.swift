@@ -44,37 +44,6 @@ extension ManifestError: LocalizedError {
     }
 }
 
-/// A manifest, or an item in a manifest's `conditional_items`, which has the same keys and a
-/// condition
-struct Manifest: PlistRecord {
-    var plist: PlistDict
-
-    init(_ plist: PlistDict) {
-        self.plist = plist
-    }
-
-    var catalogs: [String]? { strings("catalogs") }
-    var includedManifests: [String]? { strings("included_manifests") }
-    var conditionalItems: [Manifest]? { records("conditional_items") }
-    /// only in conditional items
-    var condition: String? { string("condition") }
-
-    var managedInstalls: [String]? {
-        get { strings("managed_installs") }
-        set { plist["managed_installs"] = newValue }
-    }
-
-    var managedUninstalls: [String]? {
-        get { strings("managed_uninstalls") }
-        set { plist["managed_uninstalls"] = newValue }
-    }
-
-    var defaultInstalls: [String]? {
-        get { strings("default_installs") }
-        set { plist["default_installs"] = newValue }
-    }
-}
-
 /// a Singleton class to track manifest name -> local path
 class Manifests {
     static let shared = Manifests()

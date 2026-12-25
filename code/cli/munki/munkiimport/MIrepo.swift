@@ -22,9 +22,9 @@ import Foundation
 
 extension MunkiImport {
     /// Adds an icon to the repo, if the admin supplied one or wants us to extract one
-    func importIcon(for pkginfo: PlistDict, to repo: Repo) async throws {
+    func importIcon(for pkginfo: PkgInfo, to repo: Repo) async throws {
         if let iconPath = munkiImportOptions.iconPath,
-           let name = pkginfo["name"] as? String
+           let name = pkginfo.name
         {
             do {
                 _ = try await convertAndInstallIcon(repo, name: name, iconPath: iconPath)
@@ -46,7 +46,7 @@ extension MunkiImport {
         await extractIcon(for: pkginfo, to: repo)
     }
 
-    private func extractIcon(for pkginfo: PlistDict, to repo: Repo) async {
+    private func extractIcon(for pkginfo: PkgInfo, to repo: Repo) async {
         print("Attempting to extract and upload icon...")
         do {
             let importedPaths = try await extractAndCopyIcon(repo, installerItem: installerItem, pkginfo: pkginfo)
@@ -64,7 +64,7 @@ extension MunkiImport {
 
     /// Copies the installer item, and the uninstaller item if there is one, to the repo.
     /// Updates the pkginfo with their actual locations.
-    func uploadInstallerItems(for pkginfo: inout PlistDict, to repo: Repo) async throws {
+    func uploadInstallerItems(for pkginfo: inout PkgInfo, to repo: Repo) async throws {
         pkginfo["installer_item_location"] = try await upload(installerItem, pkginfo: pkginfo, to: repo)
         if let uninstallerItem = packageOptions.uninstalleritem {
             pkginfo["uninstaller_item_location"] = try await upload(uninstallerItem, pkginfo: pkginfo, to: repo)
@@ -72,14 +72,14 @@ extension MunkiImport {
     }
 
     /// Copies an item to the repo, and returns its path relative to the repo's pkgs
-    private func upload(_ itemPath: String, pkginfo: PlistDict, to repo: Repo) async throws -> String {
+    private func upload(_ itemPath: String, pkginfo: PkgInfo, to repo: Repo) async throws -> String {
         do {
             let itemName = (itemPath as NSString).lastPathComponent
             print("Copying \(itemName) to repo...")
             let uploadedPath = try await copyInstallerItemToRepo(
                 repo,
                 itempath: itemPath,
-                version: pkginfo["version"] as? String ?? "UNKNOWN",
+                version: pkginfo.version ?? "UNKNOWN",
                 subdirectory: munkiImportOptions.subdirectory ?? ""
             )
             print("Copied \(itemName) to \(uploadedPath).")

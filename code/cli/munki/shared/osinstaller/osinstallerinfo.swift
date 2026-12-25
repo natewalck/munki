@@ -119,7 +119,7 @@ func generateInstallableCondition(_ models: [String]) -> String {
 
 /// Returns additional pkginfo from macOS installer at app_path,
 /// describing a stage_os_installer item
-func makeStageOSInstallerPkgInfo(_ appPath: String) throws -> PlistDict {
+func makeStageOSInstallerPkgInfo(_ appPath: String) throws -> PkgInfo {
     // calculate the size of the installer app
     let appSize = getSizeOfDirectory(appPath) / 1024 // this value is kbytes
     let appName = (appPath as NSString).lastPathComponent
@@ -149,8 +149,7 @@ func makeStageOSInstallerPkgInfo(_ appPath: String) throws -> PlistDict {
         installedSize = Int(26 * 1024 * 1024)
     }
 
-    var pkginfo: PlistDict
-    pkginfo = [
+    var pkginfo: PkgInfo = [
         "description": description,
         "description_staged": descriptionStaged,
         "display_name": displayName,

@@ -20,9 +20,9 @@
 import Foundation
 
 /// Return repo identifier for icon
-func getIconIdentifier(_ pkginfo: PlistDict) -> String {
-    let itemName = pkginfo.getString(for: "name")
-    var iconName = pkginfo.getString(for: "icon_name", fallback: itemName)
+func getIconIdentifier(_ pkginfo: PkgInfo) -> String {
+    let itemName = pkginfo.nonEmptyString("name") ?? ""
+    var iconName = pkginfo.iconName ?? itemName
     if (iconName as NSString).pathExtension.isEmpty {
         iconName += ".png"
     }
@@ -30,7 +30,7 @@ func getIconIdentifier(_ pkginfo: PlistDict) -> String {
 }
 
 /// Returns true if there is an icon for this item in the repo
-func iconIsInRepo(_ repo: Repo, pkginfo: PlistDict) async -> Bool {
+func iconIsInRepo(_ repo: Repo, pkginfo: PkgInfo) async -> Bool {
     let iconIdentifier = getIconIdentifier(pkginfo)
     do {
         let iconList = try await listItemsOfKind(repo, "icons")
@@ -98,8 +98,8 @@ func generatePNGFromStartOSInstallItem(_ repo: Repo, installerDMG: String, itemn
 
 /// Generates a product icon from a copy_from_dmg item
 /// and uploads to the repo. Returns repo path to icon
-func generatePNGFromDMGitem(_ repo: Repo, dmgPath: String, pkginfo: PlistDict) async throws -> String {
-    guard let itemname = pkginfo["name"] as? String else {
+func generatePNGFromDMGitem(_ repo: Repo, dmgPath: String, pkginfo: PkgInfo) async throws -> String {
+    guard let itemname = pkginfo.name else {
         throw MunkiError("pkginfo is missing 'name'")
     }
     do {
@@ -111,9 +111,9 @@ func generatePNGFromDMGitem(_ repo: Repo, dmgPath: String, pkginfo: PlistDict) a
                 printStderr(error.localizedDescription)
             }
         }
-        if let itemsToCopy = pkginfo["items_to_copy"] as? [PlistDict] {
+        if let itemsToCopy = pkginfo.itemsToCopy {
             for copyItem in itemsToCopy {
-                guard let sourceItem = copyItem["source_item"] as? String else { continue }
+                guard let sourceItem = copyItem.sourceItem else { continue }
                 let sourcePath = (mountpoint as NSString).appendingPathComponent(sourceItem)
                 if sourceItem.hasSuffix(".app") {
                     // direct app — use it
@@ -144,10 +144,10 @@ func generatePNGFromDMGitem(_ repo: Repo, dmgPath: String, pkginfo: PlistDict) a
 /// Generates a product icon (or candidate icons) from an installer pkg
 /// and uploads to the repo. Returns repo path(s) to icon(s)
 /// itemPath can be a path to a disk image or to a package
-func generatePNGsFromPkg(_ repo: Repo, itemPath: String, pkginfo: PlistDict, importMultiple: Bool = true) async throws -> [String] {
-    guard let itemname = pkginfo["name"] as? String else {
+func generatePNGsFromPkg(_ repo: Repo, itemPath: String, pkginfo: PkgInfo, importMultiple: Bool = true) async throws -> [String] {
+    guard let itemname = pkginfo.name else {
         // this should essentially never happen
-        throw MunkiError("Pkginfo is missing 'name': \(pkginfo)")
+        throw MunkiError("Pkginfo is missing 'name': \(pkginfo.plist)")
     }
     var iconPaths = [String]()
     var importedPaths = [String]()
@@ -165,7 +165,7 @@ func generatePNGsFromPkg(_ repo: Repo, itemPath: String, pkginfo: PlistDict, imp
     if hasValidDiskImageExt(itemPath) {
         let dmgPath = itemPath
         mountpoint = try mountdmg(dmgPath)
-        if let pkginfoPkgPath = pkginfo["package_path"] as? String {
+        if let pkginfoPkgPath = pkginfo.packagePath {
             pkgPath = (mountpoint as NSString).appendingPathComponent(pkginfoPkgPath)
         } else {
             // look for first package at root of mounted disk image
@@ -245,8 +245,8 @@ func copyIconToRepo(_ repo: Repo, iconPath: String) async throws -> String {
 
 /// Extracts an icon (or icons) from an installer item, converts to png, and
 /// copies to repo. Returns repo path to imported icon(s)
-func extractAndCopyIcon(_ repo: Repo, installerItem: String, pkginfo: PlistDict, importMultiple: Bool = true) async throws -> [String] {
-    let installerType = pkginfo["installer_type"] as? String ?? ""
+func extractAndCopyIcon(_ repo: Repo, installerItem: String, pkginfo: PkgInfo, importMultiple: Bool = true) async throws -> [String] {
+    let installerType = pkginfo.installerType ?? ""
     switch installerType {
     case "copy_from_dmg", "stage_os_installer":
         let importedPath = try await generatePNGFromDMGitem(repo, dmgPath: installerItem, pkginfo: pkginfo)
@@ -254,7 +254,7 @@ func extractAndCopyIcon(_ repo: Repo, installerItem: String, pkginfo: PlistDict,
             return [importedPath]
         }
     case "startosinstall":
-        let itemname = pkginfo["name"] as? String ?? "UNKNOWN"
+        let itemname = pkginfo.name ?? "UNKNOWN"
         let importedPath = try await generatePNGFromStartOSInstallItem(repo, installerDMG: installerItem, itemname: itemname)
         if !importedPath.isEmpty {
             return [importedPath]

@@ -125,6 +125,12 @@ struct pkginfoTests {
         #expect(pkginfo.plist.count == 3)
     }
 
+    @Test func emptyIconNameCountsAsMissing() {
+        #expect((["icon_name": ""] as PkgInfo).iconName == nil)
+        #expect((["icon_name": 1] as PkgInfo).iconName == nil)
+        #expect((["icon_name": "Foo.png"] as PkgInfo).iconName == "Foo.png")
+    }
+
     @Test func oldUnattendedKeysStillWork() {
         #expect((["forced_install": true] as PkgInfo).unattendedInstall)
         #expect((["unattended_install": true] as PkgInfo).unattendedInstall)

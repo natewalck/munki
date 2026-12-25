@@ -21,10 +21,10 @@ import Testing
 
 private func inventory(manifest: PlistDict = [:], _ pkgsinfo: [PlistDict]) throws -> RepoInventory {
     var inventory = RepoInventory()
-    inventory.addManifestItems(ItemReference.all(inManifest: manifest))
+    inventory.addManifestItems(ItemReference.all(inManifest: Manifest(manifest)))
     for (index, pkginfo) in pkgsinfo.enumerated() {
         try inventory.addPkginfo(#require(RepoPkginfo(
-            pkginfo, identifier: "pkgsinfo/\(index)", size: 100, deploymentDate: Date()
+            PkgInfo(pkginfo), identifier: "pkgsinfo/\(index)", size: 100, deploymentDate: Date()
         )))
     }
     return inventory

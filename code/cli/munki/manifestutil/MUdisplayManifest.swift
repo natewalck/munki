@@ -20,10 +20,10 @@
 import ArgumentParser
 import Foundation
 
-func getManifest(repo: Repo, name: String) async -> PlistDict? {
+func getManifest(repo: Repo, name: String) async -> Manifest? {
     do {
         let data = try await repo.get("manifests/\(name)")
-        return try readPlist(fromData: data) as? PlistDict
+        return try (readPlist(fromData: data) as? PlistDict).map { Manifest($0) }
     } catch {
         printStderr("Could not retrieve manifest: \(error.localizedDescription)")
         return nil
@@ -67,15 +67,15 @@ func printPlist(_ plist: PlistDict) {
 /// Input: a "normal" manifest
 /// Output: a manifest with the included\_manifest names replaced with dictionaries containing
 ///       the actual content of the included manifestd
-func expandIncludedManifests(repo: Repo, manifest: PlistDict) async -> PlistDict {
+func expandIncludedManifests(repo: Repo, manifest: Manifest) async -> Manifest {
     // No infinite loop checking! Be wary!
     var expandedManifest = manifest
-    if let includedManifests = manifest["included_manifests"] as? [String] {
+    if let includedManifests = manifest.includedManifests {
         var expandedIncludedManifests = [PlistDict]()
         for name in includedManifests {
             if var includedManifest = await getManifest(repo: repo, name: name) {
                 includedManifest = await expandIncludedManifests(repo: repo, manifest: includedManifest)
-                expandedIncludedManifests.append([name: includedManifest])
+                expandedIncludedManifests.append([name: includedManifest.plist])
             }
         }
         expandedManifest["included_manifests"] = expandedIncludedManifests
@@ -111,9 +111,9 @@ extension ManifestUtil {
                     manifest = await expandIncludedManifests(repo: repo, manifest: manifest)
                 }
                 if xml {
-                    print((try? plistToString(manifest)) ?? "")
+                    print((try? plistToString(manifest.plist)) ?? "")
                 } else {
-                    printPlist(manifest)
+                    printPlist(manifest.plist)
                 }
             } else {
                 printStderr("Manifest data was malformed or not found.")
@@ -144,9 +144,9 @@ extension ManifestUtil {
             if var manifest = await getManifest(repo: repo, name: manifestName) {
                 manifest = await expandIncludedManifests(repo: repo, manifest: manifest)
                 if xml {
-                    print((try? plistToString(manifest)) ?? "")
+                    print((try? plistToString(manifest.plist)) ?? "")
                 } else {
-                    printPlist(manifest)
+                    printPlist(manifest.plist)
                 }
             } else {
                 printStderr("Manifest data was malformed or not found.")

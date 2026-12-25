@@ -111,7 +111,7 @@ struct MakePkgInfo: ParsableCommand {
             if installerItem != nil {
                 warnIfNoValidInstallsCriteria(pkginfo)
             }
-            let plistStr = try plistToString(pkginfo)
+            let plistStr = try plistToString(pkginfo.plist)
             print(plistStr)
         } catch let PlistError.writeError(description) {
             printStderr("ERROR: \(description)")

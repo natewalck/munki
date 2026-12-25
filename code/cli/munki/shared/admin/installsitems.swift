@@ -22,8 +22,8 @@ import Foundation
 /// Creates an item for a pkginfo "installs" array
 /// Determines if the item is an application, bundle, Info.plist, or a file or
 /// directory and gets additional metadata for later comparison.
-func createInstallsItem(_ itempath: String) -> PlistDict {
-    var info = PlistDict()
+func createInstallsItem(_ itempath: String) -> InstallsItem {
+    var info = InstallsItem()
     if let plist = getBundleInfo(itempath) {
         if isApplication(itempath) {
             info["type"] = "application"
@@ -60,7 +60,7 @@ func createInstallsItem(_ itempath: String) -> PlistDict {
     }
     // help the admin by switching to CFBundleVersion if CFBundleShortVersionString
     // value seems invalid
-    if let shortVersionString = info["CFBundleShortVersionString"] as? String {
+    if let shortVersionString = info.bundleShortVersion {
         let shortVersionStringFirst = String(shortVersionString.first ?? "X")
         if !"0123456789".contains(shortVersionStringFirst) {
             if info["CFBundleVersion"] != nil {
@@ -73,7 +73,7 @@ func createInstallsItem(_ itempath: String) -> PlistDict {
         info["version_comparison_key"] = "CFBundleVersion"
     }
 
-    if !info.keys.contains("CFBundleShortVersionString"), !info.keys.contains("CFBundleVersion") {
+    if info["CFBundleShortVersionString"] == nil, info["CFBundleVersion"] == nil {
         // no version keys, so must be either a plist without version info
         // or just a simple file or directory
         info["type"] = "file"
@@ -81,31 +81,29 @@ func createInstallsItem(_ itempath: String) -> PlistDict {
             info["md5checksum"] = md5hash(file: itempath)
         }
     }
-    if !info.isEmpty {
-        info["path"] = itempath
+    if !info.plist.isEmpty {
+        info.path = itempath
     }
     return info
 }
 
 /// Extract a minimum_os_version from pkginfo installs
-func getMinimumOSVersionFromInstallsApps(_ pkginfo: PlistDict) -> String? {
-    if let installer_type = pkginfo["installer_type"] as? String,
-       installer_type == "stage_os_installer"
-    {
+func getMinimumOSVersionFromInstallsApps(_ pkginfo: PkgInfo) -> String? {
+    if pkginfo.installerType == "stage_os_installer" {
         // don't use the app for this
         return nil
     }
-    guard let installs = pkginfo["installs"] as? [PlistDict] else {
+    guard let installs = pkginfo.installs else {
         // no valid installs array
         return nil
     }
     var minimumOSVersions = [MunkiVersion]()
     for install in installs {
-        if let version = install["minosversion"] as? String {
+        if let version = install.minimumOSVersion {
             minimumOSVersions.append(MunkiVersion(version))
         }
     }
-    if let pkgInfoMinimumOSVersion = pkginfo["minimum_os_version"] as? String {
+    if let pkgInfoMinimumOSVersion = pkginfo.minimumOSVersion {
         minimumOSVersions.append(MunkiVersion(pkgInfoMinimumOSVersion))
     }
     return minimumOSVersions.max()?.value

@@ -34,9 +34,9 @@ func copyIconToRepo(_ repo: Repo, iconname: String, path: String) async {
 }
 
 /// Returns filesystem path to installer item, downloading if needed
-func getInstallerItemPath(repo: Repo, pkginfo: PlistDict) async -> String? {
-    let itemName = pkginfo["name"] as? String ?? "UNKNOWN"
-    guard let installerItem = pkginfo["installer_item_location"] as? String else {
+func getInstallerItemPath(repo: Repo, pkginfo: PkgInfo) async -> String? {
+    let itemName = pkginfo.name ?? "UNKNOWN"
+    guard let installerItem = pkginfo.installerItemLocation else {
         printStderr("Could not get installer item location for \(itemName).")
         return nil
     }
@@ -62,8 +62,8 @@ func getInstallerItemPath(repo: Repo, pkginfo: PlistDict) async -> String? {
 }
 
 /// Generate a PNG from a disk image containing an Install macOS app
-func generatePNGFromStartOSInstallItem(_ repo: Repo, item: PlistDict) async {
-    let itemName = item["name"] as? String ?? "UNKNOWN"
+func generatePNGFromStartOSInstallItem(_ repo: Repo, item: PkgInfo) async {
+    let itemName = item.name ?? "UNKNOWN"
     guard let dmgPath = await getInstallerItemPath(repo: repo, pkginfo: item) else {
         printStderr("Skipping.")
         return
@@ -99,8 +99,8 @@ func generatePNGFromStartOSInstallItem(_ repo: Repo, item: PlistDict) async {
 /// Generate a PNG from a disk image containing an application
 // TODO: handle case where there are multiple apps in items_to_copy
 // (Python version just picks the first one, so that would be an enhancement)
-func generatePNGFromDMGItem(_ repo: Repo, item: PlistDict) async {
-    let itemName = item["name"] as? String ?? "UNKNOWN"
+func generatePNGFromDMGItem(_ repo: Repo, item: PkgInfo) async {
+    let itemName = item.name ?? "UNKNOWN"
     guard let dmgPath = await getInstallerItemPath(repo: repo, pkginfo: item) else {
         printStderr("Skipping.")
         return
@@ -116,15 +116,13 @@ func generatePNGFromDMGItem(_ repo: Repo, item: PlistDict) async {
             printStderr(error.localizedDescription)
         }
     }
-    let itemsToCopy = item["items_to_copy"] as? [PlistDict] ?? []
-    let apps = itemsToCopy.filter {
-        ($0["source_item"] as? String ?? "").hasSuffix(".app")
-    }
+    let itemsToCopy = item.itemsToCopy ?? []
+    let apps = itemsToCopy.filter { ($0.sourceItem ?? "").hasSuffix(".app") }
     if apps.isEmpty {
         print("\tNo application icons found.")
         return
     }
-    if let appPath = apps[0]["source_item"] as? String,
+    if let appPath = apps[0].sourceItem,
        let iconPath = findIconForApp((mountpoint as NSString).appendingPathComponent(appPath))
     {
         if let iconTemp = tempFile(),
@@ -140,8 +138,8 @@ func generatePNGFromDMGItem(_ repo: Repo, item: PlistDict) async {
 }
 
 /// Generate PNGS from applications inside a pkg
-func generatePNGsFromPkg(_ repo: Repo, item: PlistDict) async {
-    let itemName = item["name"] as? String ?? "UNKNOWN"
+func generatePNGsFromPkg(_ repo: Repo, item: PkgInfo) async {
+    let itemName = item.name ?? "UNKNOWN"
     guard let installerItemPath = await getInstallerItemPath(repo: repo, pkginfo: item) else {
         printStderr("Skipping.")
         return
@@ -154,7 +152,7 @@ func generatePNGsFromPkg(_ repo: Repo, item: PlistDict) async {
             return
         }
         savedMountPoint = mountpoint
-        if let packagePath = item["package_path"] as? String {
+        if let packagePath = item.packagePath {
             pkgPath = (mountpoint as NSString).appendingPathComponent(packagePath)
         } else {
             // find first item that appears to be a pkg at the root
@@ -211,26 +209,27 @@ func generatePNGsFromPkg(_ repo: Repo, item: PlistDict) async {
 
 /// Builds a list of items to check; only the latest version of an item is retained.
 /// If itemlist is given, include items only on that list.
-func findItemsToCheck(_ repo: Repo, items: [String] = []) async -> [PlistDict] {
-    var catalogItems = [PlistDict]()
+func findItemsToCheck(_ repo: Repo, items: [String] = []) async -> [PkgInfo] {
+    var catalogItems = [PkgInfo]()
     do {
         let allCatalogData = try await repo.get("catalogs/all")
-        catalogItems = try (readPlist(fromData: allCatalogData)) as? [PlistDict] ?? []
+        let catalog = try readPlist(fromData: allCatalogData) as? [PlistDict] ?? []
+        catalogItems = catalog.map { PkgInfo($0) }
     } catch {
         printStderr("Error getting catalog data from repo: \(error.localizedDescription)")
         return []
     }
-    var itemDB = [String: PlistDict]()
+    var itemDB = [String: PkgInfo]()
     for catalogItem in catalogItems {
-        let itemName = catalogItem["name"] as? String ?? "UNKNOWN"
-        let itemVersion = catalogItem["version"] as? String ?? "UNKNOWN"
+        let itemName = catalogItem.name ?? "UNKNOWN"
+        let itemVersion = catalogItem.version ?? "UNKNOWN"
         if !items.isEmpty, !items.contains(itemName) {
             continue
         }
         if !itemDB.keys.contains(itemName) {
             itemDB[itemName] = catalogItem
         } else {
-            let dbVersion = itemDB[itemName]?["version"] as? String ?? ""
+            let dbVersion = itemDB[itemName]?.version ?? ""
             if MunkiVersion(itemVersion) > MunkiVersion(dbVersion) {
                 itemDB[itemName] = catalogItem
             }
@@ -244,8 +243,8 @@ func generatePNGsFromMunkiItems(_ repo: Repo, force: Bool = false, items: [Strin
     let iconsList = await (try? repo.list("icons")) ?? []
     let itemList = await findItemsToCheck(repo, items: items)
     for item in itemList {
-        let itemName = item.getString(for: "name", fallback: "UNKNOWN")
-        var iconName = item.getString(for: "icon_name", fallback: itemName)
+        let itemName = item.nonEmptyString("name") ?? "UNKNOWN"
+        var iconName = item.iconName ?? itemName
         print("Processing \(itemName)...")
         let iconNameExt = (iconName as NSString).pathExtension
         if iconNameExt.isEmpty {
@@ -255,7 +254,7 @@ func generatePNGsFromMunkiItems(_ repo: Repo, force: Bool = false, items: [Strin
             print("Found existing icon at \(iconName)")
             continue
         }
-        let installerType = item["installer_type"] as? String ?? ""
+        let installerType = item.installerType ?? ""
         if installerType == "copy_from_dmg" {
             await generatePNGFromDMGItem(repo, item: item)
         } else if installerType == "startosinstall" {

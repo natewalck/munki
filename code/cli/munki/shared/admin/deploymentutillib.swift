@@ -45,14 +45,14 @@ struct DeploymentRow {
 
 /// Reads every pkginfo in the repo. It reads pkginfos, not catalogs, so it's accurate
 /// even before makecatalogs has run. Returns the pkginfos and any errors reading them.
-func pkginfosFromRepo(_ repo: Repo) async throws -> (pkginfos: [PlistDict], errors: [String]) {
-    var pkginfos = [PlistDict]()
+func pkginfosFromRepo(_ repo: Repo) async throws -> (pkginfos: [PkgInfo], errors: [String]) {
+    var pkginfos = [PkgInfo]()
     var errors = [String]()
     for name in try await repo.list("pkgsinfo") {
         let identifier = "pkgsinfo/" + name
         do {
             let data = try await repo.get(identifier)
-            pkginfos.append(try readPlist(fromData: data) as? PlistDict ?? PlistDict())
+            try pkginfos.append(PkgInfo(readPlist(fromData: data) as? PlistDict ?? [:]))
         } catch {
             errors.append("Unexpected error reading \(identifier): \(error)")
         }
@@ -62,11 +62,11 @@ func pkginfosFromRepo(_ repo: Repo) async throws -> (pkginfos: [PlistDict], erro
 
 /// Returns a row for a pkginfo, or nil if it has no `deployment`. `now` is in the pkginfo's frame.
 /// With a `serial`, also works out where that machine falls, the same way the client does.
-func deploymentRow(_ pkginfo: PlistDict, now: Date, serial: String? = nil) -> DeploymentRow? {
+func deploymentRow(_ pkginfo: PkgInfo, now: Date, serial: String? = nil) -> DeploymentRow? {
     guard let value = pkginfo["deployment"] else { return nil }
-    let name = pkginfo["name"] as? String ?? "<unknown>"
-    let version = pkginfo["version"] as? String ?? "<unknown>"
-    let catalogs = pkginfo["catalogs"] as? [String] ?? []
+    let name = pkginfo.nameOrUnknown
+    let version = pkginfo.versionOrUnknown
+    let catalogs = pkginfo.catalogs ?? []
     let dict = value as? PlistDict ?? PlistDict()
     let packagePercent = serial.map { packageDeployPercent(identifier: $0, itemName: name) }
 

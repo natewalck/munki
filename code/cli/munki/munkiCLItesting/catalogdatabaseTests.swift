@@ -32,7 +32,7 @@ struct catalogDatabaseTests {
             ["name": "Partial", "version": "9", "receipts": [["packageid": "a", "version": "9"]]],
         ]
         let repo = try InMemoryRepo(["catalogs/all": catalog])
-        return await findMatchingPkginfo(repo, pkginfo)?["name"] as? String
+        return await findMatchingPkginfo(repo, PkgInfo(pkginfo))?.name
     }
 
     @Test func matchesByHashFirst() async throws {
@@ -47,6 +47,12 @@ struct catalogDatabaseTests {
     /// The latest is chosen by the version of the first receipt, so a tie goes to the first item
     @Test func comparesVersionsOfTheFirstReceipt() async throws {
         #expect(try await match(["receipts": [["packageid": "b"], ["packageid": "a"]]]) == "Old")
+    }
+
+    /// An id that isn't a string still counts, so these are not the same set of receipts
+    @Test func receiptWithAnInvalidIDPreventsAMatch() async throws {
+        #expect(try await match(["receipts": [["packageid": "a"], ["packageid": "b"], ["packageid": 3]]]) == nil)
+        #expect(try await match(["receipts": [["packageid": "a"], ["packageid": "b"], ["version": "3"]]]) == "New")
     }
 
     @Test func matchesLatestApplication() async throws {

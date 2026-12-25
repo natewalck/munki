@@ -57,7 +57,7 @@ private let templateBoolKeys = ["unattended_install", "unattended_uninstall", "f
 extension MunkiImport {
     /// Lets the admin edit the pkginfo and choose where in the repo to put the item.
     /// Returns false if they decide not to import it.
-    mutating func editInteractively(_ pkginfo: inout PlistDict, repo: Repo) async -> Bool {
+    mutating func editInteractively(_ pkginfo: inout PkgInfo, repo: Repo) async -> Bool {
         // try to find existing pkginfo items that match this one
         if let matchingPkginfo = await findMatchingPkginfo(repo, pkginfo),
            !offerTemplate(matchingPkginfo, for: &pkginfo)
@@ -79,9 +79,9 @@ extension MunkiImport {
 
     /// Describes a similar item that's already in the repo, and offers to copy some of its
     /// info. Returns false if the admin decides not to import the new item.
-    private mutating func offerTemplate(_ matchingPkginfo: PlistDict, for pkginfo: inout PlistDict) -> Bool {
-        let matchingHash = matchingPkginfo["installer_item_hash"] as? String
-        let isIdentical = matchingHash != nil && matchingHash == pkginfo["installer_item_hash"] as? String
+    private mutating func offerTemplate(_ matchingPkginfo: PkgInfo, for pkginfo: inout PkgInfo) -> Bool {
+        let matchingHash = matchingPkginfo.installerItemHash
+        let isIdentical = matchingHash != nil && matchingHash == pkginfo.installerItemHash
         if isIdentical {
             print("***This item is identical to an existing item in the repo***:")
         } else {
@@ -94,7 +94,7 @@ extension MunkiImport {
             ("Version", "version"),
             ("Installer item path", "installer_item_location"),
         ] {
-            if let value = matchingPkginfo[key] as? String {
+            if let value = matchingPkginfo.string(key) {
                 print("\(leftPad(label, 21)): \(value)")
             }
         }
@@ -108,8 +108,8 @@ extension MunkiImport {
         return true
     }
 
-    private mutating func copyTemplate(_ matchingPkginfo: PlistDict, to pkginfo: inout PlistDict) {
-        if let displayName = matchingPkginfo["display_name"] as? String {
+    private mutating func copyTemplate(_ matchingPkginfo: PkgInfo, to pkginfo: inout PkgInfo) {
+        if let displayName = matchingPkginfo.displayName {
             pkginfo["display_name"] = displayName
         } else if pkginfo["display_name"] == nil {
             pkginfo["display_name"] = matchingPkginfo["name"]
@@ -120,7 +120,7 @@ extension MunkiImport {
         // if a subdirectory hasn't been specified, use the same one as the
         // matching pkginfo
         if munkiImportOptions.subdirectory == nil,
-           let location = matchingPkginfo["installer_item_location"] as? String
+           let location = matchingPkginfo.installerItemLocation
         {
             munkiImportOptions.subdirectory = (location as NSString).deletingLastPathComponent
         }
@@ -135,7 +135,7 @@ extension MunkiImport {
         }
     }
 
-    private func promptForBasicEdits(_ pkginfo: inout PlistDict) {
+    private func promptForBasicEdits(_ pkginfo: inout PkgInfo) {
         func prompt(_ label: String, _ defaultText: String) -> String? {
             return getInput(prompt: leftPad(label, 20) + ": ", defaultText: defaultText)
         }
@@ -148,7 +148,7 @@ extension MunkiImport {
             ("Category", "category"),
             ("Developer", "developer"),
         ] {
-            if let newValue = prompt(label, pkginfo[key] as? String ?? "") {
+            if let newValue = prompt(label, pkginfo.string(key) ?? "") {
                 pkginfo[key] = newValue
             }
         }
@@ -156,12 +156,12 @@ extension MunkiImport {
             ("Unattended install", "unattended_install"),
             ("Unattended uninstall", "unattended_uninstall"),
         ] {
-            let currentValue = pkginfo[key] as? Bool ?? false
+            let currentValue = pkginfo.bool(key) ?? false
             if let newValue = prompt(label, String(currentValue).capitalized) {
                 pkginfo[key] = newValue.lowercased().hasPrefix("t")
             }
         }
-        let catalogs = pkginfo["catalogs"] as? [String] ?? ["testing"]
+        let catalogs = pkginfo.catalogs ?? ["testing"]
         if let newValue = prompt("Catalogs", catalogs.joined(separator: ",")) {
             pkginfo["catalogs"] = newValue.components(separatedBy: ",").map {
                 $0.trimmingCharacters(in: .whitespaces)

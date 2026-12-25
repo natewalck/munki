@@ -57,6 +57,12 @@ extension PlistRecord {
         return plist[key] as? Bool
     }
 
+    /// nil if the string is empty, too
+    func nonEmptyString(_ key: String) -> String? {
+        guard let value = string(key), !value.isEmpty else { return nil }
+        return value
+    }
+
     /// nil if any item in the list isn't a string
     func strings(_ key: String) -> [String]? {
         return plist[key] as? [String]
@@ -99,6 +105,13 @@ struct PkgInfo: PlistRecord {
     /// for messages
     var versionOrUnknown: String { version ?? "<unknown>" }
 
+    // MARK: how it is shown, and where it is in the repo
+
+    var displayName: String? { string("display_name") }
+    /// nil if it is empty, too
+    var iconName: String? { nonEmptyString("icon_name") }
+    var catalogs: [String]? { strings("catalogs") }
+
     // MARK: relations to other items
 
     /// The names of the items that must be installed before this one. This should be a list,
@@ -137,6 +150,10 @@ struct PkgInfo: PlistRecord {
     var installerItemSize: Int? { int("installer_item_size") }
     /// in KB
     var installedSize: Int? { int("installed_size") }
+    /// where the package is on its disk image
+    var packagePath: String? { string("package_path") }
+    /// what copy_from_dmg copies
+    var itemsToCopy: [ItemToCopy]? { records("items_to_copy") }
     /// the installer's URL, in place of its location in the repo
     var packageCompleteURL: String? { string("PackageCompleteURL") }
     /// the URL to add the installer's location to, in place of the repo's
@@ -180,6 +197,8 @@ struct InstallsItem: PlistRecord {
     var bundleName: String? { string("CFBundleName") }
     var md5checksum: String? { string("md5checksum") }
     var minimumUpdateVersion: String? { string("minimum_update_version") }
+    /// The oldest macOS that the software runs on
+    var minimumOSVersion: String? { string("minosversion") }
 
     /// True if the item says which key has the version
     var hasVersionComparisonKey: Bool { plist["version_comparison_key"] != nil }
@@ -188,6 +207,25 @@ struct InstallsItem: PlistRecord {
     /// The version to compare with
     var version: String? { string(versionComparisonKey) }
     var bundleShortVersion: String? { string("CFBundleShortVersionString") }
+}
+
+/// Something to copy from a disk image, or to remove if it was copied before
+struct ItemToCopy: PlistRecord {
+    var plist: PlistDict
+
+    init(_ plist: PlistDict) {
+        self.plist = plist
+    }
+
+    var sourceItem: String? { string("source_item") }
+    /// The directory to copy to
+    var destinationPath: String? { string("destination_path") }
+    /// The new name, or the full path if there's no destination path
+    var destinationItem: String? { string("destination_item") }
+    var user: String { string("user") ?? "root" }
+    var group: String { string("group") ?? "admin" }
+    /// as for chmod
+    var mode: String { string("mode") ?? "o-w,go+rX" }
 }
 
 /// An item in the `receipts` list of a pkginfo
