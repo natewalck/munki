@@ -91,7 +91,7 @@ private func installPayload(_ item: InstallInfoItem, installerType: String, inst
     case "stage_os_installer":
         let exitcode = await copyItems(item, fromDmg: installerItemPath)
         if exitcode == 0, item.itemsToCopy != nil {
-            recordStagedOSInstaller(item.plist)
+            recordStagedOSInstaller(item)
         }
         return InstallOutcome(exitcode: exitcode)
     case "nopkg":

@@ -740,6 +740,13 @@
 		F957BD9D3A0AF2A329143DEB /* powersources.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EEEEF5A10C54F46A47083E /* powersources.swift */; };
 		F96450410335FCE1C5E3FAD2 /* authrestartfunctions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90369B9C4750DF6A592FF1F /* authrestartfunctions.swift */; };
 		F9C7771503EDB6CD768E8908 /* authrestartfunctions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90369B9C4750DF6A592FF1F /* authrestartfunctions.swift */; };
+		F9FBE7184727E1246394F037 /* installinfotypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9574C1E67628D8BD2D56073 /* installinfotypes.swift */; };
+		F99A3F4351345E922EAC5262 /* installinfotypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9574C1E67628D8BD2D56073 /* installinfotypes.swift */; };
+		F9412F4395C0F811706DBDCE /* installinfotypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9574C1E67628D8BD2D56073 /* installinfotypes.swift */; };
+		F99773E9BA2B065E323B1B1D /* installinfotypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9574C1E67628D8BD2D56073 /* installinfotypes.swift */; };
+		F97802B294BA9C0C0976A88D /* installinfotypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9574C1E67628D8BD2D56073 /* installinfotypes.swift */; };
+		F930DA0581A9E3CE48B75FE6 /* pkginfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CA7C002F3E58D80029A293 /* pkginfo.swift */; };
+		F9ECEAFF9C8F47235FD5B6DD /* osinstallerinfoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94E7D758E0F8AAA9E615359 /* osinstallerinfoTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1135,6 +1142,8 @@
 		F934BFE9E2B185B0364C706A /* osversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = osversion.swift; sourceTree = "<group>"; };
 		F9EEEEF5A10C54F46A47083E /* powersources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = powersources.swift; sourceTree = "<group>"; };
 		F90369B9C4750DF6A592FF1F /* authrestartfunctions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = authrestartfunctions.swift; sourceTree = "<group>"; };
+		F9574C1E67628D8BD2D56073 /* installinfotypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = installinfotypes.swift; sourceTree = "<group>"; };
+		F94E7D758E0F8AAA9E615359 /* osinstallerinfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = osinstallerinfoTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1515,6 +1524,7 @@
 				C0209B882C63DDF1007664A0 /* info.swift */,
 				C043ED212C483ED40047C025 /* installer */,
 				C07A9D992C83DDD000D5D4B2 /* installinfo.swift */,
+				F9574C1E67628D8BD2D56073 /* installinfotypes.swift */,
 				AE49CCB8B30D0230B35757A6 /* manifest.swift */,
 				C5CA7C002F3E58D80029A293 /* pkginfo.swift */,
 				C0C4091C2D86548800704005 /* keychain.swift */,
@@ -1701,6 +1711,7 @@
 				ADF416381813C7D0B18F3DA3 /* makecatalogsTests.swift */,
 				C0AD96232F3E58D80029A293 /* manifestsTests.swift */,
 				C0AD96242F3E58D80029A293 /* pkgutilsTests.swift */,
+				F94E7D758E0F8AAA9E615359 /* osinstallerinfoTests.swift */,
 				C0AD96252F3E58D80029A293 /* plistutilsTests.swift */,
 				C0AD96262F3E58D80029A293 /* scriptutilsTests.swift */,
 				C0AD96272F3E58D80029A293 /* TestingResources.swift */,
@@ -2478,6 +2489,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9FBE7184727E1246394F037 /* installinfotypes.swift in Sources */,
 				F9A788D2C34EDDCD95761600 /* osversion.swift in Sources */,
 				C5CA7C022F3E58D80029A293 /* pkginfo.swift in Sources */,
 				C0684E4F2DC5903E0091E774 /* osinstaller.swift in Sources */,
@@ -2549,6 +2561,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9ECEAFF9C8F47235FD5B6DD /* osinstallerinfoTests.swift in Sources */,
+				F99A3F4351345E922EAC5262 /* installinfotypes.swift in Sources */,
 				F918F23B3012077923FDBBAC /* powersources.swift in Sources */,
 				F9F1EA629B4BE0D3D64E5B5B /* osversion.swift in Sources */,
 				AECF2A5F8FF8776512F1EFB5 /* manifest.swift in Sources */,
@@ -2693,6 +2707,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F9412F4395C0F811706DBDCE /* installinfotypes.swift in Sources */,
 				F96450410335FCE1C5E3FAD2 /* authrestartfunctions.swift in Sources */,
 				F9D09C8B328A00FD38125002 /* powersources.swift in Sources */,
 				F92453373990F9A02C6BB844 /* osversion.swift in Sources */,
@@ -2788,6 +2803,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F99773E9BA2B065E323B1B1D /* installinfotypes.swift in Sources */,
 				F9C7771503EDB6CD768E8908 /* authrestartfunctions.swift in Sources */,
 				F957BD9D3A0AF2A329143DEB /* powersources.swift in Sources */,
 				F986FFC2FD0E4DDD5C6B6309 /* osversion.swift in Sources */,
@@ -3009,6 +3025,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F930DA0581A9E3CE48B75FE6 /* pkginfo.swift in Sources */,
+				F97802B294BA9C0C0976A88D /* installinfotypes.swift in Sources */,
 				F91C77CB0659B4ED0F8047D5 /* osversion.swift in Sources */,
 				C0D66ADA2D2DD174009EF807 /* info.swift in Sources */,
 				C0D66AC82D2CA459009EF807 /* plistutils.swift in Sources */,

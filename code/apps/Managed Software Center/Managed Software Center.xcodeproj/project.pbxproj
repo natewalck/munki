@@ -97,6 +97,8 @@
 		F987282F52B2C4D7F89BAD75 /* BlockingApplicationMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = F99AAEBDE31CFBBD9DE47806 /* BlockingApplicationMetadata.swift */; };
 		F935BF1E18B743A403ED76C0 /* SystemInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F937C7F09E68F8C0C7852175 /* SystemInfo.swift */; };
 		F965EDB657FA90C2CEFFC4A7 /* Processes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9152A7E027452085ED525D1 /* Processes.swift */; };
+		F9727FBF8DA36E1360EA5C3D /* ProcessesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9084FABF1116D8A557CCCA0 /* ProcessesTests.swift */; };
+		F96D9FE135E1EF59159F9DF9 /* Processes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9152A7E027452085ED525D1 /* Processes.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -256,6 +258,7 @@
 		F99AAEBDE31CFBBD9DE47806 /* BlockingApplicationMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BlockingApplicationMetadata.swift; path = ../../cli/munki/shared/BlockingApplicationMetadata.swift; sourceTree = SOURCE_ROOT; };
 		F937C7F09E68F8C0C7852175 /* SystemInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SystemInfo.swift; path = ../shared/SystemInfo.swift; sourceTree = SOURCE_ROOT; };
 		F9152A7E027452085ED525D1 /* Processes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Processes.swift; path = ../shared/Processes.swift; sourceTree = SOURCE_ROOT; };
+		F9084FABF1116D8A557CCCA0 /* ProcessesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessesTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -422,6 +425,7 @@
 			isa = PBXGroup;
 			children = (
 				B8E1A0012F1C000100000600 /* LogFileTests.swift */,
+				F9084FABF1116D8A557CCCA0 /* ProcessesTests.swift */,
 				B8E1A0012F1C000100000700 /* NotificationHoursTests.swift */,
 				A7C5E0042F0A000100D1E5A7 /* ItemStatusTests.swift */,
 				B3E7D0052F0C000100D1E5A7 /* UpdatesSectionsTests.swift */,
@@ -696,6 +700,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F96D9FE135E1EF59159F9DF9 /* Processes.swift in Sources */,
+				F9727FBF8DA36E1360EA5C3D /* ProcessesTests.swift in Sources */,
 				B8E1A0012F1C000100000102 /* LogFile.swift in Sources */,
 				B8E1A0012F1C000100000302 /* NotificationHours.swift in Sources */,
 				B8E1A0012F1C000100000602 /* LogFileTests.swift in Sources */,

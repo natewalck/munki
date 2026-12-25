@@ -65,6 +65,7 @@ let package = Package(
                 "shared/info.swift",
                 "shared/installer",
                 "shared/installinfo.swift",
+                "shared/installinfotypes.swift",
                 "shared/keychain.swift",
                 "shared/launchd.swift",
                 "shared/LaunchdJob.swift",

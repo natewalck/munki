@@ -44,7 +44,7 @@ func createPkgInfoFromPkg(_ pkgpath: String,
     var info = PkgInfo()
 
     if hasValidPackageExt(pkgpath) {
-        info = try PkgInfo(getPackageMetaData(pkgpath))
+        info = try getPackageMetaData(pkgpath)
         if options.pkg.installerChoices {
             if let installerChoices = getChoiceChangesXML(pkgpath) {
                 info["installer_choices_xml"] = installerChoices

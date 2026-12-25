@@ -238,6 +238,10 @@ struct Receipt: PlistRecord {
 
     var packageid: String? { string("packageid") }
     var version: String? { string("version") }
+    /// in KB. nil for a package that installs no files.
+    var installedSize: Int? { int("installed_size") }
+    /// Only while we read a package's metadata. A pkginfo has its own.
+    var minimumOSVersion: String? { string("minimum_os_version") }
     /// True if it doesn't matter whether this one is installed
     var optional: Bool { bool("optional") ?? false }
 }

@@ -633,7 +633,7 @@ func processInstall(
             // so we know we can launch the installer later
             // TODO: maybe filter the actual info recorded
             display.info("Recording staged macOS installer...")
-            recordStagedOSInstaller(pkginfo.plist)
+            recordStagedOSInstaller(pkginfo)
         }
         // record installed size and version
         let installedSize = pkginfo.installedSize ?? pkginfo.installerItemSize ?? 0

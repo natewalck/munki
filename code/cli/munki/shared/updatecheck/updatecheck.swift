@@ -30,7 +30,7 @@ func downloadIconsForActiveItems(_ installInfo: InstallInfo) {
         installInfo.problemItems,
     ].flatMap { $0 ?? [] }
     if let stagedOSInstallerInfo = getStagedOSInstallerInfo() {
-        itemList.append(InstallInfoItem(stagedOSInstallerInfo))
+        itemList.append(InstallInfoItem(stagedOSInstallerInfo.plist))
     }
     downloadIcons(itemList)
 }
