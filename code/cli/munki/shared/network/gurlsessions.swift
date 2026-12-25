@@ -70,10 +70,10 @@ final class GurlSessions: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         }
         let configuration = URLSessionConfiguration.default
         if options.ignoreSystemProxy {
-            configuration.connectionProxyDictionary = [
-                kCFNetworkProxiesHTTPEnable: false,
-                kCFNetworkProxiesHTTPSEnable: false,
-            ]
+            // An empty dictionary means no proxies. macOS ignores
+            // kCFNetworkProxiesHTTPEnable when it is false, and still uses
+            // the system proxies.
+            configuration.connectionProxyDictionary = [:]
         }
         configuration.tlsMinimumSupportedProtocolVersion = options.minimumTLSprotocol
         let delegateQueue = OperationQueue()
