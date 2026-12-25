@@ -43,7 +43,8 @@ func findAppsInDirs(_ dirList: [String]) -> [[String: String]] {
     // Spotlight isGathering phase - this is the initial search. After the
     // isGathering phase Spotlight keeps running returning live results from
     // filesystem changes. We are not interested in that phase.
-    let runLoop = CFRunLoopGetCurrent()
+    // CFRunLoopStop can be called from any thread
+    nonisolated(unsafe) let runLoop = CFRunLoopGetCurrent()
     let observer = NotificationCenter.default.addObserver(
         forName: .NSMetadataQueryDidFinishGathering, object: query, queue: nil
     ) { _ in
@@ -206,22 +207,22 @@ func getAppData() -> [[String: String]] {
 }
 
 /// A Singleton class for application inventory info, since it's expensive  to generate
-class ApplicationInventory {
+final class ApplicationInventory: Sendable {
     static let shared = ApplicationInventory()
 
-    var inventory: [[String: String]]
+    private let inventory: Locked<[[String: String]]>
 
     private init() {
-        inventory = Report.shared.whileCaching { getAppData() }
+        inventory = Locked(Report.shared.whileCaching { getAppData() })
     }
 
     func get() -> [[String: String]] {
-        return inventory
+        return inventory.value
     }
 
     func rescan() {
         // force a rescan of app inventory
-        inventory = Report.shared.whileCaching { getAppData() }
+        inventory.value = Report.shared.whileCaching { getAppData() }
     }
 }
 

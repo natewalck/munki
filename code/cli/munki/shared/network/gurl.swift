@@ -61,7 +61,7 @@ struct GurlProgress: Equatable {
 
     /// Gets the progress of the downloads started inside withValue(), instead of
     /// the display. For downloads that run at the same time.
-    @TaskLocal static var handler: ((GurlProgress) -> Void)?
+    @TaskLocal static var handler: (@Sendable (GurlProgress) -> Void)?
 }
 
 /// A class for getting content from a URL using NSURLSession and friends.

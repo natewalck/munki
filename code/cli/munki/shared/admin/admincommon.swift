@@ -20,7 +20,8 @@
 import Foundation
 
 #if os(macOS)
-    let ADMIN_BUNDLE_ID = "com.googlecode.munki.munkiimport" as CFString
+    // (unsafe) because CFString isn't marked Sendable, though this one can't change
+    nonisolated(unsafe) let ADMIN_BUNDLE_ID = "com.googlecode.munki.munkiimport" as CFString
 
     /// Return an admin preference. Since this uses CFPreferencesCopyAppValue,
     /// Preferences can be defined several places. Precedence is:

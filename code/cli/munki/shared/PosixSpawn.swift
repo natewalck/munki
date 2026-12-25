@@ -21,7 +21,7 @@
 
 import Darwin
 
-class PosixSpawnError: MunkiError {}
+final class PosixSpawnError: MunkiError, @unchecked Sendable {}
 
 /// Uses posix_spawn to run a subprocess. munkiimport uses this function to run a CLI editor
 /// (like vi) if needed. Running an interactive process using Foundation's NSTask/Process doesn't

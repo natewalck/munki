@@ -24,7 +24,7 @@ private let APPNAME = "appusaged"
 private let MAX_REQUEST_SIZE = 16384
 private let READ_TIMEOUT = 2 // seconds
 
-class AppUsageHandlerError: MunkiError {}
+final class AppUsageHandlerError: MunkiError, @unchecked Sendable {}
 
 /// Class for working with appusage
 class AppUsageHandler {

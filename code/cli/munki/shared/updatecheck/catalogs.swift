@@ -22,51 +22,86 @@ import Foundation
 private let display = DisplayAndLog.main
 
 /// a Singleton class to track catalog data
-class Catalogs {
+final class Catalogs: Sendable {
     static let shared = Catalogs()
 
+    fileprivate typealias InstalledPkgs = (receipts: [String: String], analysis: InstalledPkgsAnalysis)
+
+    private struct State {
+        var db = [String: CatalogDB]() {
+            didSet { installedPkgs = nil }
+        }
+
+        var installedPkgs: InstalledPkgs?
+    }
+
+    private let state = Locked(State())
+
     var db: [String: CatalogDB] {
-        didSet { installedPkgs = nil }
+        get { state.withLock { $0.db } }
+        set { state.withLock { $0.db = newValue } }
     }
 
     /// the last result of analyzeInstalledPkgs(), and the receipts it was based on
-    fileprivate var installedPkgs: (receipts: [String: String], analysis: InstalledPkgsAnalysis)?
-
-    private init() {
-        db = [String: CatalogDB]()
+    fileprivate var installedPkgs: InstalledPkgs? {
+        get { state.withLock { $0.installedPkgs } }
+        set { state.withLock { $0.installedPkgs = newValue } }
     }
+
+    private init() {}
 
     func list() -> [String] {
         // returns a list of catalogs in our db
-        return Array(db.keys)
+        return state.withLock { Array($0.db.keys) }
     }
 
     func set(_ key: String, to value: CatalogDB?) {
-        db[key] = value
+        state.withLock { $0.db[key] = value }
     }
 
     func get(_ key: String) -> CatalogDB? {
-        return db[key]
+        return state.withLock { $0.db[key] }
     }
 }
 
 /// a Singleton class to track what deployments decided during this run
-class DeploymentRecords {
+final class DeploymentRecords: Sendable {
     static let shared = DeploymentRecords()
 
+    private struct State {
+        var now = Date()
+        var reportEntries = [String: PlistDict]()
+        var commandLineDeployPercent: Int?
+    }
+
+    private let state = Locked(State())
+
     /// one time for the whole run, so a step can't open partway through
-    var now = Date()
+    var now: Date {
+        get { state.withLock { $0.now } }
+        set { state.withLock { $0.now = newValue } }
+    }
+
     /// entries for the report's Deployments key, by item name and version
-    var reportEntries = [String: PlistDict]()
+    var reportEntries: [String: PlistDict] {
+        get { state.withLock { $0.reportEntries } }
+        set { state.withLock { $0.reportEntries = newValue } }
+    }
+
     /// --deploy-percent, for this run only
-    var commandLineDeployPercent: Int?
+    var commandLineDeployPercent: Int? {
+        get { state.withLock { $0.commandLineDeployPercent } }
+        set { state.withLock { $0.commandLineDeployPercent = newValue } }
+    }
 
     private init() {}
 
+    func addReportEntry(_ entry: PlistDict, for key: String) {
+        state.withLock { $0.reportEntries[key] = entry }
+    }
+
     func reset() {
-        now = Date()
-        reportEntries = [:]
-        commandLineDeployPercent = nil
+        state.value = State()
     }
 }
 
@@ -571,7 +606,7 @@ func getItemDetail(
         let (rejection, reportEntry) = evaluateDeployment(item, machine: machine)
         if let reportEntry {
             let entryKey = "\(item.name ?? "") \(item.version ?? "")"
-            DeploymentRecords.shared.reportEntries[entryKey] = reportEntry
+            DeploymentRecords.shared.addReportEntry(reportEntry, for: entryKey)
         }
         if let rejection {
             rejectedItems.append(rejection)

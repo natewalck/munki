@@ -22,9 +22,11 @@ import Foundation
 import OSLog
 
 /// A Singleton class to hold all the logic around tab completion for manifestutil's interactive mode
-class TabCompleter {
+/// `@unchecked Sendable` because the lists only change while readline isn't waiting for input,
+/// and only readline asks for completions.
+final class TabCompleter: @unchecked Sendable {
     /// track our singleton instance
-    static var shared = TabCompleter()
+    static let shared = TabCompleter()
 
     /// our subcommands and the options/arguments they support
     let commands = [
@@ -105,8 +107,8 @@ class TabCompleter {
         }
         // figure out which token we're editing
         var editToken = 0
-        debugLog("rl_point: \(rl_point), rl_end: \(rl_end)")
-        if rl_point == rl_end, text == "" {
+        debugLog("rl_point: \(munki_rl_point()), rl_end: \(munki_rl_end())")
+        if munki_rl_point() == munki_rl_end(), text == "" {
             editToken = tokens.count
         } else {
             for (i, token) in tokens.enumerated() {
@@ -186,10 +188,10 @@ func debugLog(_ message: String) {
 /// Turns out that `rl_line_buffer` is not always zero-terminated, so
 /// to accurately get the contents as a Swift string we have to copy bytes around like animals
 func get_rl_line_buffer() -> String {
-    let bufferLength = Int(rl_end)
+    let bufferLength = Int(munki_rl_end())
     var buffer: [CChar] = Array(repeating: 0, count: bufferLength + 1)
     if bufferLength > 0 {
-        strncpy(&buffer, rl_line_buffer!, bufferLength)
+        strncpy(&buffer, munki_rl_line_buffer()!, bufferLength)
     }
     return String(cString: buffer)
 }
@@ -202,7 +204,7 @@ func tabCompleter(_ text: UnsafePointer<CChar>?, _ state: Int32) -> UnsafeMutabl
     let textToComplete = String(cString: text)
     debugLog("textToComplete: \(textToComplete)")
     let partialLine = get_rl_line_buffer()
-    debugLog("rl_end: \(rl_end)")
+    debugLog("rl_end: \(munki_rl_end())")
     debugLog("partialLine: \(partialLine)")
     let completions = TabCompleter.shared.completions(
         for: textToComplete,
@@ -220,7 +222,7 @@ func tabCompleter(_ text: UnsafePointer<CChar>?, _ state: Int32) -> UnsafeMutabl
 
 /// Sets up readline to use our tab completion function
 func setupTabCompleter() {
-    rl_completion_entry_function = tabCompleter
+    munki_rl_set_completion_entry_function(tabCompleter)
     // bind the tab key/character to tab completion
     rl_parse_and_bind("bind ^I rl_complete")
 }
@@ -228,7 +230,7 @@ func setupTabCompleter() {
 /// Subcommand for running manifestutil interactively
 extension ManifestUtil {
     struct RunInteractive: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Runs this utility in interactive mode.",
             shouldDisplay: false
         )
@@ -276,7 +278,7 @@ extension ManifestUtil {
             ]
 
             rl_initialize()
-            rl_readline_name = strdup("com.googlecode.munki.manifestutil")
+            munki_rl_set_readline_name(strdup("com.googlecode.munki.manifestutil"))
             setupTabCompleter()
 
             print("Entering interactive mode... (type \"help\" for commands, \"exit\" to quit)")

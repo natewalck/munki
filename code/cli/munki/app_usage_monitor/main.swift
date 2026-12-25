@@ -25,7 +25,7 @@ private let logger = Logger(subsystem: "com.googlecode.munki.app_usage_monitor",
 private let DEBUG = false
 private let APPUSAGED_SOCKET = "/var/run/appusaged"
 
-class AppUsageClientError: MunkiError {}
+final class AppUsageClientError: MunkiError, @unchecked Sendable {}
 
 /// Handles communication with appusaged daemon
 class AppUsageClient {

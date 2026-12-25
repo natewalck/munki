@@ -90,6 +90,7 @@ let package = Package(
                 "shared/utils/dateutils.swift",
                 "shared/utils/dmgutils.swift",
                 "shared/utils/iconutils.swift",
+                "shared/utils/locked.swift",
                 "shared/utils/ODutils.swift",
                 "shared/utils/osutils.swift",
                 "shared/utils/osversion.swift",

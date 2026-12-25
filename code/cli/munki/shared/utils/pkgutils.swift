@@ -673,14 +673,17 @@ func generateInstalledPackages() async -> [String: String] {
 }
 
 /// a Singleton class for receipts, since they are expensive to generate
-class Receipts {
+final class Receipts: Sendable {
     static let shared = Receipts()
 
-    var receipts: [String: String]
+    private let lockedReceipts = Locked([String: String]())
 
-    private init() {
-        receipts = [String: String]()
+    var receipts: [String: String] {
+        get { lockedReceipts.value }
+        set { lockedReceipts.value = newValue }
     }
+
+    private init() {}
 
     func get() async -> [String: String] {
         if receipts.isEmpty {

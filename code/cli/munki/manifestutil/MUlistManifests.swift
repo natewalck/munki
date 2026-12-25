@@ -32,7 +32,7 @@ func getManifestNames(repo: Repo) async -> [String]? {
 
 extension ManifestUtil {
     struct ListManifests: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Lists available manifest in Munki repo."
         )
 

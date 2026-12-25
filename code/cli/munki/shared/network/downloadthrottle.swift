@@ -23,7 +23,9 @@ import Foundation
 /// Each download reports the bytes it receives and is told how long to pause
 /// before accepting more. Since all downloads draw on the same allowance, the
 /// limit applies to their total and not to each one.
-final class DownloadThrottle {
+///
+/// `@unchecked Sendable` because its lock guards everything that changes.
+final class DownloadThrottle: @unchecked Sendable {
     /// The throttle set by the MaxDownloadKBytesPerSec preference, or nil if
     /// downloads are not limited. Read once per run.
     static let configured: DownloadThrottle? = {

@@ -23,7 +23,7 @@ import Foundation
 /// Without this, the terminal can be a mess if someone hits Control-C to interrupt the process while
 /// `readline` is waiting for input
 func cleanupReadline() {
-    if rl_line_buffer != nil {
+    if munki_rl_line_buffer() != nil {
         rl_free_line_state()
         rl_cleanup_after_signal()
         rl_deprep_terminal()
@@ -48,7 +48,7 @@ func getInput(prompt: String? = nil, defaultText: String? = nil) -> String? {
         while counter > 0 {
             // sleep until rl_line_buffer is initialized
             usleep(10000) // 0.01 second
-            if rl_line_buffer != nil {
+            if munki_rl_line_buffer() != nil {
                 // rl_line_buffer is initialized --
                 // set prompt and insert default text
                 rl_set_prompt(prompt ?? "")

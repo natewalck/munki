@@ -23,8 +23,18 @@ import Foundation
 /// a Singleton struct to hold shared config values
 /// this might eventually be replaced by a more encompassing struct
 struct DisplayOptions {
-    static var verbose = 1
-    static var munkistatusoutput = false
+    private static let lockedVerbose = Locked(1)
+    private static let lockedMunkistatusoutput = Locked(false)
+
+    static var verbose: Int {
+        get { lockedVerbose.value }
+        set { lockedVerbose.value = newValue }
+    }
+
+    static var munkistatusoutput: Bool {
+        get { lockedMunkistatusoutput.value }
+        set { lockedMunkistatusoutput.value = newValue }
+    }
 
     private init() {} // prevents assigning an instance to another variable
 }
@@ -72,7 +82,7 @@ func displayPercentDone(current: Int, maximum: Int) {
 }
 
 /// a class to display messages to the user and also write to a log
-class DisplayAndLog: MunkiLogger {
+class DisplayAndLog: MunkiLogger, @unchecked Sendable {
     /// can't override "standard", can't use "default", so...
     static let main = DisplayAndLog(logname: MAIN_LOG_NAME)
 

@@ -33,11 +33,12 @@ let EXIT_STATUS_ROOT_REQUIRED: Int32 = 201
 
 let MSU_MAX_RUNTIME_SECS = 43200 // 12 hours
 
+// (unsafe) because CFString isn't marked Sendable, though this one can't change
 #if os(macOS)
     #if DEBUG
-        let BUNDLE_ID = (ProcessInfo.processInfo.environment["MUNKI_BUNDLE_ID"] ?? "ManagedInstalls") as CFString
+        nonisolated(unsafe) let BUNDLE_ID = (ProcessInfo.processInfo.environment["MUNKI_BUNDLE_ID"] ?? "ManagedInstalls") as CFString
     #else
-        let BUNDLE_ID = "ManagedInstalls" as CFString
+        nonisolated(unsafe) let BUNDLE_ID = "ManagedInstalls" as CFString
     #endif
 #else
     let BUNDLE_ID = "ManagedInstalls"

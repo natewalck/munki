@@ -66,14 +66,17 @@ func generateMachineFacts() async -> PlistDict {
 }
 
 /// A Singleton class for machine facts, since they are expensive to generate
-class MachineFacts {
+final class MachineFacts: Sendable {
     static let shared = MachineFacts()
 
-    var facts: PlistDict
+    private let lockedFacts = Locked(PlistDict())
 
-    private init() {
-        facts = PlistDict()
+    var facts: PlistDict {
+        get { lockedFacts.value }
+        set { lockedFacts.value = newValue }
     }
+
+    private init() {}
 
     func get() async -> PlistDict {
         if facts.isEmpty {
@@ -198,14 +201,17 @@ func generatePredicateInfo() async -> PlistDict {
 }
 
 /// A Singleton class for predicate info, since it's expensive to generate
-class PredicateInfo {
+final class PredicateInfo: Sendable {
     static let shared = PredicateInfo()
 
-    var info: PlistDict
+    private let lockedInfo = Locked(PlistDict())
 
-    private init() {
-        info = PlistDict()
+    var info: PlistDict {
+        get { lockedInfo.value }
+        set { lockedInfo.value = newValue }
     }
+
+    private init() {}
 
     func get() async -> PlistDict {
         if info.isEmpty {

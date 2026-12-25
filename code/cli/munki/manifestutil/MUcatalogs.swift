@@ -34,7 +34,7 @@ func getCatalogNames(repo: Repo) async -> [String]? {
 /// Prints the names of the available catalogs
 extension ManifestUtil {
     struct ListCatalogs: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Lists available catalogs in Munki repo."
         )
 
@@ -77,7 +77,7 @@ func getInstallerItemNames(repo: Repo, catalogs: [String]) async -> [String] {
 /// Lists items in the given catalogs
 extension ManifestUtil {
     struct ListCatalogItems: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Lists items in the given catalogs."
         )
 

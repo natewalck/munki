@@ -191,7 +191,10 @@ private final class PendingLowDataOverrides {
 }
 
 /// Collects the downloads that processInstall() asks for, and does several at a time
-final class ParallelDownloader {
+///
+/// `@unchecked Sendable` because the threads that download only change what
+/// `condition` guards. `items` doesn't change while they run.
+final class ParallelDownloader: @unchecked Sendable {
     typealias SpaceCheck = (_ pkginfo: PkgInfo, _ installInfo: InstallInfo, _ reservedKBytes: Int) -> Bool
 
     /// What makes two downloads the same
@@ -214,7 +217,8 @@ final class ParallelDownloader {
         }
     }
 
-    private struct Item {
+    /// `@unchecked Sendable` because the property lists in it are only read
+    private struct Item: @unchecked Sendable {
         let key: Key
         let pkginfo: PkgInfo
         /// as it was when processInstall() asked for the download

@@ -86,7 +86,7 @@ func expandIncludedManifests(repo: Repo, manifest: Manifest) async -> Manifest {
 /// Prints contents of a given manifest
 extension ManifestUtil {
     struct DisplayManifest: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Displays a manifest."
         )
 
@@ -125,7 +125,7 @@ extension ManifestUtil {
 /// Prints contents of a given manifest, expanding included manifests
 extension ManifestUtil {
     struct ExpandIncludedManifests: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Displays a manifest, expanding included manifests."
         )
 

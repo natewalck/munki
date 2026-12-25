@@ -61,7 +61,7 @@ func findTextInManifests(repo: Repo, findText: String, section: String = "") asy
 /// Finds text in manifests
 extension ManifestUtil {
     struct Find: AsyncParsableCommand {
-        static var configuration = CommandConfiguration(
+        static let configuration = CommandConfiguration(
             abstract: "Finds text in manifests"
         )
 
