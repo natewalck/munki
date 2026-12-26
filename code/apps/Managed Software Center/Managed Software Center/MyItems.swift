@@ -84,9 +84,9 @@ final class MyItemsPage: NativePage {
 
     override func contents() -> NativePageContents? {
         var contents = NativePageContents()
+        contents.title = MSCLocalizedString("My Items", comment: "My Items label")
         contents.values = [
-            "my_items_header_label": MSCLocalizedString(
-                "My Items", comment: "My Items label"),
+            "my_items_header_label": contents.title,
             "primary_results_text": MSCLocalizedString(
                 "You have no selected software.",
                 comment: "No Installed Software primary text"),

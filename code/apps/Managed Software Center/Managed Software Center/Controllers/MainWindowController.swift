@@ -18,7 +18,7 @@ class MainWindowController: NSWindowController {
     var cached_self_service = SelfService()
     var alert_controller = MSCAlertController()
 
-    lazy var sidebar = SidebarModel(items: getSidebarItems()) { [weak self] index in
+    lazy var sidebar = SidebarModel(items: getSidebarItems(), label: navigateMenu.title) { [weak self] index in
         self?.sidebarItemClicked(at: index)
     }
     lazy var sidebarViewController = SidebarViewController(model: sidebar)
