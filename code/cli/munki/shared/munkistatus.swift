@@ -57,8 +57,21 @@ func munkiStatusLaunch() {
     if FileManager.default.createFile(atPath: launchfile, contents: nil) {
         usleep(1_000_000)
         try? FileManager.default.removeItem(atPath: launchfile)
+        repeatStatusWhileMunkiStatusStarts()
     } else {
         printStderr("Couldn't create launchpath \(launchfile)")
+    }
+}
+
+/// MunkiStatus misses anything we post before it is ready, which can take longer than
+/// munkiStatusLaunch() waits. The next message may be minutes away, so post the
+/// current status again for a while.
+private func repeatStatusWhileMunkiStatusStarts() {
+    Thread.detachNewThread {
+        for _ in 0 ..< 30 {
+            sleep(1)
+            postStatusNotification()
+        }
     }
 }
 
