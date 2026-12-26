@@ -54,7 +54,8 @@ final class CategoriesPage: NativePage {
     override func contents() -> NativePageContents? {
         var contents = NativePageContents()
         contents.values = noAvailableItemsTexts()
-        contents.values["header_text"] = MSCLocalizedString("Categories", comment: "Categories label")
+        contents.title = MSCLocalizedString("Categories", comment: "Categories label")
+        contents.values["header_text"] = contents.title
         let items = Dictionary(grouping: getOptionalInstallItems()) { $0["category"] as? String ?? "" }
         contents.lists[""] = items.keys.sorted().map { category in
             let row = categoryItem(category)
