@@ -9,6 +9,8 @@ import AppKit
 
 /// What a native page shows right now
 struct NativePageContents {
+    /// What VoiceOver calls the page. Not shown on the page itself.
+    var title = ""
     /// The item the page is about, if it is about just one
     var item: GenericItem?
     /// Values that belong to the page. These win over the values of `item`.
@@ -85,6 +87,7 @@ class NativePage {
         let isFound = foundContents != nil
         let content = NativePageModel.Content(
             name: isFound ? layoutName : "notfound",
+            title: contents.title,
             showcase: hasShowcase ? sharedLayout("showcase", defaultLayout: defaultShowcaseLayout) : nil,
             layout: isFound ? nativeLayout(forPage: layoutName, defaultLayout: defaultLayout)
                 : nativeLayout(forPage: "notfound", defaultLayout: notFoundLayout),
@@ -185,9 +188,9 @@ private let notFoundLayout: [String: Any] = [
 ]
 
 private func notFoundContents() -> NativePageContents {
-    return NativePageContents(values: [
-        "item_not_found_title": MSCLocalizedString(
-            "Not Found", comment: "Item Not Found title"),
+    let title = MSCLocalizedString("Not Found", comment: "Item Not Found title")
+    return NativePageContents(title: title, values: [
+        "item_not_found_title": title,
         "item_not_found_message": MSCLocalizedString(
             "Cannot display the requested item.", comment: "Item Not Found message"),
     ])

@@ -19,12 +19,14 @@ final class UpdatesPage: NativePage {
     override func contents() -> NativePageContents? {
         let appDelegate = NSApp.delegate as? AppDelegate
         let controller = appDelegate?.mainWindowController
+        let title = MSCLocalizedString("Updates", comment: "Updates label")
         if controller?._update_in_progress == true {
             let state = UpdatesPageState(progress: appDelegate?.statusController.updateProgress)
-            return NativePageContents(values: labels.merging(state.layoutValues()) { $1 })
+            return NativePageContents(title: title, values: labels.merging(state.layoutValues()) { $1 })
         }
         let lists = updatesLists(includingOptionalItems: controller?.weShouldBeObnoxious() != true)
         return NativePageContents(
+            title: title,
             values: labels.merging(pageState(lists: lists).layoutValues()) { $1 },
             lists: Dictionary(uniqueKeysWithValues: lists.map { ($0.key.rawValue, $0.value) })
         )

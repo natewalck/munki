@@ -17,6 +17,8 @@ final class NativePageModel: ObservableObject {
     struct Content {
         /// Page name used by the CustomPages preference, such as "myitems"
         let name: String
+        /// What VoiceOver calls the page
+        let title: String
         let showcase: NativeLayout?
         let layout: NativeLayout
         let footer: NativeLayout?
@@ -139,6 +141,9 @@ struct NativePageView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        // tells VoiceOver users that they have left the sidebar, and where they are
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: model.content.title))
         // the banner reaches the top of the window, behind the toolbar
         .ignoresSafeArea(.container, edges: model.content.showcase == nil ? [] : .top)
         // links inside text

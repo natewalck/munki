@@ -160,6 +160,7 @@ final class DetailPage: NativePage {
             return nil
         }
         var contents = NativePageContents()
+        contents.title = item["display_name"] as? String ?? item["name"] as? String ?? ""
         contents.item = item
         contents.values = labels
         if item is OptionalItem {

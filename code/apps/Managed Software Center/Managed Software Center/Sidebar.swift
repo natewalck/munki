@@ -24,6 +24,8 @@ struct SidebarItem {
 
 final class SidebarModel: ObservableObject {
     let items: [SidebarItem]
+    /// What VoiceOver calls the list
+    let label: String
     @Published var selection: Int?
     @Published var updateCount = 0
     /// True while Munki checks for updates or installs them
@@ -32,8 +34,9 @@ final class SidebarModel: ObservableObject {
     /// Called when the user picks an item, also if it is the selected one
     private let open: (Int) -> Void
 
-    init(items: [SidebarItem], open: @escaping (Int) -> Void) {
+    init(items: [SidebarItem], label: String, open: @escaping (Int) -> Void) {
         self.items = items
+        self.label = label
         self.open = open
     }
 
@@ -155,6 +158,8 @@ private struct SidebarList: View {
             }
             .padding(.horizontal, 10)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: model.label))
     }
 
     private func row(_ index: Int) -> some View {

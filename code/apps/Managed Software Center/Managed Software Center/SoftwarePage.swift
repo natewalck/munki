@@ -151,6 +151,7 @@ final class SoftwarePage: NativePage {
             }
             contents.values["header_text"] = "Search results for \(text)" // TO-DO: localize?
         }
+        contents.title = contents.values["header_text"] ?? ""
         contents.lists[""] = sortedByDisplayName(items)
         return contents
     }
